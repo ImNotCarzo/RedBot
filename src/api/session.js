@@ -10,11 +10,14 @@ const {
   MAX_REVOKED_SESSIONS,
   MEMBER_ABSENCE_TTL_MS,
   MAX_MEMBER_ABSENCE_ENTRIES,
+  DOWNLOAD_RATE_WINDOW_MS,
   rateStore,
   oauthStates,
   dashboardSessions,
   revokedSessions,
   memberPermCache,
+  downloadTokens,
+  downloadRateStore,
   state,
 } = require("./context");
 const { parseCookies, safeEqualString } = require("./http");
@@ -279,6 +282,12 @@ function pruneExpiredStores(now = Date.now()) {
   }
   for (const [key, exp] of memberPermCache) {
     if (!exp || exp <= now) memberPermCache.delete(key);
+  }
+  for (const [token, entry] of downloadTokens) {
+    if (!entry || !entry.exp || entry.exp <= now) downloadTokens.delete(token);
+  }
+  for (const [ip, entry] of downloadRateStore) {
+    if (!entry || now - entry.start > DOWNLOAD_RATE_WINDOW_MS * 2) downloadRateStore.delete(ip);
   }
 }
 

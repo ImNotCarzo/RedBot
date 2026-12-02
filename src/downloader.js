@@ -158,12 +158,17 @@ async function extractYouTube(url) {
           );
           if (formats.length) {
             formats.sort((a, b) => (b.height ?? 0) - (a.height ?? 0));
+            const thumbs = data?.videoDetails?.thumbnail?.thumbnails;
+            const thumbUrl = Array.isArray(thumbs) && thumbs.length ? thumbs[thumbs.length - 1]?.url : null;
+            const rawLen = Number(data?.videoDetails?.lengthSeconds);
             return {
               platform: "YouTube",
               author: data?.videoDetails?.author || "YouTube",
               title: data?.videoDetails?.title || "Video de YouTube",
               videoUrl: formats[0].url,
               sourceUrl: url,
+              thumbnail: thumbUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+              durationSec: Number.isFinite(rawLen) && rawLen > 0 ? Math.round(rawLen) : null,
               userAgent: ANDROID_UA,
             };
           }
@@ -238,7 +243,7 @@ const NOTUBE_POST_HEADERS = {
   Referer: "https://notube.im/",
 };
 
-async function runNoTubeHost(host, watchUrl, originalUrl) {
+async function runNoTubeHost(host, watchUrl, originalUrl, videoId = null) {
   const r1 = await fetchWithTimeout(
     `${host}/recover_weight.php`,
     {
@@ -331,6 +336,7 @@ async function runNoTubeHost(host, watchUrl, originalUrl) {
     title: decodedTitle,
     videoUrl: dlMatch[1],
     sourceUrl: originalUrl,
+    thumbnail: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null,
     userAgent: BROWSER_UA,
     headers: { Referer: "https://notube.im/" },
   };
@@ -344,7 +350,7 @@ async function extractYouTubeViaNoTube(videoId, url) {
     const hosts = await pickNoTubeServers(2, tried);
     hosts.forEach((h) => tried.add(h));
     try {
-      return await Promise.any(hosts.map((host) => runNoTubeHost(host, watchUrl, url)));
+      return await Promise.any(hosts.map((host) => runNoTubeHost(host, watchUrl, url, videoId)));
     } catch {}
   }
 
@@ -363,11 +369,16 @@ async function extractTikTok(url) {
       if (json?.code === 0 && videoUrl) {
         const authorName = d.author?.nickname || d.author?.unique_id || "TikTok";
         const handle = d.author?.unique_id ? `@${d.author.unique_id}` : "";
+        const rawDur = Number(d.duration);
         return {
           platform: "TikTok",
           author: handle ? `${authorName} (${handle})` : authorName,
           title: d.title?.trim() || "Video de TikTok",
           videoUrl,
+          hdVideoUrl: d?.hdplay && d.hdplay !== videoUrl ? d.hdplay : null,
+          audioUrl: d?.music || null,
+          thumbnail: d?.cover || d?.origin_cover || null,
+          durationSec: Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur) : null,
           sourceUrl: url,
         };
       }
@@ -395,11 +406,14 @@ async function extractTwitter(url) {
         const author = data.user_name
           ? `${data.user_name} (@${data.user_screen_name})`
           : `@${data.user_screen_name || "X"}`;
+        const rawDur = Number(media.duration_millis);
         return {
           platform: "X (Twitter)",
           author,
           title: data.text?.trim() || "Video de X",
           videoUrl: media.url,
+          thumbnail: media.thumbnail_url || null,
+          durationSec: Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur / 1000) : null,
           sourceUrl: url,
         };
       }
@@ -420,11 +434,14 @@ async function extractTwitter(url) {
         const author = tweet.author?.name
           ? `${tweet.author.name} (@${tweet.author.screen_name})`
           : `@${tweet.author?.screen_name || "X"}`;
+        const rawDur = Number(video.duration);
         return {
           platform: "X (Twitter)",
           author,
           title: tweet.text?.trim() || "Video de X",
           videoUrl: video.url,
+          thumbnail: video.thumbnail_url || null,
+          durationSec: Number.isFinite(rawDur) && rawDur > 0 ? Math.round(rawDur) : null,
           sourceUrl: url,
         };
       }
@@ -550,12 +567,17 @@ async function extractOpenGraphVideo(fetchUrl, platformLabel = "Web", originalUr
       extractMetaTag(html, "twitter:title") ||
       `Video de ${platformLabel}`;
     const author = extractMetaTag(html, "og:site_name") || null;
+    const thumbnail =
+      extractMetaTag(html, "og:image") ||
+      extractMetaTag(html, "twitter:image") ||
+      null;
 
     return {
       platform: platformLabel,
       author,
       title: title.slice(0, 300),
       videoUrl,
+      thumbnail,
       sourceUrl: originalUrl,
     };
   } catch {
@@ -749,6 +771,7 @@ function buildDownloadV2Payload(meta, downloadResult) {
 }
 
 module.exports = {
+  BROWSER_UA,
   extractFirstUrl,
   getGuildUploadLimitBytes,
   resolveVideoMetadata,

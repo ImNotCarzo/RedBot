@@ -12,9 +12,16 @@ const MAX_DASHBOARD_SESSIONS = 2000;
 const MAX_REVOKED_SESSIONS = 5000;
 const MEMBER_ABSENCE_TTL_MS = 60_000;
 const MAX_MEMBER_ABSENCE_ENTRIES = 2000;
+const DOWNLOAD_TOKEN_TTL_MS = 5 * 60_000;
+const MAX_DOWNLOAD_TOKENS = 200;
+const DOWNLOAD_RATE_WINDOW_MS = 5 * 60_000;
+const DOWNLOAD_RATE_MAX = 15;
+const MAX_DOWNLOAD_RATE_ENTRIES = 2000;
 const PUBLIC_BROWSER_ROUTES = new Set([
   "/api/stats",
   "/api/commands",
+  "/api/download/resolve",
+  "/api/download/file",
   "/invite",
   "/api/invite",
   "/oauth/callback",
@@ -31,6 +38,8 @@ const dashboardSessions = new Map();
 const revokedSessions = new Map();
 // Cachea unicamente ausencias confirmadas de miembro (10007/10013) durante 60s; nunca aciertos positivos.
 const memberPermCache = new Map();
+const downloadTokens = new Map();
+const downloadRateStore = new Map();
 
 const state = {
   server: null,
@@ -52,6 +61,8 @@ function clearAllStores() {
   dashboardSessions.clear();
   revokedSessions.clear();
   memberPermCache.clear();
+  downloadTokens.clear();
+  downloadRateStore.clear();
 }
 
 module.exports = {
@@ -66,12 +77,19 @@ module.exports = {
   MAX_REVOKED_SESSIONS,
   MEMBER_ABSENCE_TTL_MS,
   MAX_MEMBER_ABSENCE_ENTRIES,
+  DOWNLOAD_TOKEN_TTL_MS,
+  MAX_DOWNLOAD_TOKENS,
+  DOWNLOAD_RATE_WINDOW_MS,
+  DOWNLOAD_RATE_MAX,
+  MAX_DOWNLOAD_RATE_ENTRIES,
   PUBLIC_BROWSER_ROUTES,
   rateStore,
   oauthStates,
   dashboardSessions,
   revokedSessions,
   memberPermCache,
+  downloadTokens,
+  downloadRateStore,
   state,
   setApiContext,
   clearAllStores,

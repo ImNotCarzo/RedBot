@@ -17,6 +17,7 @@ const {
 } = require("./oauth");
 const { routes } = require("./publicRoutes");
 const { handleTicketsRoute } = require("./tickets");
+const { handleDownloadResolve, handleDownloadFile } = require("./download");
 
 async function handleRequest(req, res) {
   setCors(res);
@@ -36,16 +37,24 @@ async function handleRequest(req, res) {
   if (pathname === "/") pathname = "/api";
 
   const isTicketRoute = pathname.startsWith("/api/tickets/");
+  const isDownloadResolve = pathname === "/api/download/resolve";
+  const isDownloadFile = pathname === "/api/download/file";
   const isLogoutRoute = pathname === "/auth/logout" || pathname === "/api/auth/logout";
   const isSessionRoute = isTicketRoute || pathname === "/api/auth/me" || pathname === "/api/dashboard/guilds";
 
   if (isTicketRoute && !["GET", "POST", "PUT"].includes(req.method)) {
     return json(res, 405, { error: "Method not allowed" });
   }
+  if (isDownloadResolve && req.method !== "POST") {
+    return json(res, 405, { error: "Method not allowed" });
+  }
+  if (isDownloadFile && req.method !== "GET") {
+    return json(res, 405, { error: "Method not allowed" });
+  }
   if (isLogoutRoute && req.method !== "POST") {
     return json(res, 405, { error: "Method not allowed" });
   }
-  if (!isTicketRoute && !isLogoutRoute && req.method !== "GET") {
+  if (!isTicketRoute && !isDownloadResolve && !isDownloadFile && !isLogoutRoute && req.method !== "GET") {
     return json(res, 405, { error: "Method not allowed" });
   }
 
@@ -76,6 +85,13 @@ async function handleRequest(req, res) {
       state.log?.error("Error en endpoint de tickets", { endpoint: pathname, err: err?.message ?? String(err) });
       return json(res, 500, { error: "Internal server error" });
     }
+  }
+
+  if (isDownloadResolve) {
+    return handleDownloadResolve(req, res, ip);
+  }
+  if (isDownloadFile) {
+    return handleDownloadFile(req, res, urlObj);
   }
 
   if (pathname === "/invite" || pathname === "/api/invite") {
