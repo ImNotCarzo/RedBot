@@ -137,7 +137,7 @@ async function handleOcrContext(interaction) {
     const prompt =
       "Extrae todo el texto visible en esta imagen tal como aparece, respetando los saltos de línea. " +
       "No traduzcas, no describas la imagen y no agregues comentarios. Si no hay texto legible responde únicamente: SIN_TEXTO";
-    const texto = await generateVision(prompt, img.url);
+    const texto = await generateVision(prompt, img.url, { temperature: 0.15, thinkingMode: "medium" });
 
     if (!texto || texto.includes("SIN_TEXTO")) {
       return replyEphemeral(interaction, "No se detectó texto legible en la imagen");
@@ -172,7 +172,9 @@ async function handleResumeContext(interaction) {
     const resumen = await generateText(
       isEn
         ? `Summarize the following text. Only provide the summary, with no introductory phrases or extra commentary. Stay objective and faithful to the original content, without opinions or interpretations. Respond in English.\n\n${text.slice(0, 8000)}`
-        : `Resume el siguiente texto. Solo el resumen, sin frases previas ni comentarios adicionales. Objetivo, fiel al contenido original, sin opiniones ni interpretaciones. Responde en español.\n\n${text.slice(0, 8000)}`
+        : `Resume el siguiente texto. Solo el resumen, sin frases previas ni comentarios adicionales. Objetivo, fiel al contenido original, sin opiniones ni interpretaciones. Responde en español.\n\n${text.slice(0, 8000)}`,
+      null,
+      { temperature: 0.25, thinkingMode: "medium" }
     );
 
     const card = new ComponentsV2Builder({ color: RED })

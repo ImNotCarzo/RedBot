@@ -601,7 +601,7 @@ const recapCommand = {
             "Solo el resumen, objetivo, sin opiniones ni frases previas. Responde en español, máximo 3 párrafos.\n\n") +
         `<channel_messages>\n${lines.join("\n").slice(0, 12000)}\n</channel_messages>`;
 
-      const resumen = await generateText(prompt);
+      const resumen = await generateText(prompt, null, { temperature: 0.3, thinkingMode: "medium" });
 
       const card = ComponentsV2Builder.card({
         title: `Resumen de #${ctx.channel.name}`,

@@ -11,15 +11,21 @@ const { getMessageText } = require("../src/adapter");
 const { evaluateMessageAutomod } = require("../src/moderationExtra");
 const { Logger } = require("../src/runtime");
 const {
-  MAX_HISTORIAL,
   MAX_EMBED_DESCRIPTION,
   RED,
 } = require("../src/config");
-const { isValidImageAttachment } = require("../src/shared/utils");
+const { isValidImageAttachment, isValidMediaUrl } = require("../src/shared/utils");
 
 function extractReplyImageUrl(message) {
   const att = message?.attachments?.first?.();
-  return isValidImageAttachment(att) ? (att.url ?? null) : null;
+  if (isValidImageAttachment(att) && att.url) return att.url;
+
+  const embeds = Array.isArray(message?.embeds) ? message.embeds : [];
+  for (const emb of embeds) {
+    const candidate = emb?.image?.url || emb?.thumbnail?.url || null;
+    if (candidate && isValidMediaUrl(candidate)) return candidate;
+  }
+  return null;
 }
 
 const log = new Logger("EVENT_MESSAGE");
@@ -151,14 +157,13 @@ const event = {
       const pregunta = rawPregunta || (isEn ? "Analyze this image." : "Analiza esta imagen.");
       const serverContext = message.guildId ? await getAiContext(message.guildId).catch(() => "") : "";
       const userData = getConversacion(message.author.id, message.guildId ?? "dm");
-      let historial = Array.isArray(userData?.historial)
-        ? [...userData.historial.slice(-MAX_HISTORIAL)]
-        : [];
+      const historial = Array.isArray(userData?.historial) ? [...userData.historial] : [];
 
       // Si no había sesión activa o el usuario responde a un mensaje distinto al último guardado,
       // inyectamos el texto del mensaje respondido para que la IA sepa exactamente de qué le hablan
       const prevTexto = repliedMsg.embeds?.[0]?.description || getMessageText(repliedMsg);
-      if (prevTexto) {
+      const isSequentialReply = Boolean(userData?.lastBotMessageId && userData.lastBotMessageId === repliedMsg.id);
+      if (prevTexto && !isSequentialReply) {
         const cleanPrev = prevTexto.slice(0, 1200);
         const alreadyInHistory = historial.some(
           (m) => m.role === "assistant" && m.content.includes(cleanPrev.slice(0, 80))
@@ -172,14 +177,24 @@ const event = {
         }
       }
 
+      const fallbackLastImg = userData?.lastImageUrl || repliedMsg.embeds?.[0]?.thumbnail?.url || null;
+      const reusedImageUrl =
+        !imageUrl &&
+        fallbackLastImg &&
+        /\b(imagen|foto|captura|pantalla|tablero|image|photo|screenshot|board)\b/i.test(pregunta)
+          ? fallbackLastImg
+          : imageUrl;
+
       historial.push({ role: "user", content: imageUrl ? `${pregunta} [imagen]` : pregunta });
 
-      const respuesta = await generateChatReply(historial, { lang, imageUrl, serverContext });
+      const respuesta = await generateChatReply(historial, {
+        lang,
+        imageUrl: reusedImageUrl,
+        serverContext,
+        sessionSummary: userData?.summary || "",
+      });
 
       historial.push({ role: "assistant", content: respuesta });
-      const historialFinal = historial.length > MAX_HISTORIAL
-        ? historial.slice(-MAX_HISTORIAL)
-        : historial;
 
       const suffix = isEn ? "\n*(response trimmed)*" : TRUNCATION_SUFFIX;
       const maxTexto = MAX_EMBED_DESCRIPTION - suffix.length;
@@ -206,7 +221,9 @@ const event = {
         }
       }
 
-      setConversacion(message.author.id, historialFinal, botMsg.id, message.guildId ?? "dm");
+      setConversacion(message.author.id, historial, botMsg.id, message.guildId ?? "dm", {
+        lastImageUrl: imageUrl ?? userData?.lastImageUrl ?? null,
+      });
     } catch (err) {
       log.error("messageCreate IA", { err: err?.message ?? String(err) });
       const lang = await resolveContextLang({

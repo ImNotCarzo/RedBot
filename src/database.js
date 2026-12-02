@@ -160,6 +160,8 @@ const aiSessionSchema = new Schema({
   userId:           { type: String, required: true },
   scope:            { type: String, default: "global" },
   historial:        { type: [Schema.Types.Mixed], default: [] },
+  summary:          { type: String, default: "" },
+  lastImageUrl:     { type: String, default: null },
   lastBotMessageId: { type: String, default: null },
   expiresAt:        { type: Date, required: true },
 }, { timestamps: true });

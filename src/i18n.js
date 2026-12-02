@@ -879,6 +879,20 @@ const EXACT_ES_TO_EN = {
   "⏳ Esta acción ya se está procesando.": "⏳ This action is already being processed.",
   "Los datos de esta acción no son válidos o expiraron.": "This action's data is invalid or has expired.",
   "No pude publicar el panel en ese canal (revisa mis permisos).": "I couldn't publish the panel in that channel (check my permissions).",
+  // Web downloader API
+  "Has realizado demasiadas búsquedas seguidas. Espera unos minutos.": "You have made too many requests in a row. Wait a few minutes.",
+  "Solicitud inválida.": "Invalid request.",
+  "Pega un enlace válido (http:// o https://).": "Paste a valid link (http:// or https://).",
+  "Ese enlace no es válido o no está permitido.": "That link is invalid or not allowed.",
+  "No se pudo consultar la plataforma en este momento. Intenta de nuevo.": "Could not query the platform right now. Try again.",
+  "No encontramos un video público en ese enlace. Verifica que el perfil no sea privado.": "No public video was found at that link. Check that the profile is not private.",
+  "El destino del video no está permitido.": "The video destination is not allowed.",
+  "El enlace de descarga expiró. Vuelve a pegar el link.": "The download link expired. Paste the link again.",
+  "Hay varias descargas en curso. Intenta de nuevo en unos segundos.": "Several downloads are in progress. Try again in a few seconds.",
+  "La plataforma rechazó la descarga. Intenta nuevamente.": "The platform rejected the download. Please try again.",
+  "La plataforma devolvió una página en lugar del archivo.": "The platform returned a page instead of the file.",
+  "El archivo supera el límite máximo de 100 MB.": "The file exceeds the 100 MB maximum limit.",
+  "No se pudo completar la descarga. Intenta de nuevo.": "Could not complete the download. Please try again.",
 };
 
 const LANG_NAME_ES_TO_EN = {
