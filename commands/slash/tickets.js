@@ -6,12 +6,12 @@ const { getCurrentLang } = require("../../src/i18n");
 const { Logger, noGuildReply } = require("../../src/runtime");
 const { memberHasRole } = require("../../src/shared/utils");
 const {
-  buildTicketPanelPayload,
   closeTicketChannel,
   generateTicketTranscript,
   getTicketConfig,
   openTicket,
   parseTicketMenuOptions,
+  sendTicketPanelMessage,
   sendTicketSetupPanel,
   updateTicketConfig,
 } = require("../../src/tickets");
@@ -112,7 +112,7 @@ const data = {
         const opcionesRaw = ctx.get("opciones");
         const parsedOptions = parseTicketMenuOptions(opcionesRaw);
         const buttonOrPlaceholder = ctx.get("boton");
-        const payload = buildTicketPanelPayload({
+        await sendTicketPanelMessage(ch, {
           title: ctx.get("titulo"),
           description: ctx.get("descripcion"),
           category: ctx.get("categoria") || "General",
@@ -121,7 +121,6 @@ const data = {
           options: parsedOptions.length ? parsedOptions : null,
           lang: getCurrentLang(),
         });
-        await ch.send(payload);
         await updateTicketConfig(ctx.guild.id, {
           enabled: true,
           ...(parsedOptions.length ? { categories: parsedOptions } : {}),

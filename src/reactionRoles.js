@@ -3,7 +3,14 @@ const { RED } = require("./config");
 const { ReactionRolePanel, TempRole } = require("./database");
 const { logAction } = require("./guild");
 const { Logger } = require("./runtime");
-const { canBotManageRole, clearTimerMap, fetchBotMember, isDbReady, scheduleLongTimeout } = require("./shared/utils");
+const {
+  canBotManageRole,
+  clearTimerMap,
+  fetchBotMember,
+  isDbReady,
+  isValidMenuEmoji,
+  scheduleLongTimeout,
+} = require("./shared/utils");
 
 const log = new Logger("REACTION_ROLES");
 const MAX_PANELS_PER_GUILD = 40;
@@ -74,7 +81,7 @@ function stopTempRoleTimers() {
   clearTimerMap(tempRoleTimers);
 }
 
-function buildReactionRolePanelPayload(panel) {
+function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {}) {
   const builder = new ComponentsV2Builder({ color: RED })
     .addText(`${V2Text.heading(panel.title || "Roles", 3, 200)}${panel.description ? `\n${panel.description}` : ""}`);
 
@@ -86,12 +93,17 @@ function buildReactionRolePanelPayload(panel) {
     for (let i = 0; i < panel.entries.length; i += 5) {
       const chunk = panel.entries.slice(i, i + 5);
       builder.addSpacer("small").addButtonsRow(
-        chunk.map((entry) => ({
-          customId: `rr:${panel.panelId}:${entry.key}`,
-          ...(entry.emoji ? { emoji: entry.emoji } : {}),
-          label: String(entry.label || "Rol").slice(0, 80),
-          style: "secondary",
-        }))
+        chunk.map((entry) => {
+          const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji)
+            ? entry.emoji
+            : null;
+          return {
+            customId: `rr:${panel.panelId}:${entry.key}`,
+            ...(safeEmoji ? { emoji: safeEmoji } : {}),
+            label: String(entry.label || "Rol").slice(0, 80),
+            style: "secondary",
+          };
+        })
       );
     }
   }

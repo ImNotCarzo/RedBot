@@ -24,9 +24,10 @@ const {
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
 const { buildImageCard, buildListCard, slicePage } = require("../../src/shared/ui");
-const { checkTargetChannelAccess, fetchBotMember } = require("../../src/shared/utils");
+const { checkTargetChannelAccess, fetchBotMember, isInvalidEmojiApiError, isValidMenuEmoji } = require("../../src/shared/utils");
 const { JoinRole, ReactionRolePanel, VoiceLink } = require("../../src/database");
 const { logAction } = require("../../src/guild");
+const { getCurrentLang } = require("../../src/i18n");
 const { formatDuration, parseDuration } = require("../../src/moderation");
 const {
   MAX_PANELS_PER_GUILD,
@@ -34,7 +35,6 @@ const {
   buildReactionRolePanelPayload,
   grantTempRole,
 } = require("../../src/reactionRoles");
-const { isValidMenuEmoji } = require("../../src/tickets");
 const { RED, GREEN, DARK } = require("../../src/config");
 
 const PAGE_SIZE = 15;
@@ -1169,14 +1169,40 @@ const data = {
           const targetCh = ctx.get("canal") ?? ctx.guild.channels.cache.get(panel.channelId) ?? ctx.channel;
           if (!targetCh?.isTextBased?.()) return ctx.ephemeral("Canal inválido");
           await ctx.defer({ ephemeral: true });
-          const sent = await targetCh.send(buildReactionRolePanelPayload(panel));
+          let sent;
+          let strippedEmojis = false;
+          try {
+            sent = await targetCh.send(buildReactionRolePanelPayload(panel));
+          } catch (err) {
+            if (isInvalidEmojiApiError(err)) {
+              strippedEmojis = true;
+              try {
+                sent = await targetCh.send(buildReactionRolePanelPayload(panel, { omitButtonEmojis: true }));
+              } catch (retryErr) {
+                log.warn("Error publicando panel tras omitir emojis inválidos", { guildId: ctx.guild.id, panelId, err: retryErr?.message });
+                return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
+              }
+            } else {
+              log.warn("Error publicando panel de reaction roles", { guildId: ctx.guild.id, panelId, err: err?.message });
+              return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
+            }
+          }
           panel.channelId = targetCh.id;
           panel.messageId = sent.id;
           await panel.save();
           for (const entry of panel.entries) {
-            if (entry.emoji) await sent.react(entry.emoji).catch(() => {});
+            if (entry.emoji && isValidMenuEmoji(entry.emoji)) {
+              await sent.react(entry.emoji).catch(() => {});
+            }
           }
-          return ctx.ephemeral(`Panel \`${panelId}\` publicado en ${targetCh}`);
+          const isEn = getCurrentLang() === "en";
+          return ctx.ephemeral(
+            strippedEmojis
+              ? (isEn
+                  ? `Panel \`${panelId}\` published in ${targetCh} (incompatible button emojis omitted).`
+                  : `Panel \`${panelId}\` publicado en ${targetCh} (sin emojis incompatibles en los botones).`)
+              : `Panel \`${panelId}\` publicado en ${targetCh}`
+          );
         }
       },
     })

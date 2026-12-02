@@ -232,6 +232,37 @@ function isObfuscatedChannel(channel) {
   return Boolean(channel?.flags?.has?.(ChannelFlags.ChannelObfuscated)) || channel?.name === "___hidden___";
 }
 
+const GRAPHEME_SEGMENTER = typeof Intl?.Segmenter === "function"
+  ? new Intl.Segmenter("en", { granularity: "grapheme" })
+  : null;
+const UNSUPPORTED_COMPONENT_EMOJI_SYMBOLS = new Set(["©", "®", "™", "©️", "®️", "™️"]);
+
+function isValidMenuEmoji(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s || s.length > 64) return false;
+  if (/^<(a)?:[a-zA-Z0-9_~]+:\d{15,22}>$/.test(s)) return true;
+  if (/^(?:a:)?[a-zA-Z0-9_~]+:\d{15,22}$/.test(s)) return true;
+  if (/\s/.test(s) || /[a-zA-Z]/.test(s)) return false;
+  if (UNSUPPORTED_COMPONENT_EMOJI_SYMBOLS.has(s)) return false;
+
+  const segments = GRAPHEME_SEGMENTER
+    ? [...GRAPHEME_SEGMENTER.segment(s)].map((seg) => seg.segment)
+    : [...s];
+  if (segments.length !== 1) return false;
+
+  const g = segments[0];
+  if (UNSUPPORTED_COMPONENT_EMOJI_SYMBOLS.has(g)) return false;
+  if (/^[#*0-9]\uFE0F?\u20E3$/u.test(g)) return true;
+  if (/^\p{Regional_Indicator}{2}$/u.test(g)) return true;
+  return /\p{Extended_Pictographic}/u.test(g);
+}
+
+function isInvalidEmojiApiError(err) {
+  if (!err || Number(err.code ?? err.rawError?.code) !== 50035) return false;
+  const haystack = `${err.message ?? ""} ${JSON.stringify(err.rawError ?? "")}`;
+  return haystack.includes("COMPONENT_INVALID_EMOJI");
+}
+
 function checkTargetChannelAccess(
   ctx,
   channel,
@@ -277,4 +308,7 @@ module.exports = {
   canBotManageRole,
   validateRoleHierarchy,
   checkTargetChannelAccess,
+  isObfuscatedChannel,
+  isValidMenuEmoji,
+  isInvalidEmojiApiError,
 };

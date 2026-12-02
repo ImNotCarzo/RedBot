@@ -198,7 +198,7 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
       return true;
     }
 
-    const { getTicketConfig, parseTicketMenuOptions, updateTicketConfig, buildTicketPanelPayload } = require("../tickets");
+    const { getTicketConfig, parseTicketMenuOptions, updateTicketConfig, sendTicketPanelMessage } = require("../tickets");
     const { getLang } = require("../guild");
     const lang = body.lang === "en" || body.lang === "es"
       ? body.lang
@@ -216,7 +216,8 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
       }
     }
 
-    const payload = buildTicketPanelPayload({
+    const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId)) ? String(body.messageId) : null;
+    const sent = await sendTicketPanelMessage(targetCh, {
       title: body.title ? String(body.title).slice(0, 100) : null,
       description: body.description ? String(body.description).slice(0, 2000) : null,
       category: body.category ? String(body.category).slice(0, 40) : "General",
@@ -224,19 +225,7 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
       placeholder: body.placeholder ? String(body.placeholder).slice(0, 100) : null,
       options: effectiveOptions?.length ? effectiveOptions : null,
       lang,
-    });
-
-    const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId)) ? String(body.messageId) : null;
-    let sent = null;
-    if (editMessageId && targetCh.messages?.fetch) {
-      const existingMsg = await targetCh.messages.fetch(editMessageId).catch(() => null);
-      if (existingMsg?.editable) {
-        sent = await existingMsg.edit(payload).catch(() => null);
-      }
-    }
-    if (!sent) {
-      sent = await targetCh.send(payload);
-    }
+    }, { editMessageId });
 
     if (body.saveConfig !== false) {
       const savePatch = { enabled: true };

@@ -13,13 +13,13 @@ let currentKey = 0;
 let cachedGroqClient = null;
 
 const FALLBACK_CHAIN = [
-  "gemini-3.1-flash-lite",
   "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
   "gemma-4-31b-it",
   "gemma-4-26b-a4b-it",
 ];
 
-const DEFAULT_TIMEOUT_MS = 18_000;
+const DEFAULT_TIMEOUT_MS = 14_000;
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const MAX_SESSIONS = 2000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;

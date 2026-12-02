@@ -7,7 +7,7 @@ const {
   TextInputBuilder,
   TextInputStyle,
 } = require("discord.js");
-const { ComponentsV2Builder, V2Text, V2View } = require("gralonium");
+const { ComponentsV2Builder, V2Adaptive, V2Text, V2View } = require("gralonium");
 const { applyIncidentActionsFromModal, buildIncidentActionsModal } = require("./automodAi");
 const { JoinRole, Log } = require("./database");
 const { GREEN, RED } = require("./config");
@@ -90,6 +90,34 @@ function buildSetupCard({
         placeholder: "Seleccionar rol automático al entrar...",
         ...(joinRoleDoc?.roleId ? { defaultRoles: [joinRoleDoc.roleId] } : {}),
       })
+      .addSection(
+        [V2Text.subtext(lang === "en" ? "Maintenance" : "Mantenimiento")],
+        {
+          overflowFallback: "select",
+          overflowPlaceholder: lang === "en" ? "More actions..." : "Más acciones...",
+          overflow: (menu) =>
+            menu.addGroup(lang === "en" ? "Maintenance" : "Mantenimiento", (g) => {
+              g
+                .addItem({
+                  customId: view.id("clearlogs"),
+                  label: "Quitar logs",
+                  style: "danger",
+                  disabled: !logChannelId,
+                })
+                .addItem({
+                  customId: view.id("clearjoin"),
+                  label: "Quitar autorole",
+                  style: "danger",
+                  disabled: !joinRoleDoc?.roleId,
+                });
+              if (hasCustomBot) {
+                g.addItem({ customId: view.id("custombot"), label: "Perfil del bot" });
+              }
+              g.addItem({ customId: view.id("incidents"), label: lang === "en" ? "Security" : "Seguridad" });
+              return g;
+            }),
+        }
+      )
       .addSpacer("small")
       .addButtonsRow([
         { customId: view.id("prefix"), label: "Prefijo", style: "danger" },
@@ -99,25 +127,9 @@ function buildSetupCard({
           style: "secondary",
           disabled: !joinRoleDoc?.roleId,
         },
-        {
-          customId: view.id("clearlogs"),
-          label: "Quitar logs",
-          style: "danger",
-          disabled: !logChannelId,
-        },
-        {
-          customId: view.id("clearjoin"),
-          label: "Quitar autorole",
-          style: "danger",
-          disabled: !joinRoleDoc?.roleId,
-        },
-        ...(hasCustomBot ? [{ customId: view.id("custombot"), label: "Perfil del bot", style: "secondary" }] : []),
-      ])
-      .addButtonsRow([
         { customId: view.id("lang"), label: t(lang, "setup.btn_lang", { lang: lang.toUpperCase() }), style: "danger" },
         { customId: view.id("warnauto"), label: t(lang, "setup.btn_warn_auto"), style: "secondary" },
         { customId: view.id("aicontext"), label: lang === "en" ? "AI Context" : "Contexto IA", style: "secondary" },
-        { customId: view.id("incidents"), label: lang === "en" ? "Security" : "Seguridad", style: "secondary" },
       ]);
   }
 
@@ -308,9 +320,8 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
         await setPrefix(guild.id, nuevo);
         await submitted.deferUpdate().catch(() => {});
         activeView.setState({ prefix: nuevo });
-        const nextPayload = activeView.toPayload();
         if (activeView.message?.editable) {
-          await activeView.message.edit(nextPayload).catch(() => {});
+          await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
         }
         return false;
       },
@@ -346,9 +357,8 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
         const saved = await setAiContext(guild.id, nextContext);
         await submitted.deferUpdate().catch(() => {});
         activeView.setState({ aiContext: saved });
-        const nextPayload = activeView.toPayload();
         if (activeView.message?.editable) {
-          await activeView.message.edit(nextPayload).catch(() => {});
+          await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
         }
         return false;
       },
@@ -390,7 +400,7 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
           await applyIncidentActionsFromModal({ submitted, guild, moderator: author });
           activeView.setState({ _incRefresh: Date.now() });
           if (activeView.message?.editable) {
-            await activeView.message.edit(activeView.toPayload()).catch(() => {});
+            await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
           }
         } catch {
           await submitted.followUp({
@@ -407,5 +417,6 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
 }
 
 module.exports = {
+  buildSetupCard,
   sendServerSetupPanel,
 };

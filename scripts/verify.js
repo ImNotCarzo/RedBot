@@ -1142,6 +1142,159 @@ async function checkGuildConfigCacheInvalidation() {
   }
 }
 
+async function checkV2AndHotfixes() {
+  const mongoose = require("mongoose");
+  const { lintComponents } = require("gralonium");
+  const { isValidMenuEmoji } = require(path.join(ROOT, "src/shared/utils"));
+  const { buildDramaWatcherCard } = require(path.join(ROOT, "src/moderationExtra"));
+  const { buildSetupCard } = require(path.join(ROOT, "src/panels"));
+  const { buildTicketControlCard, buildTicketSetupCard, buildTicketPanelPayload } = require(path.join(ROOT, "src/tickets"));
+  const { buildDossierPayload } = require(path.join(ROOT, "src/contextMenus"));
+  const { translatePayload } = require(path.join(ROOT, "src/i18n"));
+  const { ReactionRolePanel, GuildConfig } = require(path.join(ROOT, "src/database"));
+  const roleSlash = require(path.join(ROOT, "commands/slash/role")).data.data;
+  const communitySlash = require(path.join(ROOT, "commands/slash/community")).data.data;
+
+  const findSub = (group, name) =>
+    (group.commands ?? group.subcommands ?? []).find((c) => (c.data?.name ?? c.name) === name);
+
+  // 1. Gralonium lint + Game Mode check en todos los cards/menus principales
+  const mockView = { id: (action) => `v2_verify:${action}` };
+  const mockGuild = { id: "g_verify", name: "VerifyGuild", iconURL: () => "https://cdn.discordapp.com/icons/1/a.png" };
+  const mockUser = {
+    id: "u_verify",
+    tag: "verify#0001",
+    username: "verify",
+    createdTimestamp: Date.now() - 86_400_000,
+    displayAvatarURL: () => "https://cdn.discordapp.com/avatars/1/a.png",
+  };
+  const lintTargets = [
+    ["DramaWatcher(ES)", buildDramaWatcherCard({ targetUser: mockUser, channelId: "c1", reason: "Spam", ruleName: "AutoMod", excerpt: "hola", lang: "es" })],
+    ["DramaWatcher(EN)", buildDramaWatcherCard({ targetUser: mockUser, channelId: "c1", reason: "Spam", ruleName: "AutoMod", excerpt: "hi", lang: "en" })],
+    ["ServerSetup", buildSetupCard({ guild: mockGuild, prefix: ".", logChannelId: "c1", joinRoleDoc: { roleId: "r1", ignoreBots: false }, lang: "es", view: mockView, isEnded: false, hasCustomBot: true })],
+    ["TicketControl", buildTicketControlCard({ ticket: { number: 1, openerId: "u1", category: "Soporte" }, openerUser: mockUser, lang: "es" })],
+    ["TicketSetup", buildTicketSetupCard({ guild: mockGuild, cfg: { enabled: true, categoryId: "cat1", logChannelId: "c1", supportRoleId: "r1", welcomeMessage: "Hola" }, lang: "es", view: mockView, isEnded: false })],
+    ["TicketPanel(button)", buildTicketPanelPayload({ title: "Soporte", category: "General", buttonLabel: "Abrir", lang: "es" })],
+    ["TicketPanel(menu)", buildTicketPanelPayload({ title: "Soporte", options: "🎫 | General | Ayuda\n🛡️ | Reportes | Moderación", lang: "es" })],
+    ["ModDossier", buildDossierPayload({ targetUser: mockUser, member: { joinedTimestamp: Date.now(), roles: { highest: { position: 1 } } }, cases: [], modMember: { id: "m1", permissions: { has: () => true }, roles: { highest: { position: 10 } } }, guild: { ownerId: "o1" }, ids: { warn: "w1", mute: "m1", kick: "k1" } })],
+  ];
+  for (const [label, target] of lintTargets) {
+    const res = lintComponents(target, { strictGameMode: true });
+    assertCondition(
+      res.ok && res.errors.length === 0 && res.warnings.length === 0,
+      `V2 lint (${label}): ${JSON.stringify([...res.errors, ...res.warnings])}`
+    );
+  }
+
+  // 2. Validación estricta de un solo grafema en isValidMenuEmoji
+  for (const okEmoji of ["🎮", "❤️", "🇲🇽", "1️⃣", "<:ok:123456789012345678>", "<a:ok:123456789012345678>"]) {
+    assertCondition(isValidMenuEmoji(okEmoji) === true, `isValidMenuEmoji rechazó emoji válido: ${okEmoji}`);
+  }
+  for (const badEmoji of ["🎮🔥", "🔴:", "✨ -", "©", "abc", ""]) {
+    assertCondition(isValidMenuEmoji(badEmoji) === false, `isValidMenuEmoji aceptó entrada inválida: ${badEmoji}`);
+  }
+
+  // 3. /role reaction accion:send reintenta sin emojis ante 50035 COMPONENT_INVALID_EMOJI
+  const origRrFindOne = ReactionRolePanel.findOne;
+  const origFindOneAndUpdate = GuildConfig.findOneAndUpdate;
+  const origConnDesc = Object.getOwnPropertyDescriptor(mongoose.connection, "readyState");
+  try {
+    const reactionCmd = findSub(roleSlash, "reaction");
+    const fakePanel = {
+      guildId: "g_rr",
+      panelId: "p1",
+      channelId: "ch_rr",
+      title: "Roles",
+      entries: [{ key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" }],
+      save: async () => {},
+    };
+    ReactionRolePanel.findOne = async () => fakePanel;
+
+    const sendCalls = [];
+    const replies = [];
+    const fakeChannel = {
+      id: "ch_rr",
+      isTextBased: () => true,
+      send: async (payload) => {
+        sendCalls.push(payload);
+        if (sendCalls.length === 1) {
+          throw Object.assign(new Error("Invalid Form Body\ncomponents[0]: COMPONENT_INVALID_EMOJI"), { code: 50035 });
+        }
+        return { id: "sent_rr_1", react: async () => {} };
+      },
+    };
+    const rrParams = { accion: "send", panel_id: "p1", canal: fakeChannel };
+    await reactionCmd.code({
+      guild: { id: "g_rr", channels: { cache: new Map([["ch_rr", fakeChannel]]) } },
+      channel: fakeChannel,
+      get: (k) => (k in rrParams ? rrParams[k] : null),
+      defer: async () => {},
+      ephemeral: async (msg) => replies.push(msg),
+    });
+    assertCondition(sendCalls.length === 2, `/role reaction send retry: se esperaban 2 intentos, hubo ${sendCalls.length}`);
+    const serializedContainer = typeof sendCalls[1]?.components?.[0]?.toJSON === "function"
+      ? sendCalls[1].components[0].toJSON()
+      : sendCalls[1]?.components?.[0];
+    const retryButtons = serializedContainer?.components?.find?.((c) => c.type === 1)?.components ?? [];
+    assertCondition(retryButtons.length === 1 && !retryButtons[0].emoji, "/role reaction send retry: no omitió emoji inválido");
+    assertCondition(replies.some((m) => String(m).includes("p1")), "/role reaction send retry: faltó confirmación");
+
+    // 4. /community welcome ejecuta ctx.defer() antes de escribir en DB
+    Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
+    const callOrder = [];
+    GuildConfig.findOneAndUpdate = () => {
+      callOrder.push("db");
+      return { lean: async () => ({ welcomeConfig: { enabled: true, message: "Hola" } }) };
+    };
+    const welcomeCmd = findSub(communitySlash, "welcome");
+    const wParams = { estado: "on", mensaje: "Hola" };
+    await welcomeCmd.code({
+      guild: { id: "g_w" },
+      user: { id: "u1" },
+      member: null,
+      get: (k) => (k in wParams ? wParams[k] : null),
+      defer: async () => {
+        callOrder.push("defer");
+      },
+      send: async () => {
+        callOrder.push("send");
+      },
+      ephemeral: async () => {},
+    });
+    assertCondition(
+      callOrder[0] === "defer" && callOrder[1] === "db" && callOrder[2] === "send",
+      `/community welcome orden inválido: ${JSON.stringify(callOrder)}`
+    );
+  } finally {
+    ReactionRolePanel.findOne = origRrFindOne;
+    GuildConfig.findOneAndUpdate = origFindOneAndUpdate;
+    if (origConnDesc) Object.defineProperty(mongoose.connection, "readyState", origConnDesc);
+    else delete mongoose.connection.readyState;
+  }
+
+  // 5. Traducción EN en OVERFLOW_MENU (25) + preservación de OVERFLOW_SOURCE_SYMBOL
+  const esDrama = buildDramaWatcherCard({
+    targetUser: mockUser,
+    channelId: "c1",
+    reason: "Spam",
+    ruleName: "AutoMod",
+    lang: "es",
+  });
+  const enPayload = translatePayload(esDrama.toPayload({ forceNativeOverflow: true }), "en");
+  const containerChildren = enPayload.components?.[0]?.components ?? [];
+  const overflowAccessory = containerChildren.find((c) => c?.accessory?.type === 25)?.accessory;
+  assertCondition(Boolean(overflowAccessory), "i18n Overflow: no encontró accessory type 25");
+  assertCondition(overflowAccessory.groups?.[0]?.label === "Sanctions", `i18n Overflow group[0]: ${overflowAccessory.groups?.[0]?.label}`);
+  assertCondition(
+    overflowAccessory.groups?.[1]?.items?.[0]?.label === "Security (Invites/DMs)",
+    `i18n Overflow item label: ${overflowAccessory.groups?.[1]?.items?.[0]?.label}`
+  );
+  assertCondition(
+    Boolean(enPayload[Symbol.for("gralonium.v2.overflowSource")]),
+    "i18n Overflow: translatePayload no preservó OVERFLOW_SOURCE_SYMBOL"
+  );
+}
+
 async function main() {
   const jsFiles = collectJsFiles(ROOT);
   const checkedFiles = checkSyntax(jsFiles);
@@ -1165,6 +1318,9 @@ async function main() {
 
   await checkGuildConfigCacheInvalidation();
   console.log("[OK] GuildConfig: caché unificada (8 lectores) e invalidación en los 14 flujos de escritura verificadas");
+
+  await checkV2AndHotfixes();
+  console.log("[OK] V2 & Hotfixes: 8 cards linted (Game Mode OK), emoji estricto/rescate 50035, defer en greetings e i18n Overflow verificados");
 
   const { runB2Tests } = require("./test-b2");
   const b2Summary = await runB2Tests();

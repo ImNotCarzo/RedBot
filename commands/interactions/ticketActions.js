@@ -1,5 +1,5 @@
 const { MessageFlags, PermissionFlagsBits } = require("discord.js");
-const { ComponentsV2Builder, InteractionBuilder, Interactions } = require("gralonium");
+const { ComponentsV2Builder, InteractionBuilder, Interactions, createPersistentRouter } = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { Ticket } = require("../../src/database");
 const { getLang } = require("../../src/guild");
@@ -55,136 +55,141 @@ async function handleOpenTicketInteraction(interaction, categoryKey, lang) {
   );
 }
 
-const buttonData = {
-  data: new InteractionBuilder({
-    name: "ticketActions",
-    type: Interactions.Button,
-    prefix: "tkt:",
-    description: "Gestiona acciones interactivas de tickets",
-    as_command: false,
-  }),
-  async code(_bot, interaction) {
-    if (!interaction?.guildId || !interaction.guild) return;
-    const parts = String(interaction.customId ?? "").split(":");
-    const action = parts[1];
-    const extra = parts.slice(2).join(":");
-    const lang = await getLang(interaction.guildId).catch(() => "es");
+async function withTicketContext(ctx, handler) {
+  const { interaction, guild } = ctx;
+  const lang = await getLang(guild.id).catch(() => "es");
+  return runWithLang(lang, async () => {
+    const isEn = lang === "en";
+    const ticket = await Ticket.findOne({ channelId: interaction.channelId, status: "open" }).lean().catch(() => null);
+    if (!ticket) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "This is not an open ticket." : "Esto no es un ticket abierto."
+      );
+    }
 
-    return runWithLang(lang, async () => {
-      const isEn = lang === "en";
+    const cfg = await getTicketConfig(guild.id);
+    const isStaff =
+      interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ||
+      (cfg.supportRoleId && memberHasRole(interaction.member, cfg.supportRoleId));
 
-      if (action === "open") {
-        return handleOpenTicketInteraction(interaction, extra || "General", lang);
-      }
+    return handler({ ctx, interaction, ticket, cfg, isStaff, lang, isEn });
+  });
+}
 
-      const ticket = await Ticket.findOne({ channelId: interaction.channelId, status: "open" }).lean().catch(() => null);
-      if (!ticket) {
-        return replyInteractionEphemeral(
-          interaction,
-          isEn ? "This is not an open ticket." : "Esto no es un ticket abierto."
-        );
-      }
+const ticketRouter = createPersistentRouter("tkt", {
+  guildOnly: true,
+  inFlight: "action",
+  inFlightSilent: true,
+});
 
-      const cfg = await getTicketConfig(interaction.guildId);
-      const isStaff =
-        interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ||
-        (cfg.supportRoleId && memberHasRole(interaction.member, cfg.supportRoleId));
+ticketRouter.on("open", { schema: ["category:rest?"] }, async ({ interaction, guild, args }) => {
+  const lang = await getLang(guild.id).catch(() => "es");
+  return runWithLang(lang, () => handleOpenTicketInteraction(interaction, args?.category || "General", lang));
+});
 
-      if (action === "claim") {
-        if (!isStaff) {
-          return replyInteractionEphemeral(
-            interaction,
-            isEn ? "Only support staff can claim tickets." : "Solo el equipo de soporte puede reclamar tickets."
-          );
-        }
-        const claimRes = await Ticket.updateOne(
-          { channelId: interaction.channelId, status: "open" },
-          { $set: { claimedBy: interaction.user.id } }
-        ).catch(() => null);
-        if (claimRes && claimRes.matchedCount === 0) {
-          return replyInteractionEphemeral(
-            interaction,
-            isEn ? "This is not an open ticket." : "Esto no es un ticket abierto."
-          );
-        }
-        const updatedCard = buildTicketControlCard({
-          ticket,
-          openerId: ticket.openerId,
-          category: ticket.category,
-          welcomeMsg: cfg.welcomeMessage,
-          claimedById: interaction.user.id,
-          lang,
-        });
-        let updated = false;
-        await interaction.update(updatedCard.toPayload()).then(() => { updated = true; }).catch(() => {});
-        if (updated) {
-          return interaction.followUp({
-            content: isEn ? `Ticket claimed by <@${interaction.user.id}>.` : `Ticket reclamado por <@${interaction.user.id}>.`,
-          }).catch(() => {});
-        }
-        return interaction.reply({
-          content: isEn ? `Ticket claimed by <@${interaction.user.id}>.` : `Ticket reclamado por <@${interaction.user.id}>.`,
-        }).catch(() => {});
-      }
-
-      if (action === "transcript") {
-        if (!isStaff && interaction.user.id !== ticket.openerId) {
-          return replyInteractionEphemeral(
-            interaction,
-            isEn ? "You don't have permission to export this transcript." : "No tienes permisos para exportar este historial."
-          );
-        }
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
-        const t = await generateTicketTranscript(interaction.channel, ticket);
-        return replyInteractionEphemeral(interaction, {
-          content: isEn ? `Transcript generated (${t.count} messages).` : `Transcripción generada (${t.count} mensajes).`,
-          files: [t.htmlAttachment, t.txtAttachment],
-        });
-      }
-
-      if (action === "close") {
-        if (!isStaff && interaction.user.id !== ticket.openerId) {
-          return replyInteractionEphemeral(
-            interaction,
-            isEn ? "You don't have permission to close this ticket." : "No tienes permisos para cerrar este ticket."
-          );
-        }
-        const confirm = ComponentsV2Builder.confirm({
-          title: isEn ? "Close ticket?" : "¿Cerrar ticket?",
-          message: isEn
-            ? "A full transcript (.html y .txt) will be exported before deleting this channel."
-            : "Se guardará la transcripción completa (.html y .txt) antes de eliminar este canal.",
-          confirmId: "tkt:close_confirm",
-          cancelId: "tkt:close_cancel",
-          confirmLabel: isEn ? "Confirm" : "Confirmar",
-          cancelLabel: isEn ? "Cancel" : "Cancelar",
-          cancelStyle: "secondary",
-          color: RED,
-        });
-        return replyInteractionEphemeral(interaction, confirm);
-      }
-
-      if (action === "close_cancel") {
-        return interaction.update(
-          ComponentsV2Builder.card({ description: isEn ? "Ticket closure cancelled." : "Cierre de ticket cancelado.", color: GREEN }).toPayload()
-        ).catch(() => {});
-      }
-
-      if (action === "close_confirm") {
-        if (!isStaff && interaction.user.id !== ticket.openerId) {
-          return replyInteractionEphemeral(
-            interaction,
-            isEn ? "You don't have permission to close this ticket." : "No tienes permisos para cerrar este ticket."
-          );
-        }
-        await interaction.update(
-          ComponentsV2Builder.card({ description: isEn ? "Saving transcript & closing ticket..." : "Guardando transcripción y cerrando ticket...", color: RED }).toPayload()
-        ).catch(() => {});
-        await closeTicketChannel({ channel: interaction.channel, closedByUser: interaction.user });
-      }
+ticketRouter.on("claim", async (ctx) =>
+  withTicketContext(ctx, async ({ interaction, ticket, cfg, isStaff, lang, isEn }) => {
+    if (!isStaff) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "Only support staff can claim tickets." : "Solo el equipo de soporte puede reclamar tickets."
+      );
+    }
+    const claimRes = await Ticket.updateOne(
+      { channelId: interaction.channelId, status: "open" },
+      { $set: { claimedBy: interaction.user.id } }
+    ).catch(() => null);
+    if (claimRes && claimRes.matchedCount === 0) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "This is not an open ticket." : "Esto no es un ticket abierto."
+      );
+    }
+    const updatedCard = buildTicketControlCard({
+      ticket,
+      openerId: ticket.openerId,
+      category: ticket.category,
+      welcomeMsg: cfg.welcomeMessage,
+      claimedById: interaction.user.id,
+      lang,
     });
-  },
-};
+    let updated = false;
+    await updatedCard.edit(interaction).then(() => { updated = true; }).catch(() => {});
+    if (updated) {
+      return interaction.followUp({
+        content: isEn ? `Ticket claimed by <@${interaction.user.id}>.` : `Ticket reclamado por <@${interaction.user.id}>.`,
+      }).catch(() => {});
+    }
+    return interaction.reply({
+      content: isEn ? `Ticket claimed by <@${interaction.user.id}>.` : `Ticket reclamado por <@${interaction.user.id}>.`,
+    }).catch(() => {});
+  })
+);
+
+ticketRouter.on("transcript", async (ctx) =>
+  withTicketContext(ctx, async ({ interaction, ticket, isStaff, isEn }) => {
+    if (!isStaff && interaction.user.id !== ticket.openerId) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "You don't have permission to export this transcript." : "No tienes permisos para exportar este historial."
+      );
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+    const t = await generateTicketTranscript(interaction.channel, ticket);
+    return replyInteractionEphemeral(interaction, {
+      content: isEn ? `Transcript generated (${t.count} messages).` : `Transcripción generada (${t.count} mensajes).`,
+      files: [t.htmlAttachment, t.txtAttachment],
+    });
+  })
+);
+
+ticketRouter.on("close", async (ctx) =>
+  withTicketContext(ctx, async ({ interaction, ticket, isStaff, isEn }) => {
+    if (!isStaff && interaction.user.id !== ticket.openerId) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "You don't have permission to close this ticket." : "No tienes permisos para cerrar este ticket."
+      );
+    }
+    const confirm = ComponentsV2Builder.confirm({
+      title: isEn ? "Close ticket?" : "¿Cerrar ticket?",
+      message: isEn
+        ? "A full transcript (.html y .txt) will be exported before deleting this channel."
+        : "Se guardará la transcripción completa (.html y .txt) antes de eliminar este canal.",
+      confirmId: "tkt:close_confirm",
+      cancelId: "tkt:close_cancel",
+      confirmLabel: isEn ? "Confirm" : "Confirmar",
+      cancelLabel: isEn ? "Cancel" : "Cancelar",
+      cancelStyle: "secondary",
+      color: RED,
+    });
+    return replyInteractionEphemeral(interaction, confirm);
+  })
+);
+
+ticketRouter.on("close_cancel", async (ctx) =>
+  withTicketContext(ctx, async ({ interaction, isEn }) =>
+    interaction.update(
+      ComponentsV2Builder.card({ description: isEn ? "Ticket closure cancelled." : "Cierre de ticket cancelado.", color: GREEN }).toPayload()
+    ).catch(() => {})
+  )
+);
+
+ticketRouter.on("close_confirm", async (ctx) =>
+  withTicketContext(ctx, async ({ interaction, ticket, isStaff, isEn }) => {
+    if (!isStaff && interaction.user.id !== ticket.openerId) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "You don't have permission to close this ticket." : "No tienes permisos para cerrar este ticket."
+      );
+    }
+    await interaction.update(
+      ComponentsV2Builder.card({ description: isEn ? "Saving transcript & closing ticket..." : "Guardando transcripción y cerrando ticket...", color: RED }).toPayload()
+    ).catch(() => {});
+    await closeTicketChannel({ channel: interaction.channel, closedByUser: interaction.user });
+  })
+);
 
 const selectData = {
   data: new InteractionBuilder({
@@ -207,4 +212,6 @@ const selectData = {
   },
 };
 
-module.exports = { data: [buttonData, selectData] };
+ticketRouter.code = (bot, interaction) => ticketRouter.handle(interaction, bot);
+
+module.exports = { data: [ticketRouter, selectData] };

@@ -623,6 +623,7 @@ function withContextLang(handler) {
 }
 
 module.exports = {
+  buildDossierPayload,
   handleTranslateContext: withContextLang(handleTranslateContext),
   handleOcrContext: withContextLang(handleOcrContext),
   handleTranscribeContext: withContextLang(handleTranscribeContext),

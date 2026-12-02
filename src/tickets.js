@@ -9,14 +9,14 @@ const {
   TextInputBuilder,
   TextInputStyle,
 } = require("discord.js");
-const { ComponentsV2Builder, V2Text, V2View } = require("gralonium");
+const { ComponentsV2Builder, V2Adaptive, V2Text, V2View } = require("gralonium");
 const { RED, GREEN } = require("./config");
 const { GuildConfig, Ticket } = require("./database");
 const { getGuildConfigCached, getLang, invalidateGuildConfigCache } = require("./guild");
 const { getCurrentLang } = require("./i18n");
 const { Logger } = require("./runtime");
 const { escapeHtml } = require("./security");
-const { fetchBotMember, isDbReady } = require("./shared/utils");
+const { fetchBotMember, isDbReady, isInvalidEmojiApiError, isValidMenuEmoji } = require("./shared/utils");
 
 const log = new Logger("TICKETS");
 const openingTickets = new Set();
@@ -61,15 +61,6 @@ function isTicketConfigTouched(tc) {
     tc.supportRoleId ||
     (Array.isArray(tc.categories) && tc.categories.length > 0)
   );
-}
-
-function isValidMenuEmoji(raw) {
-  const s = String(raw ?? "").trim();
-  if (!s) return false;
-  if (/^<(a)?:[a-zA-Z0-9_~]+:\d{15,22}>$/.test(s)) return true;
-  if (/^(?:a:)?[a-zA-Z0-9_~]+:\d{15,22}$/.test(s)) return true;
-  if (s.length <= 16 && /\p{Extended_Pictographic}/u.test(s) && !/[a-zA-Z0-9]/.test(s)) return true;
-  return false;
 }
 
 function makeUniqueCategoryId(label, idx, usedIds) {
@@ -214,6 +205,7 @@ function buildTicketPanelPayload({
   placeholder = null,
   options = null,
   lang = "es",
+  omitOptionEmojis = false,
 } = {}) {
   const isEn = lang === "en";
   const resolvedTitle = title || (isEn ? "Support" : "Soporte");
@@ -249,7 +241,7 @@ function buildTicketPanelPayload({
           label: opt.label.slice(0, 80),
           value: (opt.id || opt.label || `opt_${idx}`).slice(0, 80),
           ...(opt.description ? { description: opt.description.slice(0, 100) } : {}),
-          ...(opt.emoji ? { emoji: opt.emoji } : {}),
+          ...(!omitOptionEmojis && opt.emoji ? { emoji: opt.emoji } : {}),
         })),
       });
     builder._i18nLang = lang;
@@ -284,6 +276,32 @@ function buildTicketPanelPayload({
   return builder.toPayload();
 }
 
+async function sendTicketPanelMessage(targetCh, panelOpts, { editMessageId = null } = {}) {
+  const payload = buildTicketPanelPayload({ ...panelOpts, omitOptionEmojis: false });
+
+  if (editMessageId && targetCh?.messages?.fetch) {
+    const existingMsg = await targetCh.messages.fetch(editMessageId).catch(() => null);
+    if (existingMsg?.editable) {
+      const edited = await existingMsg.edit(payload).catch(async (err) => {
+        if (isInvalidEmojiApiError(err)) {
+          return existingMsg.edit(buildTicketPanelPayload({ ...panelOpts, omitOptionEmojis: true })).catch(() => null);
+        }
+        return null;
+      });
+      if (edited) return edited;
+    }
+  }
+
+  try {
+    return await targetCh.send(payload);
+  } catch (err) {
+    if (isInvalidEmojiApiError(err)) {
+      return targetCh.send(buildTicketPanelPayload({ ...panelOpts, omitOptionEmojis: true }));
+    }
+    throw err;
+  }
+}
+
 function buildTicketControlCard({
   ticket,
   openerUser = null,
@@ -303,9 +321,21 @@ function buildTicketControlCard({
     : welcomeMsg;
 
   const builder = new ComponentsV2Builder({ color: RED })
-    .addText(
-      `${V2Text.heading(`Ticket #${String(ticket?.number ?? 1).padStart(4, "0")}`, 3)}\n` +
-      V2Text.subtext(resolvedCategory, 120)
+    .addSection(
+      [
+        V2Text.heading(`Ticket #${String(ticket?.number ?? 1).padStart(4, "0")}`, 3),
+        V2Text.subtext(resolvedCategory, 120),
+      ],
+      {
+        overflowFallback: "select",
+        overflowPlaceholder: isEn ? "More actions..." : "Más acciones...",
+        overflow: (menu) =>
+          menu.addItem({
+            customId: "tkt:transcript",
+            label: isEn ? "Transcript" : "Transcripción",
+            emoji: "📄",
+          }),
+      }
     )
     .addSeparator("small")
     .addText(resolvedWelcome)
@@ -322,11 +352,6 @@ function buildTicketControlCard({
         label: resolvedClaimedId ? (isEn ? "Claimed" : "Reclamado") : (isEn ? "Claim" : "Reclamar"),
         style: "secondary",
         disabled: Boolean(resolvedClaimedId),
-      },
-      {
-        customId: "tkt:transcript",
-        label: isEn ? "Transcript" : "Transcripción",
-        style: "secondary",
       },
       {
         customId: "tkt:close",
@@ -383,6 +408,28 @@ function buildTicketSetupCard({ guild, cfg, lang = "es", view = null, isEnded = 
         placeholder: isEn ? "Select support team role..." : "Seleccionar rol del equipo de soporte...",
         ...(cfg.supportRoleId ? { defaultRoles: [cfg.supportRoleId] } : {}),
       })
+      .addSection(
+        [V2Text.subtext(isEn ? "Maintenance" : "Mantenimiento")],
+        {
+          overflowFallback: "select",
+          overflowPlaceholder: isEn ? "More actions..." : "Más acciones...",
+          overflow: (menu) =>
+            menu.addGroup(isEn ? "Maintenance" : "Mantenimiento", (g) =>
+              g
+                .addItem({
+                  customId: view.id("toggle"),
+                  label: cfg.enabled ? (isEn ? "Disable" : "Desactivar") : (isEn ? "Enable" : "Activar"),
+                  style: cfg.enabled ? "default" : "danger",
+                })
+                .addItem({
+                  customId: view.id("clear"),
+                  label: isEn ? "Clear selection" : "Limpiar selección",
+                  style: "danger",
+                  disabled: !hasSelection,
+                })
+            ),
+        }
+      )
       .addSpacer("small")
       .addButtonsRow([
         {
@@ -394,17 +441,6 @@ function buildTicketSetupCard({ guild, cfg, lang = "es", view = null, isEnded = 
           customId: view.id("panel"),
           label: isEn ? "Publish panel" : "Publicar panel",
           style: "secondary",
-        },
-        {
-          customId: view.id("toggle"),
-          label: cfg.enabled ? (isEn ? "Disable" : "Desactivar") : (isEn ? "Enable" : "Activar"),
-          style: cfg.enabled ? "secondary" : "danger",
-        },
-        {
-          customId: view.id("clear"),
-          label: isEn ? "Clear selection" : "Limpiar selección",
-          style: "secondary",
-          disabled: !hasSelection,
         },
       ]);
   }
@@ -603,7 +639,7 @@ async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
         const nextCfg = await updateTicketConfig(guild.id, { enabled: true, welcomeMessage: msg });
         if (nextCfg) activeView.setState({ cfg: nextCfg });
         if (activeView.message?.editable) {
-          await activeView.message.edit(activeView.toPayload()).catch(() => {});
+          await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
         }
         return false;
       },
@@ -636,17 +672,16 @@ async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
           return false;
         }
 
-        const payload = buildTicketPanelPayload({
-          title,
-          description,
-          category: "General",
-          buttonLabel: parsedOptions.length ? null : buttonOrPlaceholder,
-          placeholder: parsedOptions.length ? buttonOrPlaceholder : null,
-          options: parsedOptions.length ? parsedOptions : null,
-          lang: state.lang,
-        });
         try {
-          await targetChannel.send(payload);
+          await sendTicketPanelMessage(targetChannel, {
+            title,
+            description,
+            category: "General",
+            buttonLabel: parsedOptions.length ? null : buttonOrPlaceholder,
+            placeholder: parsedOptions.length ? buttonOrPlaceholder : null,
+            options: parsedOptions.length ? parsedOptions : null,
+            lang: state.lang,
+          });
         } catch {
           await submitted.editReply({
             content: isEn ? "Could not send the panel to this channel (check permissions)." : "No pude enviar el panel en este canal (verifica los permisos).",
@@ -666,7 +701,7 @@ async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
         if (nextCfg) {
           activeView.setState({ cfg: nextCfg });
           if (activeView.message?.editable) {
-            await activeView.message.edit(activeView.toPayload()).catch(() => {});
+            await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
           }
         }
 
@@ -806,7 +841,7 @@ async function openTicket({ guild, user, category = "General", categoryChannelId
     });
 
     const mentionPing = supportRole ? `<@${user.id}> <@&${supportRole.id}>` : `<@${user.id}>`;
-    await channel.send(controlCard.toPayload()).catch(() => {});
+    await controlCard.send(channel).catch(() => {});
     await channel.send({ content: mentionPing, allowedMentions: { users: [user.id], roles: supportRole ? [supportRole.id] : [] } }).catch(() => {});
 
     return { ok: true, channel, ticket };
@@ -955,7 +990,9 @@ module.exports = {
   updateTicketConfig,
   parseTicketMenuOptions,
   buildTicketPanelPayload,
+  sendTicketPanelMessage,
   buildTicketControlCard,
+  buildTicketSetupCard,
   sendTicketSetupPanel,
   openTicket,
   generateTicketTranscript,

@@ -171,7 +171,7 @@ function loadAndRegisterEvents(bot, log = new Logger("EVENT")) {
     }
   }
 
-  log?.info(`Eventos cargados: ${loaded}/${eventFiles.length}`);
+  log?.info(`Eventos cargados: ${loaded} listeners en ${eventFiles.length} archivos`);
 }
 
 function createBot() {

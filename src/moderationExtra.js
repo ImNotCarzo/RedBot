@@ -2,7 +2,8 @@ const { PermissionFlagsBits } = require("discord.js");
 const { ComponentsV2Builder, V2Text } = require("gralonium");
 const { RED, YELLOW, GREEN } = require("./config");
 const { GuildConfig } = require("./database");
-const { getGuildConfigCached, invalidateGuildConfigCache, logAction } = require("./guild");
+const { getGuildConfigCached, getLang, invalidateGuildConfigCache, logAction } = require("./guild");
+const { runWithLang } = require("./i18n");
 const { addModCase, addWarn } = require("./moderation");
 const { Logger } = require("./runtime");
 const { fetchBotMember, isDbReady, memberHasRole } = require("./shared/utils");
@@ -65,14 +66,8 @@ async function getDramaChannelId(guildId) {
   return doc?.dramaChannelId ?? null;
 }
 
-async function postToDramaWatcher({ guild, targetUser, channelId = null, reason, ruleName = "AutoMod", excerpt = "" }) {
-  if (!guild?.id || !targetUser?.id) return null;
-  const dramaChannelId = await getDramaChannelId(guild.id);
-  if (!dramaChannelId) return null;
-
-  const ch = guild.channels.cache.get(dramaChannelId) ?? await guild.channels.fetch(dramaChannelId).catch(() => null);
-  if (!ch?.isTextBased?.()) return null;
-
+function buildDramaWatcherCard({ targetUser, channelId = null, reason, ruleName = "AutoMod", excerpt = "", lang = "es" }) {
+  const isEn = lang === "en";
   const builder = new ComponentsV2Builder({ color: YELLOW })
     .addSection(
       [
@@ -83,30 +78,54 @@ async function postToDramaWatcher({ guild, targetUser, channelId = null, reason,
     )
     .addSeparator("small")
     .addFields([
-      ["Usuario", `<@${targetUser.id}>`],
-      channelId ? ["Canal", `<#${channelId}>`] : null,
-      ["Motivo", V2Text.clip(reason || ruleName, 300)],
-      excerpt ? ["Contenido", V2Text.quote(excerpt, 500)] : null,
+      [isEn ? "User" : "Usuario", `<@${targetUser.id}>`],
+      channelId ? [isEn ? "Channel" : "Canal", `<#${channelId}>`] : null,
+      [isEn ? "Reason" : "Motivo", V2Text.clip(reason || ruleName, 300)],
+      excerpt ? [isEn ? "Content" : "Contenido", V2Text.quote(excerpt, 500)] : null,
     ].filter(Boolean))
+    .addSection(
+      [V2Text.subtext(isEn ? "Quick actions" : "Acciones rápidas")],
+      {
+        overflowFallback: "select",
+        overflowPlaceholder: isEn ? "More actions..." : "Más acciones...",
+        overflow: (menu) =>
+          menu
+            .addGroup(isEn ? "Sanctions" : "Sanciones", (g) =>
+              g
+                .addItem({ customId: `drama:warn:${targetUser.id}`, label: "Warn", emoji: "⚠️" })
+                .addItem({ customId: `drama:kick:${targetUser.id}`, label: "Kick", emoji: "👢", style: "danger" })
+                .addItem({ customId: `drama:ban:${targetUser.id}`, label: "Ban", emoji: "🔨", style: "danger" })
+            )
+            .addGroup(isEn ? "Incident" : "Incidente", (g) =>
+              g.addItem({
+                customId: `drama:incident:${targetUser.id}`,
+                label: isEn ? "Security (Invites/DMs)" : "Seguridad (Invites/DMs)",
+                emoji: "🛡️",
+              })
+            ),
+      }
+    )
     .addSpacer("small")
     .addButtonsRow([
-      { customId: `drama:ban:${targetUser.id}`, emoji: "🔨", label: "Ban", style: "danger" },
-      { customId: `drama:kick:${targetUser.id}`, emoji: "👢", label: "Kick", style: "danger" },
       { customId: `drama:mute:${targetUser.id}`, emoji: "🔇", label: "Mute 10m", style: "secondary" },
-      { customId: `drama:warn:${targetUser.id}`, emoji: "⚠️", label: "Warn", style: "secondary" },
-      { customId: `drama:ignore:${targetUser.id}`, emoji: "✅", label: "Ignorar", style: "secondary" },
-    ])
-    .addButtonsRow([
-      { customId: `drama:incident:${targetUser.id}`, emoji: "🛡️", label: "Seguridad (Invites/DMs)", style: "secondary" },
+      { customId: `drama:ignore:${targetUser.id}`, emoji: "✅", label: isEn ? "Ignore" : "Ignorar", style: "secondary" },
     ]);
 
-  const sent = await ch.send(builder.toPayload()).catch(() => null);
-  if (sent) {
-    for (const em of Object.keys(DRAMA_EMOJIS)) {
-      await sent.react(em).catch(() => {});
-    }
-  }
-  return sent;
+  builder._i18nLang = lang;
+  return builder;
+}
+
+async function postToDramaWatcher({ guild, targetUser, channelId = null, reason, ruleName = "AutoMod", excerpt = "" }) {
+  if (!guild?.id || !targetUser?.id) return null;
+  const dramaChannelId = await getDramaChannelId(guild.id);
+  if (!dramaChannelId) return null;
+
+  const ch = guild.channels.cache.get(dramaChannelId) ?? await guild.channels.fetch(dramaChannelId).catch(() => null);
+  if (!ch?.isTextBased?.()) return null;
+
+  const lang = await getLang(guild.id).catch(() => "es");
+  const card = buildDramaWatcherCard({ targetUser, channelId, reason, ruleName, excerpt, lang });
+  return runWithLang(lang, () => card.send(ch).catch(() => null));
 }
 
 async function executeDramaAction({ guild, modMember, modUser, targetId, action, message = null }) {
@@ -331,6 +350,7 @@ module.exports = {
   updateAutomodConfig,
   invalidateDramaChannelCache,
   getDramaChannelId,
+  buildDramaWatcherCard,
   postToDramaWatcher,
   executeDramaAction,
   handleDramaReaction,

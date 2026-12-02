@@ -868,6 +868,17 @@ const EXACT_ES_TO_EN = {
   "No puedo advertir a alguien con un rol igual o por encima del mío.": "I can't warn someone with a role equal to or above mine.",
   // Lote B3
   "No se pudieron verificar los permisos del servidor en Discord.": "Could not verify server permissions on Discord.",
+  // Lote V2 Overflow & Hotfixes
+  "Sanciones": "Sanctions",
+  "Incidente": "Incident",
+  "Ignorar": "Ignore",
+  "Mantenimiento": "Maintenance",
+  "Acciones rápidas": "Quick actions",
+  "Más acciones...": "More actions...",
+  "⋯ Más acciones": "⋯ More actions",
+  "⏳ Esta acción ya se está procesando.": "⏳ This action is already being processed.",
+  "Los datos de esta acción no son válidos o expiraron.": "This action's data is invalid or has expired.",
+  "No pude publicar el panel en ese canal (revisa mis permisos).": "I couldn't publish the panel in that channel (check my permissions).",
 };
 
 const LANG_NAME_ES_TO_EN = {
@@ -1142,6 +1153,9 @@ function translateComponentNode(node, lang) {
       ...(typeof opt?.description === "string" ? { description: translateText(opt.description, lang) } : {}),
     }));
   }
+  if (Array.isArray(plain.groups)) {
+    plain.groups = plain.groups.map((g) => translateComponentNode(g, lang));
+  }
   if (plain.accessory && typeof plain.accessory === "object") {
     plain.accessory = translateComponentNode(plain.accessory, lang);
   }
@@ -1152,11 +1166,7 @@ function translateComponentNode(node, lang) {
     plain.components = plain.components.map((c) => translateComponentNode(c, lang));
   }
   if (Array.isArray(plain.items)) {
-    plain.items = plain.items.map((it) =>
-      it && typeof it === "object" && typeof it.description === "string"
-        ? { ...it, description: translateText(it.description, lang) }
-        : it
-    );
+    plain.items = plain.items.map((it) => (it && typeof it === "object" ? translateComponentNode(it, lang) : it));
   }
 
   return plain;
@@ -1202,6 +1212,15 @@ function translatePayload(payload, lang = getCurrentLang()) {
   if (typeof payload.toPayload === "function") return payload;
 
   const out = { ...payload };
+  const overflowSym = Symbol.for("gralonium.v2.overflowSource");
+  if (payload[overflowSym]) {
+    Object.defineProperty(out, overflowSym, {
+      value: payload[overflowSym],
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    });
+  }
   if (typeof out.content === "string") out.content = translateText(out.content, lang);
   if (Array.isArray(out.embeds)) out.embeds = out.embeds.map((e) => translateEmbed(e, lang));
   if (Array.isArray(out.components)) out.components = out.components.map((c) => translateComponentNode(c, lang));

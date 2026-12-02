@@ -22,11 +22,15 @@ function validateAssignableRole(ctx, role) {
 
 async function runGreetingConfig(ctx, { configKey, kind, title, allowDm = false, testMeta = null }) {
   if (!ctx.guild) return noGuildReply(ctx);
+  const ch = ctx.get("canal");
+  if (ch && !ch.isTextBased?.()) {
+    return ctx.ephemeral("Ese no es un canal de texto. Elige uno.");
+  }
+  await ctx.defer();
+
   const setObj = {};
   if (ctx.get("estado")) setObj[`${configKey}.enabled`] = ctx.get("estado") === "on";
-  const ch = ctx.get("canal");
   if (ch) {
-    if (!ch.isTextBased?.()) return ctx.ephemeral("Ese no es un canal de texto. Elige uno.");
     setObj[`${configKey}.channelId`] = ch.id;
     setObj[`${configKey}.enabled`] = true;
   }
