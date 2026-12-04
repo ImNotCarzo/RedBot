@@ -865,6 +865,9 @@ const remindCommand = {
       if (result.error === "limit") {
         return ctx.ephemeral(`Ya tienes ${result.max} recordatorios activos (el máximo). Borra alguno con \`/util reminders\`.`);
       }
+      if (result.error === "db") {
+        return ctx.ephemeral("La base de datos no está disponible en este momento. Intenta de nuevo en unos segundos.");
+      }
 
       const ts = Math.floor(remindAt.getTime() / 1000);
       const builder = new ComponentsV2Builder({ color: GREEN })

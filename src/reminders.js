@@ -55,9 +55,33 @@ async function deliverReminder(client, doc, attempt = 0) {
     return;
   }
 
+  let claimed = null;
+  const requeueForRetry = async () => {
+    const nextRemindAt = new Date(Date.now() + RETRY_MS);
+    if (claimed) {
+      await Reminder.updateOne(
+        { _id: claimed._id },
+        {
+          $setOnInsert: {
+            userId: claimed.userId,
+            guildId: claimed.guildId ?? null,
+            channelId: claimed.channelId ?? null,
+            text: claimed.text,
+            remindAt: nextRemindAt,
+            ...(claimed.createdAt ? { createdAt: claimed.createdAt } : {}),
+          },
+        },
+        { upsert: true }
+      ).catch(() => {});
+      scheduleReminder(client, { ...claimed, remindAt: nextRemindAt }, attempt + 1);
+      return;
+    }
+    scheduleReminder(client, { ...doc, remindAt: nextRemindAt }, attempt + 1);
+  };
+
   try {
     // Reclamo atómico antes de enviar para impedir doble entrega si falla un borrado posterior
-    const claimed = await Reminder.findOneAndDelete({ _id: doc._id }).lean();
+    claimed = await Reminder.findOneAndDelete({ _id: doc._id }).lean();
     if (!claimed) return;
 
     const lang = await require("./guild")
@@ -92,11 +116,17 @@ async function deliverReminder(client, doc, attempt = 0) {
       }
     }
 
-    if (!sent) log.warn("No se pudo entregar el recordatorio", { reminderId: id, userId: claimed.userId });
+    if (!sent) {
+      if (attempt < MAX_DELIVERY_RETRIES) {
+        await requeueForRetry();
+      } else {
+        log.warn("No se pudo entregar el recordatorio", { reminderId: id, userId: claimed.userId });
+      }
+    }
   } catch (err) {
     log.error("Fallo al entregar recordatorio", { reminderId: id, attempt, err: sanitizeError(err) });
     if (attempt < MAX_DELIVERY_RETRIES) {
-      scheduleReminder(client, { ...doc, remindAt: new Date(Date.now() + RETRY_MS) }, attempt + 1);
+      await requeueForRetry();
     }
   }
 }

@@ -1,7 +1,9 @@
 const { AutoModerationActionType, EmbedBuilder } = require("discord.js");
 const { YELLOW } = require("../src/config");
-const { sendLog } = require("../src/guild");
+const { TtlCache, sendLog } = require("../src/guild");
 const { postToDramaWatcher } = require("../src/moderationExtra");
+
+const recentExecutions = new TtlCache(15_000, 500);
 
 const ACTION_LABELS = {
   [AutoModerationActionType.BlockMessage]: "Mensaje bloqueado",
@@ -15,6 +17,12 @@ const data = {
   once: false,
   async code(_bot, execution) {
     if (!execution?.guild) return;
+
+    const dedupeKey = execution.messageId
+      ? `${execution.guild.id}:${execution.ruleId ?? ""}:${execution.messageId}`
+      : `${execution.guild.id}:${execution.ruleId ?? ""}:${execution.userId ?? ""}:${execution.channelId ?? ""}:${String(execution.content ?? "").slice(0, 80)}`;
+    if (recentExecutions.get(dedupeKey)) return;
+    recentExecutions.set(dedupeKey, true);
 
     const actionLabel = ACTION_LABELS[execution.action?.type] ?? "Acción de AutoMod";
     const targetUser =

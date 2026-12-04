@@ -27,10 +27,15 @@ const log = new Logger("CMD_CHANNEL");
 const MANAGE_CHANNELS_PLUGINS = [Plugins.hasPerms("ManageChannels"), Plugins.hasBotPerms("ManageChannels")];
 
 function formatSlowmode(seconds) {
-  if (seconds === 0) return "desactivado";
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
-  return `${Math.floor(seconds / 3600)}h`;
+  if (!seconds) return "desactivado";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const parts = [];
+  if (h) parts.push(`${h}h`);
+  if (m) parts.push(`${m}m`);
+  if (s) parts.push(`${s}s`);
+  return parts.join(" ");
 }
 
 function parseSlowmode(str) {

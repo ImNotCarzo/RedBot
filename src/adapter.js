@@ -636,7 +636,11 @@ async function parsePrefixedArgsForSlash(ctx, slashCommand, slashName, slashKey 
     } else if (def.type === 11) {
       value = attachments.shift() ?? buildAttachmentFromUrl(token, def.name);
       if (value && token && value.url === token) args.shift();
-    } else if (def.type === 5 || (def.type === 3 && (def.name === "incluir_bots" || def.name === "ignorar_bots"))) {
+    } else if (def.type === 5) {
+      if (args.length) {
+        value = TRUTHY_TOKENS.includes(String(args.shift()).toLowerCase());
+      }
+    } else if (def.type === 3 && (def.name === "incluir_bots" || def.name === "ignorar_bots")) {
       if (args.length) {
         value = TRUTHY_TOKENS.includes(String(args.shift()).toLowerCase()) ? "true" : "false";
       }

@@ -99,7 +99,17 @@ async function runAutopurgeSweep(client) {
 
     for (const rule of rules) {
       try {
-        const ch = client.channels?.cache?.get(rule.channelId) ?? await client.channels?.fetch?.(rule.channelId).catch(() => null);
+        let ch = client.channels?.cache?.get(rule.channelId) ?? null;
+        if (!ch && client.channels?.fetch) {
+          try {
+            ch = await client.channels.fetch(rule.channelId);
+          } catch (fetchErr) {
+            if (fetchErr?.code === 10003) {
+              await AutopurgeRule.deleteOne({ _id: rule._id }).catch(() => {});
+            }
+            continue;
+          }
+        }
         if (!ch?.isTextBased?.()) continue;
 
         const cutoff = now - Math.max(10_000, rule.maxAgeMs);

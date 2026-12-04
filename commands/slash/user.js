@@ -1,4 +1,3 @@
-const { PermissionFlagsBits } = require("discord.js");
 const {
   CommandBuilder,
   GroupBuilder,

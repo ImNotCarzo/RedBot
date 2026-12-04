@@ -893,6 +893,7 @@ const EXACT_ES_TO_EN = {
   "La plataforma devolvió una página en lugar del archivo.": "The platform returned a page instead of the file.",
   "El archivo supera el límite máximo de 100 MB.": "The file exceeds the 100 MB maximum limit.",
   "No se pudo completar la descarga. Intenta de nuevo.": "Could not complete the download. Please try again.",
+  "La base de datos no está disponible en este momento. Intenta de nuevo en unos segundos.": "The database is unavailable right now. Please try again in a few seconds.",
 };
 
 const LANG_NAME_ES_TO_EN = {

@@ -146,7 +146,12 @@ const data = {
 
       async code(ctx) {
         await ctx.defer();
-        const userId = ctx.get("id");
+        const rawId = String(ctx.get("id") ?? "").trim();
+        const mentionMatch = rawId.match(/^<@!?(\d{17,20})>$/);
+        const userId = mentionMatch ? mentionMatch[1] : rawId;
+        if (!/^\d{17,20}$/.test(userId)) {
+          return ctx.ephemeral("No se pudo desbanear al usuario, verifica que el ID sea correcto");
+        }
         const reason = ctx.get("razon") ?? "Sin razón";
         const tag = modTag(ctx);
 
@@ -546,7 +551,7 @@ const data = {
         const hierr = hierarchyChecks(ctx, member, "quitar el silencio a");
         if (hierr) return ctx.ephemeral(hierr);
 
-        if (!member.communicationDisabledUntil) {
+        if (!member.communicationDisabledUntilTimestamp || member.communicationDisabledUntilTimestamp <= Date.now()) {
           return ctx.ephemeral("Ese usuario no está silenciado");
         }
 

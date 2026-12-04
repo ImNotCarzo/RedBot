@@ -204,7 +204,13 @@ const data = {
           noPermMsg: "Solo el equipo de soporte puede reclamar tickets",
         });
         if (!found) return;
-        await Ticket.updateOne({ channelId: ctx.channel.id }, { $set: { claimedBy: ctx.user.id } });
+        const updateRes = await Ticket.updateOne(
+          { channelId: ctx.channel.id, status: "open" },
+          { $set: { claimedBy: ctx.user.id } }
+        );
+        if (updateRes && updateRes.matchedCount === 0) {
+          return ctx.ephemeral("Esto no es un ticket abierto. Úsalo dentro de uno.");
+        }
         await ctx.send(ComponentsV2Builder.card({ title: "Ticket reclamado", description: `Atendido por ${ctx.user}.`, color: GREEN }));
       },
     })
