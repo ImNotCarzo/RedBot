@@ -12,15 +12,20 @@ const {
 const {
   DEFAULT_PREFIX,
   clearLogChannel,
+  getBotColorInt,
   getGuildConfigCached,
+  getLang,
   getLogChannelId,
   invalidateGuildConfigCache,
+  normalizeBotColor,
   setAiContext,
+  setBotColor,
   setLang,
   setLogChannel,
   setPrefix,
   setWarnPolicy,
 } = require("../guild");
+const { runWithGuildContext } = require("../i18n");
 const { AUTOMOD_DEFAULTS, updateAutomodConfig } = require("../moderationExtra");
 const {
   MAX_PANELS_PER_GUILD,
@@ -222,6 +227,7 @@ async function handleGetSnapshot(res, guild) {
       general: {
         prefix: cfgDoc?.prefix || DEFAULT_PREFIX,
         lang: cfgDoc?.lang === "en" ? "en" : "es",
+        botColor: cfgDoc?.botColor || null,
         logChannelId: logChannelId ?? null,
         dramaChannelId: cfgDoc?.dramaChannelId ?? null,
         warnThreshold: Number.isFinite(cfgDoc?.warnThreshold) ? cfgDoc.warnThreshold : 0,
@@ -294,6 +300,14 @@ async function handlePutGeneral(req, res, guild) {
     await setLang(guildId, body.lang, { source: "manual" });
   }
 
+  if (body.botColor !== undefined) {
+    const parsedColor = normalizeBotColor(body.botColor);
+    if (!parsedColor.ok) {
+      return json(res, 400, { error: "Invalid botColor (use #RRGGBB hex or null)." });
+    }
+    await setBotColor(guildId, parsedColor.hex);
+  }
+
   if (body.logChannelId !== undefined) {
     if (body.logChannelId === null || body.logChannelId === "") {
       await clearLogChannel(guildId);
@@ -347,6 +361,7 @@ async function handlePutGeneral(req, res, guild) {
       general: {
         prefix: updated?.prefix || DEFAULT_PREFIX,
         lang: updated?.lang === "en" ? "en" : "es",
+        botColor: updated?.botColor || null,
         logChannelId: currentLogChannelId ?? null,
         dramaChannelId: updated?.dramaChannelId ?? null,
         warnThreshold: Number.isFinite(updated?.warnThreshold) ? updated.warnThreshold : 0,
@@ -651,7 +666,13 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
         ? String(body.messageId)
         : null;
       try {
-        const resPub = await publishReactionRolePanel(panel, targetCh, { editMessageId });
+        const [guildLang, accentColor] = await Promise.all([
+          getLang(guildId),
+          getBotColorInt(guildId),
+        ]);
+        const resPub = await runWithGuildContext({ lang: guildLang, accentColor }, () =>
+          publishReactionRolePanel(panel, targetCh, { editMessageId })
+        );
         published = {
           channelId: targetCh.id,
           messageId: resPub.message?.id ?? null,
@@ -683,7 +704,13 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
       : null;
 
     try {
-      const resPub = await publishReactionRolePanel(panel, targetCh, { editMessageId });
+      const [guildLang, accentColor] = await Promise.all([
+        getLang(guildId),
+        getBotColorInt(guildId),
+      ]);
+      const resPub = await runWithGuildContext({ lang: guildLang, accentColor }, () =>
+        publishReactionRolePanel(panel, targetCh, { editMessageId })
+      );
       return json(
         res,
         200,

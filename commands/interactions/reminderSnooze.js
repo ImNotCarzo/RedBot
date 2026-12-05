@@ -1,7 +1,7 @@
 const { ComponentsV2Builder, InteractionBuilder, Interactions, V2Text } = require("gralonium");
 const { GREEN } = require("../../src/config");
-const { resolveContextLang } = require("../../src/guild");
-const { runWithLang } = require("../../src/i18n");
+const { resolveContextLang, getBotColorInt } = require("../../src/guild");
+const { runWithGuildContext } = require("../../src/i18n");
 const { buildSnoozeRow, createReminder } = require("../../src/reminders");
 const { replyInteractionEphemeral } = require("../../src/shared/ui");
 
@@ -24,13 +24,16 @@ const data = {
     const preset = parts[2] ?? "";
     const durationMs = PRESET_MS[preset];
 
-    const lang = await resolveContextLang({
-      guildId: interaction.guildId ?? null,
-      userId: interaction.user?.id ?? null,
-      locale: interaction.locale ?? interaction.guildLocale ?? null,
-    }).catch(() => "es");
+    const [lang, accentColor] = await Promise.all([
+      resolveContextLang({
+        guildId: interaction.guildId ?? null,
+        userId: interaction.user?.id ?? null,
+        locale: interaction.locale ?? interaction.guildLocale ?? null,
+      }).catch(() => "es"),
+      interaction.guildId ? getBotColorInt(interaction.guildId).catch(() => null) : Promise.resolve(null),
+    ]);
 
-    return runWithLang(lang, async () => {
+    return runWithGuildContext({ lang, accentColor }, async () => {
       if (ownerId && interaction.user?.id !== ownerId) {
         return replyInteractionEphemeral(
           interaction,

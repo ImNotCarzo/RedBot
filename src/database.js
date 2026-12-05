@@ -7,6 +7,7 @@ const guildSchema = new Schema({
   prefix:         { type: String, default: ".", trim: true, minlength: 1, maxlength: 3 },
   lang:           { type: String, enum: ["es", "en", null], default: null },
   langSource:     { type: String, enum: ["auto", "oauth", "manual"], default: "auto" },
+  botColor:       { type: String, default: null },
   aiContext:      { type: String, default: "", maxlength: 1000 },
   warnThreshold:  { type: Number, default: 0, min: 0, max: 50 },
   warnMuteMs:     { type: Number, default: 10 * 60 * 1000, min: 60_000, max: 28 * 24 * 60 * 60 * 1000 },

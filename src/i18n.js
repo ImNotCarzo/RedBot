@@ -110,6 +110,8 @@ const STRINGS = {
 const { AsyncLocalStorage } = require("async_hooks");
 
 const langStorage = new AsyncLocalStorage();
+const themeStorage = new AsyncLocalStorage();
+const DEFAULT_RED_INT = 0xff383d; // 16726077
 
 function normalizeLang(lang) {
   return String(lang || "").toLowerCase().startsWith("en") ? "en" : "es";
@@ -133,6 +135,33 @@ function getCurrentLang() {
 
 function runWithLang(lang, fn) {
   return langStorage.run(normalizeLang(lang), fn);
+}
+
+function parseHexColorInt(input) {
+  if (typeof input === "number" && Number.isInteger(input) && input >= 0 && input <= 0xffffff) {
+    return input;
+  }
+  if (typeof input !== "string") return null;
+  let hex = input.trim().replace(/^(?:#|0x)/i, "");
+  if (/^[0-9a-f]{3}$/i.test(hex)) {
+    hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+  }
+  if (!/^[0-9a-f]{6}$/i.test(hex)) return null;
+  return parseInt(hex, 16);
+}
+
+function getCurrentAccentColor() {
+  const val = themeStorage.getStore();
+  return Number.isInteger(val) ? val : null;
+}
+
+function runWithTheme(accentColor, fn) {
+  const intColor = parseHexColorInt(accentColor);
+  return themeStorage.run(intColor, fn);
+}
+
+function runWithGuildContext({ lang = "es", accentColor = null } = {}, fn) {
+  return runWithLang(lang, () => runWithTheme(accentColor, fn));
 }
 
 const EXACT_ES_TO_EN = {
@@ -222,6 +251,38 @@ const EXACT_ES_TO_EN = {
   "Intenta de nuevo en unos minutos.": "Try again in a few minutes.",
   "No tengo permisos suficientes en este servidor.": "I don't have enough permissions in this server.",
   "Todo (avatar, banner, biografía y apodo)": "All (avatar, banner, bio, and nickname)",
+  "Todo (avatar, banner, biografía, apodo y color)": "All (avatar, banner, bio, nickname, and color)",
+  "Campo inválido. Usa: `todo`, `avatar`, `banner`, `biografia`, `apodo` o `color`": "Invalid field. Use: `todo`, `avatar`, `banner`, `biografia`, `apodo`, or `color`",
+  "Color del bot": "Bot color",
+  "Color: Por Defecto": "Color: Default",
+  "Por defecto (#FF383D)": "Default (#FF383D)",
+  "Ej: #5865f2 (vacío para no cambiar)": "E.g. #5865f2 (leave empty to keep)",
+  "Color inválido. Usa formato hex (ej: `#5865f2`)": "Invalid color. Use hex format (e.g. `#5865f2`)",
+  // Dashboard API errors
+  "Rol inválido.": "Invalid role.",
+  "Rol inválido o gestionado por integración.": "Invalid or managed role.",
+  "Ese rol es igual o superior al rol más alto de RedBot.": "That role is equal to or higher than RedBot's highest role.",
+  "No puedes configurar un rol igual o superior a tu rol más alto.": "You cannot configure a role equal to or higher than your highest role.",
+  "Prefijo inválido (1 a 3 caracteres sin espacios).": "Invalid prefix (1-3 non-space characters).",
+  "Idioma inválido.": "Invalid language.",
+  "Color del bot inválido (usa hex #RRGGBB o null).": "Invalid botColor (use #RRGGBB hex or null).",
+  "Canal de Drama Watcher inválido.": "Invalid dramaChannelId",
+  "Canal de bienvenidas inválido.": "Invalid welcome channelId",
+  "Canal de despedidas inválido.": "Invalid goodbye channelId",
+  "Canal de cumpleaños inválido.": "Invalid birthday channelId",
+  "Acción de AutoMod inválida.": "Invalid AutoMod action.",
+  "Duración de mute inválida (1m - 28d).": "Invalid muteMs (1m - 28d).",
+  "ID de panel inválido (usa letras, números, - o _).": "Invalid panelId (use letters, numbers, - or _).",
+  "Duración de rol temporal inválida (1m - 28d).": "Invalid temporary role duration (1m - 28d).",
+  "ID de canal inválido": "Invalid channelId",
+  "Añade al menos un rol antes de publicar.": "Add at least one role before publishing.",
+  "Panel no encontrado": "Panel not found",
+  "Nombre de plantilla inválido.": "Invalid template name.",
+  "Las URLs de imagen y miniatura deben empezar con http:// o https://.": "Image and thumbnail URLs must start with http:// or https://.",
+  "Indica al menos un título, descripción o imagen.": "Provide at least a title, description, or image.",
+  "Plantilla no encontrada": "Template not found",
+  "No se pudo enviar el embed a ese canal (revisa permisos).": "Could not send embed to that channel (check permissions).",
+  "Identificador inválido": "Invalid identifier",
   "Ninguno": "None",
   "Bajo": "Low",
   "Medio": "Medium",
@@ -1247,25 +1308,104 @@ function translatePayload(payload, lang = getCurrentLang()) {
   return out;
 }
 
+function applyAccentColorToComponentNode(node, accentInt) {
+  if (!node || typeof node !== "object") return node;
+  const plain = typeof node.toJSON === "function" ? node.toJSON() : { ...node };
+
+  if (plain.accent_color === DEFAULT_RED_INT) plain.accent_color = accentInt;
+  if (plain.accentColor === DEFAULT_RED_INT) plain.accentColor = accentInt;
+
+  if (Array.isArray(plain.groups)) {
+    plain.groups = plain.groups.map((g) => applyAccentColorToComponentNode(g, accentInt));
+  }
+  if (plain.accessory && typeof plain.accessory === "object") {
+    plain.accessory = applyAccentColorToComponentNode(plain.accessory, accentInt);
+  }
+  if (plain.component && typeof plain.component === "object") {
+    plain.component = applyAccentColorToComponentNode(plain.component, accentInt);
+  }
+  if (Array.isArray(plain.components)) {
+    plain.components = plain.components.map((c) => applyAccentColorToComponentNode(c, accentInt));
+  }
+  if (Array.isArray(plain.items)) {
+    plain.items = plain.items.map((it) => (it && typeof it === "object" ? applyAccentColorToComponentNode(it, accentInt) : it));
+  }
+
+  return plain;
+}
+
+function applyAccentColorToEmbed(embed, accentInt) {
+  if (!embed || !Number.isInteger(accentInt) || accentInt === DEFAULT_RED_INT) return embed;
+  const json = typeof embed.toJSON === "function" ? { ...embed.toJSON() } : { ...(embed.data ?? embed) };
+  if (json.color !== DEFAULT_RED_INT) return embed;
+  json.color = accentInt;
+  return typeof embed.toJSON === "function" ? new EmbedBuilder(json) : json;
+}
+
+function applyAccentColorToPayload(payload, accentInt = getCurrentAccentColor()) {
+  if (
+    !Number.isInteger(accentInt) ||
+    accentInt < 0 ||
+    accentInt > 0xffffff ||
+    accentInt === DEFAULT_RED_INT ||
+    payload == null ||
+    typeof payload !== "object" ||
+    typeof payload.toPayload === "function"
+  ) {
+    return payload;
+  }
+
+  const out = { ...payload };
+  const overflowSym = Symbol.for("gralonium.v2.overflowSource");
+  if (payload[overflowSym]) {
+    Object.defineProperty(out, overflowSym, {
+      value: payload[overflowSym],
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    });
+  }
+  if (Array.isArray(out.embeds)) out.embeds = out.embeds.map((e) => applyAccentColorToEmbed(e, accentInt));
+  if (Array.isArray(out.components)) out.components = out.components.map((c) => applyAccentColorToComponentNode(c, accentInt));
+  return out;
+}
+
 const INTERACTION_I18N_WRAPPED = Symbol.for("redbot.interactionI18nWrapped");
 
-function wrapInteractionForLang(interaction, lang, getDynamicLang = null) {
+function wrapInteractionForLang(interaction, lang, getDynamicLang = null, getDynamicTheme = null) {
   if (!interaction || typeof interaction !== "object" || interaction[INTERACTION_I18N_WRAPPED]) {
     return interaction;
   }
-  if (lang !== "en" && typeof getDynamicLang !== "function") {
+  const initialTheme = getCurrentAccentColor();
+  if (lang !== "en" && initialTheme === null && typeof getDynamicLang !== "function" && typeof getDynamicTheme !== "function") {
     return interaction;
   }
   interaction[INTERACTION_I18N_WRAPPED] = true;
 
   const resolveLang = () => (typeof getDynamicLang === "function" ? getDynamicLang() : null) ?? langStorage.getStore() ?? lang;
+  const resolveTheme = () => {
+    if (typeof getDynamicTheme === "function") {
+      const dynamicTheme = getDynamicTheme();
+      if (dynamicTheme !== undefined) return dynamicTheme;
+    }
+    const cur = getCurrentAccentColor();
+    return cur !== null ? cur : initialTheme;
+  };
 
   for (const method of ["reply", "update", "followUp", "editReply"]) {
     if (typeof interaction[method] === "function") {
       const orig = interaction[method].bind(interaction);
       interaction[method] = (payload, ...rest) => {
         const cur = resolveLang();
-        return orig(cur === "en" ? translatePayload(payload, cur) : payload, ...rest);
+        const theme = resolveTheme();
+        if (payload && typeof payload === "object" && typeof payload.toPayload === "function") {
+          payload._i18nLang = cur;
+          if (payload._themeColor === undefined && theme !== null) payload._themeColor = theme;
+          return orig(payload, ...rest);
+        }
+        let next = cur === "en" ? translatePayload(payload, cur) : payload;
+        if (theme !== null) next = applyAccentColorToPayload(next, theme);
+        return orig(next, ...rest);
       };
     }
   }
@@ -1280,7 +1420,7 @@ function wrapInteractionForLang(interaction, lang, getDynamicLang = null) {
     const origAwait = interaction.awaitModalSubmit.bind(interaction);
     interaction.awaitModalSubmit = async (...args) => {
       const sub = await origAwait(...args);
-      return wrapInteractionForLang(sub, resolveLang(), getDynamicLang);
+      return wrapInteractionForLang(sub, resolveLang(), getDynamicLang, getDynamicTheme);
     };
   }
   return interaction;
@@ -1297,8 +1437,11 @@ function installV2I18nHooks() {
   const origBuilderToPayload = ComponentsV2Builder.prototype.toPayload;
   ComponentsV2Builder.prototype.toPayload = function (options = {}) {
     const lang = this._i18nLang || getCurrentLang();
-    const payload = origBuilderToPayload.call(this, options);
-    return lang === "en" ? translatePayload(payload, lang) : payload;
+    const accentColor = this._themeColor !== undefined ? this._themeColor : getCurrentAccentColor();
+    let payload = origBuilderToPayload.call(this, options);
+    if (lang === "en") payload = translatePayload(payload, lang);
+    if (accentColor !== null) payload = applyAccentColorToPayload(payload, accentColor);
+    return payload;
   };
 
   const origViewToPayload = V2View.prototype.toPayload;
@@ -1306,10 +1449,16 @@ function installV2I18nHooks() {
     const cur = langStorage.getStore();
     if (!this._i18nLang && cur) this._i18nLang = cur;
     const lang = this._i18nLang || cur || "es";
-    const payload = lang !== cur
-      ? runWithLang(lang, () => origViewToPayload.call(this, options))
-      : origViewToPayload.call(this, options);
-    return lang === "en" ? translatePayload(payload, lang) : payload;
+    const curTheme = getCurrentAccentColor();
+    if (this._themeColor === undefined && curTheme !== null) this._themeColor = curTheme;
+    const theme = this._themeColor !== undefined ? this._themeColor : curTheme;
+    let payload =
+      lang !== cur || theme !== curTheme
+        ? runWithGuildContext({ lang, accentColor: theme }, () => origViewToPayload.call(this, options))
+        : origViewToPayload.call(this, options);
+    if (lang === "en") payload = translatePayload(payload, lang);
+    if (theme !== null) payload = applyAccentColorToPayload(payload, theme);
+    return payload;
   };
 
   const origViewSend = V2View.prototype.send;
@@ -1317,8 +1466,11 @@ function installV2I18nHooks() {
     const cur = langStorage.getStore();
     if (!this._i18nLang && cur) this._i18nLang = cur;
     const lang = this._i18nLang || cur || "es";
-    if (lang !== cur) {
-      return runWithLang(lang, () => origViewSend.call(this, target, sendOptions));
+    const curTheme = getCurrentAccentColor();
+    if (this._themeColor === undefined && curTheme !== null) this._themeColor = curTheme;
+    const theme = this._themeColor !== undefined ? this._themeColor : curTheme;
+    if (lang !== cur || theme !== curTheme) {
+      return runWithGuildContext({ lang, accentColor: theme }, () => origViewSend.call(this, target, sendOptions));
     }
     return origViewSend.call(this, target, sendOptions);
   };
@@ -1330,6 +1482,10 @@ function installV2I18nHooks() {
     if (!viewSelf._i18nLang && cur) viewSelf._i18nLang = cur;
     const initialLang = viewSelf._i18nLang || cur || "es";
     const getViewLang = () => viewSelf._i18nLang || initialLang;
+    const curTheme = getCurrentAccentColor();
+    if (viewSelf._themeColor === undefined && curTheme !== null) viewSelf._themeColor = curTheme;
+    const initialTheme = viewSelf._themeColor !== undefined ? viewSelf._themeColor : curTheme;
+    const getViewTheme = () => (viewSelf._themeColor !== undefined ? viewSelf._themeColor : initialTheme);
 
     const msg = messageTarget?.resource?.message ?? messageTarget?.message ?? messageTarget;
     const origCreate = msg?.createMessageComponentCollector;
@@ -1345,8 +1501,11 @@ function installV2I18nHooks() {
           if (typeof listener !== "function") return origOn(ev, listener);
           return origOn(ev, function (...evArgs) {
             const activeLang = getViewLang();
-            return runWithLang(activeLang, () => {
-              if (ev === "collect" && evArgs[0]) wrapInteractionForLang(evArgs[0], activeLang, getViewLang);
+            const activeTheme = getViewTheme();
+            return runWithGuildContext({ lang: activeLang, accentColor: activeTheme }, () => {
+              if (ev === "collect" && evArgs[0]) {
+                wrapInteractionForLang(evArgs[0], activeLang, getViewLang, getViewTheme);
+              }
               return listener.apply(this, evArgs);
             });
           });
@@ -1872,13 +2031,20 @@ function localizeCommand(cmdJson) {
 installV2I18nHooks();
 
 module.exports = {
+  DEFAULT_RED_INT,
   normalizeLang,
   detectLocaleLang,
   t,
   getCurrentLang,
   runWithLang,
+  parseHexColorInt,
+  getCurrentAccentColor,
+  runWithTheme,
+  runWithGuildContext,
   translateEmbed,
   translatePayload,
+  applyAccentColorToEmbed,
+  applyAccentColorToPayload,
   wrapInteractionForLang,
   localizeCommand,
 };

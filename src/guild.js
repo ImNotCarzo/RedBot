@@ -54,7 +54,7 @@ class TtlCache {
   }
 }
 
-const { detectLocaleLang, normalizeLang, translateEmbed } = require("./i18n");
+const { detectLocaleLang, normalizeLang, translateEmbed, applyAccentColorToEmbed, parseHexColorInt } = require("./i18n");
 
 const guildConfigCache = new TtlCache(PREFIX_CACHE_TTL_MS, PREFIX_CACHE_MAX);
 const oauthGuildLangCache = new TtlCache(10 * 60_000, 1000);
@@ -254,6 +254,53 @@ async function setAiContext(guildId, text) {
   return clean;
 }
 
+function normalizeBotColor(raw) {
+  if (raw === null || raw === undefined) return { ok: true, hex: null };
+  const trimmed = String(raw).trim();
+  if (!trimmed || /^(?:default|reset|none|clear|por defecto)$/i.test(trimmed)) {
+    return { ok: true, hex: null };
+  }
+  let clean = trimmed.replace(/^(?:#|0x)/i, "");
+  if (/^[0-9a-f]{3}$/i.test(clean)) {
+    clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+  }
+  if (!/^[0-9a-f]{6}$/i.test(clean)) {
+    return { ok: false, error: "Color inválido. Usa formato hex (ej: `#5865f2`)" };
+  }
+  return { ok: true, hex: `#${clean.toLowerCase()}` };
+}
+
+async function getBotColor(guildId) {
+  if (!guildId) return null;
+  const doc = await getGuildConfigCached(guildId);
+  return typeof doc?.botColor === "string" && /^#[0-9a-f]{6}$/i.test(doc.botColor)
+    ? doc.botColor.toLowerCase()
+    : null;
+}
+
+async function getBotColorInt(guildId) {
+  return parseHexColorInt(await getBotColor(guildId));
+}
+
+async function setBotColor(guildId, rawColor) {
+  const parsed = normalizeBotColor(rawColor);
+  if (!parsed.ok) throw new Error(parsed.error);
+  if (!guildId) return parsed.hex;
+  if (isDbReady(GuildConfig)) {
+    try {
+      await GuildConfig.findOneAndUpdate(
+        { guildId },
+        { $set: { botColor: parsed.hex } },
+        { upsert: true, returnDocument: "after" }
+      );
+    } catch {}
+    invalidateGuildConfigCache(guildId);
+  } else {
+    patchOfflineGuildConfigCache(guildId, { botColor: parsed.hex });
+  }
+  return parsed.hex;
+}
+
 async function getWarnPolicy(guildId) {
   const fallback = { warnThreshold: 0, warnMuteMs: DEFAULT_WARN_MUTE_MS };
   if (!guildId) return fallback;
@@ -400,8 +447,9 @@ async function sendLog(guild, embed, context = {}) {
     if (!channel) return false;
 
     if (!channel.isTextBased()) return false;
-    const lang = await getLang(guild.id);
-    const finalEmbed = lang === "en" ? translateEmbed(embed, "en") : embed;
+    const [lang, botColorInt] = await Promise.all([getLang(guild.id), getBotColorInt(guild.id)]);
+    let finalEmbed = lang === "en" ? translateEmbed(embed, "en") : embed;
+    if (botColorInt !== null) finalEmbed = applyAccentColorToEmbed(finalEmbed, botColorInt);
     await channel.send({ embeds: [finalEmbed] });
     return true;
   } catch (err) {
@@ -444,6 +492,10 @@ module.exports = {
   resolveContextLang,
   getAiContext,
   setAiContext,
+  normalizeBotColor,
+  getBotColor,
+  getBotColorInt,
+  setBotColor,
   getWarnPolicy,
   setWarnPolicy,
   getAfk,

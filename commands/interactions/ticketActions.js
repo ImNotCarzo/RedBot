@@ -2,8 +2,8 @@ const { MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { ComponentsV2Builder, InteractionBuilder, Interactions, createPersistentRouter } = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { Ticket } = require("../../src/database");
-const { getLang } = require("../../src/guild");
-const { runWithLang } = require("../../src/i18n");
+const { getLang, getBotColorInt } = require("../../src/guild");
+const { runWithGuildContext } = require("../../src/i18n");
 const { replyInteractionEphemeral } = require("../../src/shared/ui");
 const { memberHasRole } = require("../../src/shared/utils");
 const {
@@ -57,8 +57,11 @@ async function handleOpenTicketInteraction(interaction, categoryKey, lang) {
 
 async function withTicketContext(ctx, handler) {
   const { interaction, guild } = ctx;
-  const lang = await getLang(guild.id).catch(() => "es");
-  return runWithLang(lang, async () => {
+  const [lang, accentColor] = await Promise.all([
+    getLang(guild.id).catch(() => "es"),
+    getBotColorInt(guild.id).catch(() => null),
+  ]);
+  return runWithGuildContext({ lang, accentColor }, async () => {
     const isEn = lang === "en";
     const ticket = await Ticket.findOne({ channelId: interaction.channelId, status: "open" }).lean().catch(() => null);
     if (!ticket) {
@@ -84,8 +87,13 @@ const ticketRouter = createPersistentRouter("tkt", {
 });
 
 ticketRouter.on("open", { schema: ["category:rest?"] }, async ({ interaction, guild, args }) => {
-  const lang = await getLang(guild.id).catch(() => "es");
-  return runWithLang(lang, () => handleOpenTicketInteraction(interaction, args?.category || "General", lang));
+  const [lang, accentColor] = await Promise.all([
+    getLang(guild.id).catch(() => "es"),
+    getBotColorInt(guild.id).catch(() => null),
+  ]);
+  return runWithGuildContext({ lang, accentColor }, () =>
+    handleOpenTicketInteraction(interaction, args?.category || "General", lang)
+  );
 });
 
 ticketRouter.on("claim", async (ctx) =>
@@ -202,9 +210,12 @@ const selectData = {
   async code(_bot, interaction) {
     if (!interaction?.guildId || !interaction.guild) return;
     const selectedCategory = interaction.values?.[0] || "General";
-    const lang = await getLang(interaction.guildId).catch(() => "es");
+    const [lang, accentColor] = await Promise.all([
+      getLang(interaction.guildId).catch(() => "es"),
+      getBotColorInt(interaction.guildId).catch(() => null),
+    ]);
 
-    return runWithLang(lang, async () => {
+    return runWithGuildContext({ lang, accentColor }, async () => {
       const res = await handleOpenTicketInteraction(interaction, selectedCategory, lang);
       await interaction.message?.edit?.({ components: interaction.message.components }).catch(() => {});
       return res;

@@ -2,16 +2,19 @@ const { MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { ComponentsV2Builder, createPersistentRouter } = require("gralonium");
 const { buildIncidentActionsModal, applyIncidentActionsFromModal } = require("../../src/automodAi");
 const { GREEN } = require("../../src/config");
-const { getLang } = require("../../src/guild");
-const { runWithLang } = require("../../src/i18n");
+const { getLang, getBotColorInt } = require("../../src/guild");
+const { runWithGuildContext } = require("../../src/i18n");
 const { executeDramaAction } = require("../../src/moderationExtra");
 const { replyInteractionEphemeral } = require("../../src/shared/ui");
 const { fetchBotMember } = require("../../src/shared/utils");
 
 async function handleDramaIncident(ctx) {
   const { interaction, guild, user } = ctx;
-  const lang = await getLang(guild.id).catch(() => "es");
-  return runWithLang(lang, async () => {
+  const [lang, accentColor] = await Promise.all([
+    getLang(guild.id).catch(() => "es"),
+    getBotColorInt(guild.id).catch(() => null),
+  ]);
+  return runWithGuildContext({ lang, accentColor }, async () => {
     const isEn = lang === "en";
     const perms = interaction.memberPermissions ?? interaction.member?.permissions;
     const canManage =
@@ -82,8 +85,11 @@ async function handleDramaSanction(ctx) {
   const targetId = args?.targetId;
   if (!action || !targetId) return;
 
-  const lang = await getLang(guild.id).catch(() => "es");
-  return runWithLang(lang, async () => {
+  const [lang, accentColor] = await Promise.all([
+    getLang(guild.id).catch(() => "es"),
+    getBotColorInt(guild.id).catch(() => null),
+  ]);
+  return runWithGuildContext({ lang, accentColor }, async () => {
     const isEn = lang === "en";
     await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
 

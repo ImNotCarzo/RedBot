@@ -1,8 +1,8 @@
 const { MessageFlags } = require("discord.js");
 const { InteractionBuilder, Interactions } = require("gralonium");
 const { ReactionRolePanel } = require("../../src/database");
-const { getLang } = require("../../src/guild");
-const { runWithLang } = require("../../src/i18n");
+const { getLang, getBotColorInt } = require("../../src/guild");
+const { runWithGuildContext } = require("../../src/i18n");
 const { applyPanelRoleAction } = require("../../src/reactionRoles");
 const { replyInteractionEphemeral } = require("../../src/shared/ui");
 
@@ -21,8 +21,11 @@ const data = {
     const entryKey = parts[2];
     if (!panelId || !entryKey) return;
 
-    const lang = await getLang(interaction.guildId).catch(() => "es");
-    return runWithLang(lang, async () => {
+    const [lang, accentColor] = await Promise.all([
+      getLang(interaction.guildId).catch(() => "es"),
+      getBotColorInt(interaction.guildId).catch(() => null),
+    ]);
+    return runWithGuildContext({ lang, accentColor }, async () => {
       const isEn = lang === "en";
       await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
 

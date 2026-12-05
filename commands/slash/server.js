@@ -31,7 +31,8 @@ const {
 const { buildImageCard, slicePage } = require("../../src/shared/ui");
 const { MAX_IMAGE_SIZE_BYTES, VALID_IMAGE_TYPES, fetchBotMember } = require("../../src/shared/utils");
 const { RED, GREEN } = require("../../src/config");
-const { logAction } = require("../../src/guild");
+const { logAction, getBotColor, setBotColor, normalizeBotColor } = require("../../src/guild");
+const { parseHexColorInt } = require("../../src/i18n");
 const { fetchPublic, readBodyLimited } = require("../../src/security");
 const { recordImageIfNew, replyWithImageHistory } = require("../../src/history");
 const { sendServerSetupPanel } = require("../../src/panels");
@@ -47,13 +48,17 @@ const RESET_SCOPE_ALIASES = {
   bio: "biografia",
   apodo: "apodo",
   nick: "apodo",
+  color: "color",
+  colour: "color",
+  tema: "color",
 };
 const RESET_SCOPE_LABELS = {
-  todo: "Todo (avatar, banner, biografía y apodo)",
+  todo: "Todo (avatar, banner, biografía, apodo y color)",
   avatar: "Avatar",
   banner: "Banner",
   biografia: "Biografía",
   apodo: "Apodo",
+  color: "Color",
 };
 const VERIFICATION_LEVELS = { 0: "Ninguno", 1: "Bajo", 2: "Medio", 3: "Alto", 4: "Muy alto" };
 const log = new Logger("CMD_SERVER");
@@ -122,7 +127,7 @@ async function patchGuildBotProfile(guild, payload, reason) {
   return { updatedMe, bio: undefined };
 }
 
-function buildCustomBotCard({ updatedMe, bioValue = null, moderator }) {
+function buildCustomBotCard({ updatedMe, bioValue = null, colorValue = null, colorChanged = false, moderator }) {
   const serverAvatarUrl = updatedMe?.avatarURL?.({ size: 512, extension: "png" }) ?? null;
   const serverBannerUrl = updatedMe?.bannerURL?.({ size: 1024, extension: "png" }) ?? null;
   const displayAvatar = updatedMe?.displayAvatarURL?.({ size: 512, extension: "png" }) ?? null;
@@ -136,8 +141,9 @@ function buildCustomBotCard({ updatedMe, bioValue = null, moderator }) {
     ? (serverBannerUrl ? `[Nuevo](${serverBannerUrl})` : "Nuevo")
     : "Por Defecto";
   const bioLabel = bioValue ? V2Text.clip(bioValue, 190) : "Por Defecto";
+  const colorLabel = colorValue ? colorValue.toUpperCase() : "Por Defecto";
 
-  const builder = new ComponentsV2Builder({ color: GREEN }).addSection(
+  const builder = new ComponentsV2Builder({ color: colorChanged ? (colorValue || RED) : GREEN }).addSection(
     [
       V2Text.heading("Cambios aplicados", 3),
       [
@@ -145,10 +151,12 @@ function buildCustomBotCard({ updatedMe, bioValue = null, moderator }) {
         `Apodo: ${nickLabel}`,
         `Banner: ${bannerLabel}`,
         `Biografia: ${bioLabel}`,
+        `Color: ${colorLabel}`,
       ].join("\n"),
     ],
     { thumbnail: displayAvatar, fallbackToText: true }
   );
+  builder._themeColor = colorValue ? parseHexColorInt(colorValue) : null;
 
   if (displayBanner) builder.addGallery(displayBanner);
   if (moderator) {
@@ -157,8 +165,8 @@ function buildCustomBotCard({ updatedMe, bioValue = null, moderator }) {
   return builder;
 }
 
-function buildCustomBotStatusCard(me, guild, { isEnded = false, controls = null } = {}) {
-  const builder = new ComponentsV2Builder({ color: RED }).addSection(
+function buildCustomBotStatusCard(me, guild, { isEnded = false, controls = null, botColor = null } = {}) {
+  const builder = new ComponentsV2Builder({ color: botColor || RED }).addSection(
     [
       V2Text.heading("Perfil en el servidor", 3),
       V2Text.subtext(guild.name, 120),
@@ -168,6 +176,7 @@ function buildCustomBotStatusCard(me, guild, { isEnded = false, controls = null 
       fallbackToText: true,
     }
   );
+  builder._themeColor = botColor ? parseHexColorInt(botColor) : null;
 
   builder
     .addSeparator("small")
@@ -175,6 +184,7 @@ function buildCustomBotStatusCard(me, guild, { isEnded = false, controls = null 
       ["Apodo", V2Text.code(me?.nickname ?? "Sin apodo")],
       ["Avatar del servidor", V2Text.code(me?.avatar ? "Personalizado" : "Global")],
       ["Banner del servidor", V2Text.code(me?.banner ? "Personalizado" : "Global")],
+      ["Color del bot", V2Text.code(botColor ? botColor.toUpperCase() : "Por defecto (#FF383D)")],
     ]);
 
   const bannerUrl = me?.displayBannerURL?.({ size: 1024, extension: "png" }) ?? null;
@@ -227,11 +237,27 @@ function buildCustomBotModal(modalId) {
             .setCustomId("banner")
             .setMaxValues(1)
             .setRequired(false)
+        ),
+      new LabelBuilder()
+        .setLabel("Color")
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId("color")
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(16)
+            .setRequired(false)
+            .setPlaceholder("Ej: #5865f2 (vacío para no cambiar)")
         )
     );
 }
 
-async function applyCustomBotChanges({ guild, moderator, avatarAttachment, bannerAttachment, apodo, biografia }) {
+async function applyCustomBotChanges({ guild, moderator, avatarAttachment, bannerAttachment, apodo, biografia, color }) {
+  let parsedColor = null;
+  if (color !== undefined) {
+    parsedColor = normalizeBotColor(color);
+    if (!parsedColor.ok) return { error: parsedColor.error };
+  }
+
   const me = await fetchBotMember(guild, { force: true });
   if (apodo !== undefined && !me?.permissions?.has(PermissionFlagsBits.ChangeNickname)) {
     return { error: "Necesito el permiso **Cambiar apodo** (`ChangeNickname`) para modificar mi apodo en este servidor" };
@@ -263,28 +289,47 @@ async function applyCustomBotChanges({ guild, moderator, avatarAttachment, banne
     changes.push("Biografía");
   }
 
+  const colorChanged = color !== undefined;
+  if (colorChanged) {
+    changes.push("Color");
+  }
+
   if (!changes.length) {
     return { error: "Debes proporcionar al menos una opción para actualizar" };
   }
 
-  const { updatedMe, bio } = await patchGuildBotProfile(
-    guild,
-    payload,
-    `Perfil personalizado por ${moderator.tag}`
-  );
+  let updatedMe = me;
+  let bio;
+  if (Object.keys(payload).length > 0) {
+    const patchRes = await patchGuildBotProfile(
+      guild,
+      payload,
+      `Perfil personalizado por ${moderator.tag}`
+    );
+    updatedMe = patchRes.updatedMe;
+    bio = patchRes.bio;
+  }
+
+  const finalColor = colorChanged
+    ? await setBotColor(guild.id, parsedColor.hex)
+    : await getBotColor(guild.id);
+
   const card = buildCustomBotCard({
     updatedMe,
     bioValue: biografia !== undefined ? biografia : bio,
+    colorValue: finalColor,
+    colorChanged,
     moderator,
   });
 
   await logAction(guild, {
     title: "Perfil del bot actualizado",
-    color: GREEN,
+    color: finalColor || GREEN,
     fields: [
       { name: "Moderador", value: moderator.tag, inline: true },
       { name: "Cambios", value: changes.join(", "), inline: true },
       ...(apodo !== undefined ? [{ name: "Apodo", value: apodo || "Por defecto", inline: true }] : []),
+      ...(colorChanged ? [{ name: "Color", value: finalColor ? finalColor.toUpperCase() : "Por defecto", inline: true }] : []),
       ...(biografia !== undefined ? [{ name: "Biografía", value: V2Text.clip(biografia, 190), inline: false }] : []),
     ],
   });
@@ -304,26 +349,27 @@ function buildCustomBotResetModal(modalId) {
             .setCustomId("scopes")
             .setRequired(true)
             .setMinValues(1)
-            .setMaxValues(4)
+            .setMaxValues(5)
             .addOptions(
               new CheckboxGroupOptionBuilder().setLabel("Avatar del servidor").setValue("avatar").setDefault(true),
               new CheckboxGroupOptionBuilder().setLabel("Banner del servidor").setValue("banner").setDefault(true),
               new CheckboxGroupOptionBuilder().setLabel("Biografía del servidor").setValue("biografia").setDefault(true),
-              new CheckboxGroupOptionBuilder().setLabel("Apodo del servidor").setValue("apodo").setDefault(true)
+              new CheckboxGroupOptionBuilder().setLabel("Apodo del servidor").setValue("apodo").setDefault(true),
+              new CheckboxGroupOptionBuilder().setLabel("Color del bot").setValue("color").setDefault(true)
             )
         )
     );
 }
 
-async function applyCustomBotResetScopes({ guild, moderator, scopes = ["avatar", "banner", "biografia", "apodo"] }) {
-  const uniqueScopes = [...new Set((scopes ?? []).filter((s) => ["avatar", "banner", "biografia", "apodo"].includes(s)))];
+async function applyCustomBotResetScopes({ guild, moderator, scopes = ["avatar", "banner", "biografia", "apodo", "color"] }) {
+  const uniqueScopes = [...new Set((scopes ?? []).filter((s) => ["avatar", "banner", "biografia", "apodo", "color"].includes(s)))];
   if (!uniqueScopes.length) {
     return { error: "Elige al menos un campo para restablecer." };
   }
 
   const me = await fetchBotMember(guild, { force: true });
   const hasChangeNick = Boolean(me?.permissions?.has(PermissionFlagsBits.ChangeNickname));
-  const isAll = uniqueScopes.length === 4;
+  const isAll = uniqueScopes.length === 5;
 
   if (!isAll && uniqueScopes.includes("apodo") && !hasChangeNick) {
     return { error: "Necesito el permiso **Cambiar apodo** (`ChangeNickname`) para restablecer mi apodo en este servidor" };
@@ -342,20 +388,35 @@ async function applyCustomBotResetScopes({ guild, moderator, scopes = ["avatar",
     ? RESET_SCOPE_LABELS.todo
     : uniqueScopes.map((s) => RESET_SCOPE_LABELS[s] ?? s).join(", ");
 
-  const { updatedMe, bio } = await patchGuildBotProfile(
-    guild,
-    payload,
-    `Perfil restablecido (${isAll ? "todo" : uniqueScopes.join(",")}) por ${moderator.tag}`
-  );
+  let updatedMe = me;
+  let bio;
+  if (Object.keys(payload).length > 0) {
+    const patchRes = await patchGuildBotProfile(
+      guild,
+      payload,
+      `Perfil restablecido (${isAll ? "todo" : uniqueScopes.join(",")}) por ${moderator.tag}`
+    );
+    updatedMe = patchRes.updatedMe;
+    bio = patchRes.bio;
+  }
+
+  const resetColor = uniqueScopes.includes("color");
+  if (resetColor) {
+    await setBotColor(guild.id, null);
+  }
+  const finalColor = resetColor ? null : await getBotColor(guild.id);
+
   const card = buildCustomBotCard({
     updatedMe,
     bioValue: uniqueScopes.includes("biografia") ? null : bio,
+    colorValue: finalColor,
+    colorChanged: resetColor,
     moderator,
   });
 
   await logAction(guild, {
     title: "Perfil del bot restablecido",
-    color: GREEN,
+    color: resetColor ? RED : GREEN,
     fields: [
       { name: "Moderador", value: moderator.tag, inline: true },
       { name: "Campo", value: scopeLabel, inline: true },
@@ -368,9 +429,9 @@ async function applyCustomBotResetScopes({ guild, moderator, scopes = ["avatar",
 async function applyCustomBotReset({ guild, moderator, rawScope = null }) {
   const normalized = rawScope ? RESET_SCOPE_ALIASES[String(rawScope).trim().toLowerCase()] : "todo";
   if (!normalized) {
-    return { error: "Campo inválido. Usa: `todo`, `avatar`, `banner`, `biografia` o `apodo`" };
+    return { error: "Campo inválido. Usa: `todo`, `avatar`, `banner`, `biografia`, `apodo` o `color`" };
   }
-  const scopes = normalized === "todo" ? ["avatar", "banner", "biografia", "apodo"] : [normalized];
+  const scopes = normalized === "todo" ? ["avatar", "banner", "biografia", "apodo", "color"] : [normalized];
   return applyCustomBotResetScopes({ guild, moderator, scopes });
 }
 
@@ -417,7 +478,10 @@ async function handleCustomBotModalAction({ submitted, ctx, interaction, activeV
 async function sendCustomBotPanel(ctx) {
   const guild = ctx.guild;
   const author = ctx.user;
-  const me = await fetchBotMember(guild, { force: true });
+  const [me, botColor] = await Promise.all([
+    fetchBotMember(guild, { force: true }),
+    getBotColor(guild.id),
+  ]);
 
   const view = new V2View({
     authorId: author.id,
@@ -425,7 +489,7 @@ async function sendCustomBotPanel(ctx) {
     thirdPartyMode: "reject",
     thirdPartyMessage: "No es tu menú. Abre el tuyo con `/server custombot`.",
     onEnd: "static",
-    state: { me },
+    state: { me, botColor },
     render: ({ state, view: activeView, isEnded }) => {
       const controls = isEnded
         ? null
@@ -433,9 +497,9 @@ async function sendCustomBotPanel(ctx) {
             { customId: activeView.id("editar"), label: "Editar perfil", style: "danger" },
             { customId: activeView.id("reset"), label: "Restablecer...", style: "secondary" },
           ];
-      return buildCustomBotStatusCard(state.me, guild, { isEnded, controls });
+      return buildCustomBotStatusCard(state.me, guild, { isEnded, controls, botColor: state.botColor });
     },
-    renderStatic: ({ state }) => buildCustomBotStatusCard(state.me, guild, { isEnded: true }),
+    renderStatic: ({ state }) => buildCustomBotStatusCard(state.me, guild, { isEnded: true, botColor: state.botColor }),
     actions: {
       editar: async ({ interaction, view: activeView }) => {
         const modalId = activeView.id("modal", Date.now().toString(36));
@@ -451,10 +515,11 @@ async function sendCustomBotPanel(ctx) {
 
         const rawNick = submitted.fields.getTextInputValue("apodo")?.trim?.() ?? "";
         const rawBio = submitted.fields.getTextInputValue("biografia")?.trim?.() ?? "";
+        const rawColor = submitted.fields.getTextInputValue("color")?.trim?.() ?? "";
         const avatarAttachment = submitted.fields.getUploadedFiles("avatar")?.first?.() ?? null;
         const bannerAttachment = submitted.fields.getUploadedFiles("banner")?.first?.() ?? null;
 
-        if (!rawNick && !rawBio && !avatarAttachment && !bannerAttachment) {
+        if (!rawNick && !rawBio && !rawColor && !avatarAttachment && !bannerAttachment) {
           await submitted.reply({ content: "No modificaste ningún campo.", flags: MessageFlags.Ephemeral }).catch(() => {});
           return false;
         }
@@ -472,6 +537,7 @@ async function sendCustomBotPanel(ctx) {
               bannerAttachment,
               apodo: rawNick || undefined,
               biografia: rawBio || undefined,
+              color: rawColor || undefined,
             }),
           logLabel: "Error en modal custombot",
           fallbackError: "No se pudo actualizar el perfil del bot",
@@ -842,7 +908,8 @@ const data = {
         .addAttachment({ name: "avatar", description: "Nuevo avatar para el bot en este servidor", required: false })
         .addAttachment({ name: "banner", description: "Nuevo banner para el bot en este servidor", required: false })
         .addString({ name: "apodo", description: "Nuevo apodo del bot (máx 32 caracteres)", required: false, max_length: 32 })
-        .addString({ name: "biografia", description: "Nueva biografía del bot (máx 190 caracteres)", required: false, max_length: 190 }),
+        .addString({ name: "biografia", description: "Nueva biografía del bot (máx 190 caracteres)", required: false, max_length: 190 })
+        .addString({ name: "color", description: "Color hex (ej: #ff383d)", required: false, max_length: 16 }),
       plugins: [Plugins.hasPerms("ManageGuild")],
 
       async code(ctx) {
@@ -855,10 +922,12 @@ const data = {
           const bannerAttachment = ctx.get("banner") ?? null;
           const rawApodo = ctx.get("apodo");
           const rawBio = ctx.get("biografia");
+          const rawColor = ctx.get("color");
           const apodo = rawApodo !== null && rawApodo !== undefined ? String(rawApodo).trim() : undefined;
           const biografia = rawBio !== null && rawBio !== undefined ? String(rawBio).trim() : undefined;
+          const color = rawColor !== null && rawColor !== undefined ? String(rawColor).trim() : undefined;
 
-          if (!avatarAttachment && !bannerAttachment && !apodo && !biografia) {
+          if (!avatarAttachment && !bannerAttachment && !apodo && !biografia && !color) {
             return sendCustomBotPanel(ctx);
           }
 
@@ -869,6 +938,7 @@ const data = {
             bannerAttachment,
             apodo: apodo || undefined,
             biografia: biografia || undefined,
+            color: color || undefined,
           });
           if (res.error) return ctx.ephemeral(res.error);
 
@@ -896,6 +966,7 @@ const data = {
           { name: "Banner", value: "banner" },
           { name: "Biografía", value: "biografia" },
           { name: "Apodo", value: "apodo" },
+          { name: "Color", value: "color" },
         ],
       }),
       plugins: [Plugins.hasPerms("ManageGuild")],

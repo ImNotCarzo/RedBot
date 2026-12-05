@@ -574,9 +574,13 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
   if (slashKey === "server/custombot") {
     const avatar = flags.avatar ? buildAttachmentFromUrl(flags.avatar, "avatar") : null;
     const banner = flags.banner ? buildAttachmentFromUrl(flags.banner, "banner") : null;
+    let color = flags.color ?? flags.colour ?? flags.tema ?? null;
+    if (!color && !flags.apodo && !flags.nick && positional.length === 1 && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(positional[0])) {
+      color = positional.shift();
+    }
     const apodo = flags.apodo ?? flags.nick ?? (positional.length ? positional.join(" ") : null);
     const biografia = flags.biografia ?? flags.bio ?? null;
-    return { values: { avatar, banner, apodo, biografia }, missingRequired: false, notFound: false };
+    return { values: { avatar, banner, apodo, biografia, color }, missingRequired: false, notFound: false };
   }
 
   return null;
@@ -726,20 +730,43 @@ async function parsePrefixedArgsForSlash(ctx, slashCommand, slashName, slashKey 
 
 const CTX_I18N_WRAPPED = Symbol.for("redbot.ctxI18nWrapped");
 
-function wrapCtxForLang(ctx, lang) {
+function wrapCtxForLang(ctx, lang, accentColor = null) {
   if (!ctx || typeof ctx !== "object" || ctx[CTX_I18N_WRAPPED]) return ctx;
   ctx[CTX_I18N_WRAPPED] = true;
-  const { getCurrentLang, translatePayload, wrapInteractionForLang } = require("./i18n");
+  ctx._themeColor = accentColor;
+  const {
+    applyAccentColorToPayload,
+    getCurrentAccentColor,
+    getCurrentLang,
+    translatePayload,
+    wrapInteractionForLang,
+  } = require("./i18n");
 
   const activeLang = () => getCurrentLang() || lang;
+  const activeTheme = () => {
+    const cur = getCurrentAccentColor();
+    return cur !== null ? cur : accentColor;
+  };
+  const transformPayload = (payload) => {
+    const cur = activeLang();
+    const theme = activeTheme();
+    let next = cur === "en" ? translatePayload(payload, cur) : payload;
+    if (theme !== null) next = applyAccentColorToPayload(next, theme);
+    return next;
+  };
 
   const wrapSentMsg = (msg) => {
     if (msg && typeof msg === "object" && typeof msg.edit === "function" && !msg[CTX_I18N_WRAPPED]) {
       msg[CTX_I18N_WRAPPED] = true;
       const origEdit = msg.edit.bind(msg);
       msg.edit = (payload, ...rest) => {
-        const cur = activeLang();
-        return origEdit(cur === "en" ? translatePayload(payload, cur) : payload, ...rest);
+        if (payload && typeof payload === "object" && typeof payload.toPayload === "function") {
+          payload._i18nLang = activeLang();
+          const theme = activeTheme();
+          if (payload._themeColor === undefined && theme !== null) payload._themeColor = theme;
+          return origEdit(payload, ...rest);
+        }
+        return origEdit(transformPayload(payload), ...rest);
       };
     }
     return msg;
@@ -751,15 +778,19 @@ function wrapCtxForLang(ctx, lang) {
     const origSend = ctx.send.bind(ctx);
     ctx.send = async (payload, ...rest) => {
       const cur = activeLang();
+      const theme = activeTheme();
       if (payload && typeof payload === "object" && typeof payload.toPayload === "function") {
         payload._i18nLang = cur;
+        if (payload._themeColor === undefined && theme !== null) payload._themeColor = theme;
         return wrapSentMsg(await origSend(payload, ...rest));
       }
-      return wrapSentMsg(await origSend(cur === "en" ? translatePayload(payload, cur) : payload, ...rest));
+      return wrapSentMsg(await origSend(transformPayload(payload), ...rest));
     };
   }
 
-  if (ctx.interaction && lang === "en") wrapInteractionForLang(ctx.interaction, lang);
+  if (ctx.interaction && (lang === "en" || accentColor !== null)) {
+    wrapInteractionForLang(ctx.interaction, lang, activeLang, activeTheme);
+  }
   return ctx;
 }
 
@@ -768,14 +799,17 @@ function wrapSlashCommand(cmd) {
   if (typeof originalCode !== "function" || originalCode[WRAPPED_CMD]) return;
 
   const wrapped = async function (ctx, ...args) {
-    const { runWithLang } = require("./i18n");
-    const { resolveContextLang } = require("./guild");
+    const { runWithGuildContext } = require("./i18n");
+    const { resolveContextLang, getBotColorInt } = require("./guild");
     const guildId = ctx?.guild?.id ?? ctx?.interaction?.guildId ?? null;
     const userId = ctx?.user?.id ?? ctx?.author?.id ?? ctx?.interaction?.user?.id ?? null;
     const locale = ctx?.interaction?.locale ?? ctx?.interaction?.guildLocale ?? null;
-    const lang = await resolveContextLang({ guildId, userId, locale });
-    return runWithLang(lang, async () => {
-      const langCtx = wrapCtxForLang(ctx, lang);
+    const [lang, accentColor] = await Promise.all([
+      resolveContextLang({ guildId, userId, locale }),
+      guildId ? getBotColorInt(guildId) : Promise.resolve(null),
+    ]);
+    return runWithGuildContext({ lang, accentColor }, async () => {
+      const langCtx = wrapCtxForLang(ctx, lang, accentColor);
       return await originalCode.call(this, langCtx, ...args);
     });
   };
@@ -895,13 +929,17 @@ function wrapSingleCommand(command, file, log) {
           ctx.command = prevCommand;
         }
 
-        const { runWithLang } = require("./i18n");
-        const { resolveContextLang } = require("./guild");
-        const lang = await resolveContextLang({
-          guildId: ctx?.guild?.id ?? null,
-          userId: ctx?.user?.id ?? ctx?.author?.id ?? null,
-        });
-        wrapCtxForLang(ctx, lang);
+        const { runWithGuildContext } = require("./i18n");
+        const { resolveContextLang, getBotColorInt } = require("./guild");
+        const guildId = ctx?.guild?.id ?? null;
+        const [lang, accentColor] = await Promise.all([
+          resolveContextLang({
+            guildId,
+            userId: ctx?.user?.id ?? ctx?.author?.id ?? null,
+          }),
+          guildId ? getBotColorInt(guildId) : Promise.resolve(null),
+        ]);
+        wrapCtxForLang(ctx, lang, accentColor);
         const parsedValues = await parsePrefixedArgsForSlash(ctx, slashCommand, slashName, slashKey, lang);
         if (parsedValues.notFound) return ctx.send(lang === "en" ? "Could not find that user" : "No encontré a ese usuario");
         if (parsedValues.invalidChoice) {
@@ -909,7 +947,7 @@ function wrapSingleCommand(command, file, log) {
           throw new Errors.InvalidParamChoice(ctx, parsedValues.invalidChoice.param, parsedValues.invalidChoice.choices);
         }
         if (parsedValues.missingRequired) {
-          const fallbackResult = await runWithLang(lang, () => originalCode.call(this, ctx, ...args));
+          const fallbackResult = await runWithGuildContext({ lang, accentColor }, () => originalCode.call(this, ctx, ...args));
           if (fallbackResult !== undefined) return fallbackResult;
           return ctx.send(lang === "en" ? "Missing required parameters to run this command." : "Faltan parámetros requeridos para ejecutar este comando.");
         }
@@ -954,15 +992,19 @@ function wrapSingleCommand(command, file, log) {
       }
     }
 
-    const { runWithLang, getCurrentLang } = require("./i18n");
-    const { resolveContextLang } = require("./guild");
+    const { runWithGuildContext, getCurrentLang } = require("./i18n");
+    const { resolveContextLang, getBotColorInt } = require("./guild");
     try {
-      const lang = await resolveContextLang({
-        guildId: ctx?.guild?.id ?? null,
-        userId: ctx?.user?.id ?? ctx?.author?.id ?? null,
-      });
-      wrapCtxForLang(ctx, lang);
-      return await runWithLang(lang, async () => {
+      const guildId = ctx?.guild?.id ?? null;
+      const [lang, accentColor] = await Promise.all([
+        resolveContextLang({
+          guildId,
+          userId: ctx?.user?.id ?? ctx?.author?.id ?? null,
+        }),
+        guildId ? getBotColorInt(guildId) : Promise.resolve(null),
+      ]);
+      wrapCtxForLang(ctx, lang, accentColor);
+      return await runWithGuildContext({ lang, accentColor }, async () => {
         return await originalCode.call(this, ctx, ...args);
       });
     } catch (err) {
