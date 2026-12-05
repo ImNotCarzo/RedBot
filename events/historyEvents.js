@@ -17,7 +17,7 @@ const data = [
           "avatar",
           newUser.id,
           oldUser?.avatar ? oldUser.displayAvatarURL({ size: 4096 }) : null,
-          newUser.displayAvatarURL({ size: 4096 })
+          newUser.avatar ? newUser.displayAvatarURL({ size: 4096 }) : null
         );
       }
 

@@ -473,7 +473,7 @@ const data = {
           const globalAvatar = user.displayAvatarURL(avatarOpts);
           const hasDistinctAvatar = Boolean(member?.avatar && member.avatar !== user.avatar);
 
-          await recordImageIfNew("avatar", user.id, globalAvatar);
+          if (user.avatar) await recordImageIfNew("avatar", user.id, globalAvatar);
           if (hasDistinctAvatar && ctx.guild?.id) {
             await recordImageIfNew("server_avatar", `${ctx.guild.id}:${user.id}`, serverAvatar);
           }

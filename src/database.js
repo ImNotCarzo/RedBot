@@ -150,10 +150,9 @@ const imageHistorySchema = new Schema({
   targetId:   { type: String, required: true },
   url:        { type: String, required: true },
   hash:       { type: String, required: true },
-  imageData:  { type: Buffer, default: null },
-  mimeType:   { type: String, default: "image/png" },
-}, { timestamps: true });
+}, { timestamps: { createdAt: true, updatedAt: false } });
 imageHistorySchema.index({ targetType: 1, targetId: 1, createdAt: -1 });
+imageHistorySchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
 
 const aiSessionSchema = new Schema({
   sessionKey:       { type: String, required: true, unique: true },

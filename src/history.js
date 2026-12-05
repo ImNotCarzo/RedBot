@@ -2,13 +2,14 @@ const { MessageFlags } = require("discord.js");
 const { ComponentsV2Builder, V2Paginator, V2Text } = require("gralonium");
 const { ImageHistory } = require("./database");
 const { RED } = require("./config");
-const { fetchPublic, readBodyLimited } = require("./security");
 const { THIRD_PARTY_MESSAGE } = require("./shared/ui");
 const { isDbReady } = require("./shared/utils");
 
 const MAX_HISTORY_PER_TARGET = 15;
-const MAX_BACKUP_BYTES = 250 * 1024;
-const ALLOWED_BACKUP_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+function isDefaultDiscordAvatar(url) {
+  return /\/embed\/avatars\//i.test(String(url || ""));
+}
 
 function extractImageHash(url) {
   if (!url) return "";
@@ -17,50 +18,10 @@ function extractImageHash(url) {
   return lastSegment.replace(/\.[a-z0-9]+$/i, "") || clean;
 }
 
-function buildCompactUrl(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.searchParams.has("size")) {
-      parsed.searchParams.set("size", "256");
-    } else if (/cdn\.discordapp\.(com|net)$/i.test(parsed.hostname)) {
-      parsed.searchParams.set("size", "256");
-    }
-    return parsed.toString();
-  } catch {
-    return rawUrl;
-  }
-}
-
-async function downloadBackupImage(url) {
-  try {
-    const res = await fetchPublic(buildCompactUrl(url), {}, 6000);
-    if (!res?.ok) return null;
-    const body = await readBodyLimited(res, MAX_BACKUP_BYTES);
-    if (body.tooLarge || !body.buffer?.length) return null;
-    const mimeType = (res.headers.get("content-type") || "image/png").split(";")[0].trim().toLowerCase();
-    if (!ALLOWED_BACKUP_MIMES.has(mimeType)) return null;
-    return { imageData: body.buffer, mimeType };
-  } catch {
-    return null;
-  }
-}
-
 const recordingInFlight = new Set();
 
-function extractImageBuffer(raw) {
-  if (!raw) return null;
-  if (Buffer.isBuffer(raw)) return raw;
-  if (raw instanceof Uint8Array) return Buffer.from(raw);
-  if (typeof raw.value === "function") return Buffer.from(raw.value(true));
-  if (raw.buffer) {
-    const len = typeof raw.position === "number" ? raw.position : raw.buffer.length;
-    return Buffer.from(raw.buffer.subarray(0, len));
-  }
-  return null;
-}
-
 async function recordImageIfNew(targetType, targetId, url) {
-  if (!targetType || !targetId || !url || !isDbReady()) return false;
+  if (!targetType || !targetId || !url || isDefaultDiscordAvatar(url) || !isDbReady()) return false;
 
   const hash = extractImageHash(url);
   if (!hash) return false;
@@ -77,13 +38,11 @@ async function recordImageIfNew(targetType, targetId, url) {
 
     if (latest?.hash === hash) return false;
 
-    const backup = await downloadBackupImage(url).catch(() => null);
     await ImageHistory.create({
       targetType,
       targetId,
       url,
       hash,
-      ...(backup ? backup : {}),
     });
 
     const overflow = await ImageHistory.find({ targetType, targetId })
@@ -109,6 +68,7 @@ async function getImageHistory(targetType, targetId, limit = MAX_HISTORY_PER_TAR
     return await ImageHistory.find({ targetType, targetId })
       .sort({ createdAt: -1 })
       .limit(limit)
+      .select("url hash createdAt")
       .lean();
   } catch {
     return [];
@@ -139,24 +99,14 @@ async function replyWithImageHistory(interaction, { targetType, targetId, title,
     renderPage: ({ items: pageItems, pageIndex, totalPages, isEnded, controls }) => {
       const entry = pageItems[0];
       const ts = Math.floor(new Date(entry.createdAt ?? Date.now()).getTime() / 1000);
-      const buf = extractImageBuffer(entry.imageData);
-      const extMap = { "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/png": "png" };
-      const ext = extMap[entry.mimeType] || "png";
-      const fileName = `history-${pageIndex + 1}.${ext}`;
 
       const builder = new ComponentsV2Builder({ color })
         .addText(
           `${V2Text.heading(title, 3, 200)}\n` +
           `${V2Text.subtext(`Imagen ${pageIndex + 1}/${totalPages} · <t:${ts}:F> (<t:${ts}:R>)`)}`
-        );
-
-      if (buf?.length) {
-        builder.addAttachment(buf, { name: fileName }).addGallery(`attachment://${fileName}`);
-      } else {
-        builder.addGallery(entry.url);
-      }
-
-      builder.addSpacer("small");
+        )
+        .addGallery(entry.url)
+        .addSpacer("small");
 
       const rowButtons = [];
       if (!isEnded && totalPages > 1 && controls?.length) {
