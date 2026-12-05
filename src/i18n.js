@@ -894,6 +894,11 @@ const EXACT_ES_TO_EN = {
   "El archivo supera el límite máximo de 100 MB.": "The file exceeds the 100 MB maximum limit.",
   "No se pudo completar la descarga. Intenta de nuevo.": "Could not complete the download. Please try again.",
   "La base de datos no está disponible en este momento. Intenta de nuevo en unos segundos.": "The database is unavailable right now. Please try again in a few seconds.",
+  "Canal inválido": "Invalid channel",
+  "Panel creado y publicado": "Panel created and published",
+  "Roles añadidos al panel": "Roles added to panel",
+  "No se pudo añadir ningún rol válido al panel": "Could not add any valid roles to the panel",
+  "Todavía no hay roles. Elige roles en el menú de abajo o usa **Carga rápida** para pegar varios de golpe.": "No roles yet. Pick roles from the menu below or use **Bulk add** to paste several at once.",
 };
 
 const LANG_NAME_ES_TO_EN = {

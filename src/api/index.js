@@ -17,6 +17,7 @@ const {
 } = require("./oauth");
 const { routes } = require("./publicRoutes");
 const { handleTicketsRoute } = require("./tickets");
+const { handleDashboardRoute } = require("./dashboard");
 const { handleDownloadResolve, handleDownloadFile } = require("./download");
 
 async function handleRequest(req, res) {
@@ -37,12 +38,13 @@ async function handleRequest(req, res) {
   if (pathname === "/") pathname = "/api";
 
   const isTicketRoute = pathname.startsWith("/api/tickets/");
+  const isDashboardGuildRoute = /^\/api\/dashboard\/\d{17,22}(?:\/|$)/.test(pathname);
   const isDownloadResolve = pathname === "/api/download/resolve";
   const isDownloadFile = pathname === "/api/download/file";
   const isLogoutRoute = pathname === "/auth/logout" || pathname === "/api/auth/logout";
-  const isSessionRoute = isTicketRoute || pathname === "/api/auth/me" || pathname === "/api/dashboard/guilds";
+  const isSessionRoute = isTicketRoute || isDashboardGuildRoute || pathname === "/api/auth/me" || pathname === "/api/dashboard/guilds";
 
-  if (isTicketRoute && !["GET", "POST", "PUT"].includes(req.method)) {
+  if ((isTicketRoute || isDashboardGuildRoute) && !["GET", "POST", "PUT"].includes(req.method)) {
     return json(res, 405, { error: "Method not allowed" });
   }
   if (isDownloadResolve && req.method !== "POST") {
@@ -54,7 +56,7 @@ async function handleRequest(req, res) {
   if (isLogoutRoute && req.method !== "POST") {
     return json(res, 405, { error: "Method not allowed" });
   }
-  if (!isTicketRoute && !isDownloadResolve && !isDownloadFile && !isLogoutRoute && req.method !== "GET") {
+  if (!isTicketRoute && !isDashboardGuildRoute && !isDownloadResolve && !isDownloadFile && !isLogoutRoute && req.method !== "GET") {
     return json(res, 405, { error: "Method not allowed" });
   }
 
@@ -83,6 +85,16 @@ async function handleRequest(req, res) {
       if (handled) return;
     } catch (err) {
       state.log?.error("Error en endpoint de tickets", { endpoint: pathname, err: err?.message ?? String(err) });
+      return json(res, 500, { error: "Internal server error" });
+    }
+  }
+
+  if (isDashboardGuildRoute) {
+    try {
+      const handled = await handleDashboardRoute(req, res, pathname, requestSession);
+      if (handled) return;
+    } catch (err) {
+      state.log?.error("Error en endpoint de dashboard", { endpoint: pathname, err: err?.message ?? String(err) });
       return json(res, 500, { error: "Internal server error" });
     }
   }

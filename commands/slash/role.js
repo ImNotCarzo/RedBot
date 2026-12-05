@@ -32,8 +32,10 @@ const { formatDuration, parseDuration } = require("../../src/moderation");
 const {
   MAX_PANELS_PER_GUILD,
   MAX_ROLES_PER_GUILD,
-  buildReactionRolePanelPayload,
   grantTempRole,
+  parseBulkReactionRolesText,
+  publishReactionRolePanel,
+  sendReactionRoleBuilderView,
 } = require("../../src/reactionRoles");
 const { RED, GREEN, DARK } = require("../../src/config");
 
@@ -1097,11 +1099,14 @@ const data = {
           if (mode === "temp" && (!durationMs || durationMs < 60_000)) {
             return ctx.ephemeral("Indica una duración válida para roles temporales (ej: `30m`, `2h`)");
           }
-          await ReactionRolePanel.findOneAndUpdate(
+          const targetCh = ctx.get("canal") ?? ctx.channel;
+          if (!targetCh?.isTextBased?.()) return ctx.ephemeral("Canal inválido");
+
+          const panel = await ReactionRolePanel.findOneAndUpdate(
             { guildId: ctx.guild.id, panelId },
             {
               $set: {
-                channelId: (ctx.get("canal") ?? ctx.channel).id,
+                channelId: targetCh.id,
                 title: String(ctx.get("etiqueta") || `Roles: ${panelId}`).slice(0, 200),
                 mode,
                 durationMs,
@@ -1110,17 +1115,138 @@ const data = {
             },
             { upsert: true, returnDocument: "after" }
           );
-          return ctx.send(ComponentsV2Builder.card({
-            title: "Panel creado",
-            description: `Panel \`${panelId}\` creado en modo **${mode}**. Añade roles con \`/role reaction accion:add\` y publícalo con \`send\`.`,
-            color: GREEN,
-          }));
+
+          const singleRole = ctx.get("rol");
+          const bulkLines = ctx.get("_bulkLines");
+          const autoPublish = Boolean(ctx.get("_autoPublish"));
+          let addedCount = 0;
+          let skippedCount = 0;
+
+          if (singleRole || bulkLines) {
+            const allPanels = await ReactionRolePanel.find({ guildId: ctx.guild.id }).select("entries").lean();
+            let totalRoles = allPanels.reduce((acc, p) => acc + (p.entries?.length ?? 0), 0);
+
+            if (singleRole) {
+              const hierr = roleHierarchyCheck(ctx, singleRole);
+              const rawEmoji = String(ctx.get("emoji") ?? "").trim() || null;
+              if (
+                !hierr &&
+                (!rawEmoji || isValidMenuEmoji(rawEmoji)) &&
+                !panel.entries.some((e) => e.roleId === singleRole.id) &&
+                panel.entries.length < 25 &&
+                totalRoles < MAX_ROLES_PER_GUILD
+              ) {
+                panel.entries.push({
+                  key: `r_${Date.now().toString(36)}_${panel.entries.length}`,
+                  emoji: rawEmoji,
+                  label: String(singleRole.name || "Rol").slice(0, 80),
+                  roleId: singleRole.id,
+                });
+                addedCount += 1;
+                totalRoles += 1;
+              } else {
+                skippedCount += 1;
+              }
+            }
+
+            if (bulkLines) {
+              const parsed = parseBulkReactionRolesText(bulkLines, ctx.guild);
+              skippedCount += parsed.invalidLines.length;
+              for (const item of parsed.entries) {
+                if (panel.entries.length >= 25 || totalRoles >= MAX_ROLES_PER_GUILD || roleHierarchyCheck(ctx, item.role)) {
+                  skippedCount += 1;
+                  continue;
+                }
+                if (panel.entries.some((e) => e.roleId === item.roleId)) {
+                  skippedCount += 1;
+                  continue;
+                }
+                panel.entries.push({
+                  key: `r_${Date.now().toString(36)}_${panel.entries.length}_${addedCount}`,
+                  emoji: item.emoji,
+                  label: item.label,
+                  roleId: item.roleId,
+                });
+                addedCount += 1;
+                totalRoles += 1;
+              }
+            }
+
+            if (addedCount > 0) await panel.save();
+          }
+
+          if (autoPublish && panel.entries.length > 0) {
+            await ctx.defer({ ephemeral: true });
+            try {
+              const { strippedEmojis } = await publishReactionRolePanel(panel, targetCh);
+              return ctx.send(ComponentsV2Builder.card({
+                title: "Panel creado y publicado",
+                description:
+                  `Panel \`${panelId}\` (**${mode}**) publicado en ${targetCh} con **${panel.entries.length}** rol(es)` +
+                  `${skippedCount ? ` (${skippedCount} omitidos)` : ""}.` +
+                  `${strippedEmojis ? " Se omitieron emojis incompatibles en botones." : ""}`,
+                color: GREEN,
+              }));
+            } catch (err) {
+              log.warn("Error publicando panel en create rápido", { guildId: ctx.guild.id, panelId, err: err?.message });
+              return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
+            }
+          }
+
+          const notice = addedCount > 0
+            ? `Se añadieron ${addedCount} rol(es)${skippedCount ? ` (${skippedCount} omitidos)` : ""}.`
+            : null;
+          return sendReactionRoleBuilderView(ctx, panel, { notice });
         }
 
         const panel = await ReactionRolePanel.findOne({ guildId: ctx.guild.id, panelId });
         if (!panel) return ctx.ephemeral("Ese panel no existe todavía. Créalo primero con `/role reaction accion:create`.");
 
         if (action === "add") {
+          const bulkLines = ctx.get("_bulkLines");
+          if (bulkLines) {
+            const parsed = parseBulkReactionRolesText(bulkLines, ctx.guild);
+            const allPanels = await ReactionRolePanel.find({ guildId: ctx.guild.id }).select("entries").lean();
+            let totalRoles = allPanels.reduce((acc, p) => acc + (p.entries?.length ?? 0), 0);
+
+            let addedCount = 0;
+            let skippedCount = parsed.invalidLines.length;
+            for (const item of parsed.entries) {
+              if (panel.entries.length >= 25 || totalRoles >= MAX_ROLES_PER_GUILD || roleHierarchyCheck(ctx, item.role)) {
+                skippedCount += 1;
+                continue;
+              }
+              if (panel.entries.some((e) => e.roleId === item.roleId)) {
+                skippedCount += 1;
+                continue;
+              }
+              panel.entries.push({
+                key: `r_${Date.now().toString(36)}_${panel.entries.length}_${addedCount}`,
+                emoji: item.emoji,
+                label: item.label,
+                roleId: item.roleId,
+              });
+              addedCount += 1;
+              totalRoles += 1;
+            }
+            if (!addedCount) {
+              return ctx.ephemeral("No se pudo añadir ningún rol válido al panel");
+            }
+            await panel.save();
+
+            if (ctx.get("_autoPublish")) {
+              const targetCh = ctx.get("canal") ?? ctx.guild.channels.cache.get(panel.channelId) ?? ctx.channel;
+              if (targetCh?.isTextBased?.()) {
+                await publishReactionRolePanel(panel, targetCh).catch(() => {});
+              }
+            }
+            return ctx.send(ComponentsV2Builder.card({
+              title: "Roles añadidos al panel",
+              description: `Se añadieron **${addedCount}** rol(es) a \`${panelId}\` (${panel.entries.length}/25)${skippedCount ? ` · ${skippedCount} omitidos` : ""}.`,
+              color: GREEN,
+            }));
+          }
+
           const role = ctx.get("rol");
           const hierr = roleHierarchyCheck(ctx, role);
           if (hierr) return ctx.ephemeral(hierr);
@@ -1169,31 +1295,12 @@ const data = {
           const targetCh = ctx.get("canal") ?? ctx.guild.channels.cache.get(panel.channelId) ?? ctx.channel;
           if (!targetCh?.isTextBased?.()) return ctx.ephemeral("Canal inválido");
           await ctx.defer({ ephemeral: true });
-          let sent;
           let strippedEmojis = false;
           try {
-            sent = await targetCh.send(buildReactionRolePanelPayload(panel));
+            ({ strippedEmojis } = await publishReactionRolePanel(panel, targetCh));
           } catch (err) {
-            if (isInvalidEmojiApiError(err)) {
-              strippedEmojis = true;
-              try {
-                sent = await targetCh.send(buildReactionRolePanelPayload(panel, { omitButtonEmojis: true }));
-              } catch (retryErr) {
-                log.warn("Error publicando panel tras omitir emojis inválidos", { guildId: ctx.guild.id, panelId, err: retryErr?.message });
-                return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
-              }
-            } else {
-              log.warn("Error publicando panel de reaction roles", { guildId: ctx.guild.id, panelId, err: err?.message });
-              return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
-            }
-          }
-          panel.channelId = targetCh.id;
-          panel.messageId = sent.id;
-          await panel.save();
-          for (const entry of panel.entries) {
-            if (entry.emoji && isValidMenuEmoji(entry.emoji)) {
-              await sent.react(entry.emoji).catch(() => {});
-            }
+            log.warn("Error publicando panel de reaction roles", { guildId: ctx.guild.id, panelId, err: err?.message });
+            return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
           }
           const isEn = getCurrentLang() === "en";
           return ctx.ephemeral(

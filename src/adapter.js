@@ -345,16 +345,32 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
   }
 
   if (slashKey === "role/reaction") {
-    const firstLow = positional[0]?.toLowerCase() ?? "";
-    const accion = ["create", "add", "remove", "send", "list", "delete"].includes(firstLow) ? positional.shift().toLowerCase() : null;
-    const panel_id = flags.panel_id ?? flags.panel ?? (accion && accion !== "list" ? positional.shift() ?? null : null);
-    let rol = flags.rol ? await resolveRoleFlexible(ctx, flags.rol) : null;
-    let emoji = flags.emoji ?? null;
-    let modo = flags.modo ?? null;
-    let duracion = flags.duracion ?? null;
-    let canal = flags.canal ? await resolveChannelFlexible(ctx, flags.canal) : null;
+    const rawMsgContent = ctx?.message?.content ?? ctx?.data?.content ?? "";
+    const allLines = String(rawMsgContent).includes("\n")
+      ? String(rawMsgContent).split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+      : [];
+    const extraLines = allLines.length > 1 ? allLines.slice(1) : [];
+    const extraTokenCount = extraLines.reduce((sum, l) => sum + l.split(/\s+/).filter(Boolean).length, 0);
+    const lineRawArgs = extraTokenCount > 0 && rawArgs.length >= extraTokenCount
+      ? rawArgs.slice(0, rawArgs.length - extraTokenCount)
+      : rawArgs;
+    const { flags: rrFlags, positional: rrPos } = extraLines.length || lineRawArgs !== rawArgs
+      ? extractDashFlags(lineRawArgs, new Set(["send", "publicar"]))
+      : { flags, positional };
+
+    const firstLow = rrPos[0]?.toLowerCase() ?? "";
+    const isQuickAlias = firstLow === "quick" || firstLow === "rapido" || firstLow === "rápido";
+    const accion = isQuickAlias
+      ? (rrPos.shift(), "create")
+      : (["create", "add", "remove", "send", "list", "delete"].includes(firstLow) ? rrPos.shift().toLowerCase() : null);
+    const panel_id = rrFlags.panel_id ?? rrFlags.panel ?? (accion && accion !== "list" ? rrPos.shift() ?? null : null);
+    let rol = rrFlags.rol ? await resolveRoleFlexible(ctx, rrFlags.rol) : null;
+    let emoji = rrFlags.emoji ?? null;
+    let modo = rrFlags.modo ?? null;
+    let duracion = rrFlags.duracion ?? null;
+    let canal = rrFlags.canal ? await resolveChannelFlexible(ctx, rrFlags.canal) : null;
     const labelTokens = [];
-    for (const tok of positional) {
+    for (const tok of rrPos) {
       const low = tok.toLowerCase();
       if (!canal && CHANNEL_MENTION_RE.test(tok)) {
         const ch = await resolveChannelFlexible(ctx, tok);
@@ -369,9 +385,20 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
       if (accion === "add" && rol && !emoji) { emoji = tok; continue; }
       labelTokens.push(tok);
     }
-    const etiqueta = flags.etiqueta ?? flags.label ?? (labelTokens.length ? labelTokens.join(" ") : null);
+    const etiqueta = rrFlags.etiqueta ?? rrFlags.label ?? (labelTokens.length ? labelTokens.join(" ") : null);
     return {
-      values: { accion, panel_id, rol, emoji, etiqueta, modo, duracion, canal },
+      values: {
+        accion,
+        panel_id,
+        rol,
+        emoji,
+        etiqueta,
+        modo,
+        duracion,
+        canal,
+        _bulkLines: extraLines.length ? extraLines.join("\n") : null,
+        _autoPublish: Boolean(isQuickAlias || rrFlags.send === "true" || rrFlags.publicar === "true"),
+      },
       missingRequired: !accion,
       notFound: false,
     };

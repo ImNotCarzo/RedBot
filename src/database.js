@@ -139,12 +139,6 @@ const reminderSchema = new Schema({
 reminderSchema.index({ userId: 1 });
 reminderSchema.index({ remindAt: 1 });
 
-const releaseNoticeSchema = new Schema({
-  userId:  { type: String, required: true },
-  version: { type: String, required: true },
-}, { timestamps: true });
-releaseNoticeSchema.index({ userId: 1, version: 1 }, { unique: true });
-
 const imageHistorySchema = new Schema({
   targetType: { type: String, required: true, enum: ["avatar", "server_avatar", "banner", "server_logo", "server_banner"] },
   targetId:   { type: String, required: true },
@@ -349,7 +343,6 @@ const Warn              = models.Warn              || model("Warn", warnSchema);
 const ModCase           = models.ModCase           || model("ModCase", modCaseSchema);
 const Afk               = models.Afk               || model("Afk", afkSchema);
 const Reminder          = models.Reminder          || model("Reminder", reminderSchema);
-const ReleaseNotice     = models.ReleaseNotice     || model("ReleaseNotice", releaseNoticeSchema);
 const ImageHistory      = models.ImageHistory      || model("ImageHistory", imageHistorySchema);
 const AiSession         = models.AiSession         || model("AiSession", aiSessionSchema);
 const AutopurgeRule     = models.AutopurgeRule     || model("AutopurgeRule", autopurgeSchema);
@@ -416,7 +409,6 @@ module.exports = {
   ModCase,
   Afk,
   Reminder,
-  ReleaseNotice,
   ImageHistory,
   AiSession,
   AutopurgeRule,

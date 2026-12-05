@@ -1,15 +1,20 @@
-const { ComponentsV2Builder, V2Text } = require("gralonium");
-const { RED } = require("./config");
+const { LabelBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle } = require("discord.js");
+const { ComponentsV2Builder, V2Adaptive, V2Text, V2View } = require("gralonium");
+const { GREEN, RED } = require("./config");
 const { ReactionRolePanel, TempRole } = require("./database");
-const { logAction } = require("./guild");
+const { getLang, logAction } = require("./guild");
+const { getCurrentLang } = require("./i18n");
 const { Logger } = require("./runtime");
 const {
   canBotManageRole,
   clearTimerMap,
+  extractSnowflake,
   fetchBotMember,
   isDbReady,
+  isInvalidEmojiApiError,
   isValidMenuEmoji,
   scheduleLongTimeout,
+  validateRoleHierarchy,
 } = require("./shared/utils");
 
 const log = new Logger("REACTION_ROLES");
@@ -109,6 +114,447 @@ function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {})
   }
 
   return builder.toPayload();
+}
+
+function resolveGuildRoleByToken(token, guild) {
+  if (!token || !guild?.roles?.cache) return null;
+  const clean = String(token).trim();
+  if (!clean) return null;
+
+  const mentionOrId = clean.match(/^<@&(\d{17,22})>$/)?.[1] ?? (/^\d{17,22}$/.test(clean) ? clean : null);
+  if (mentionOrId) {
+    const byId = guild.roles.cache.get(mentionOrId) ?? null;
+    return byId && byId.id !== guild.id && !byId.managed ? byId : null;
+  }
+
+  const lower = clean.toLowerCase();
+  const roles = [...guild.roles.cache.values()].filter((r) => r.id !== guild.id && !r.managed);
+  return roles.find((r) => r.name?.toLowerCase() === lower)
+    ?? roles.find((r) => r.name?.toLowerCase().includes(lower))
+    ?? null;
+}
+
+function parseBulkReactionRolesText(rawText, guild) {
+  const lines = String(rawText || "")
+    .split(/\r?\n|;/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const entries = [];
+  const invalidLines = [];
+  const seenRoleIds = new Set();
+
+  for (const line of lines) {
+    if (entries.length >= 25) break;
+    let emoji = null;
+    let role = null;
+    let label = null;
+
+    if (line.includes("|")) {
+      const parts = line.split("|").map((p) => p.trim()).filter((p) => p.length > 0);
+      if (parts.length >= 2 && isValidMenuEmoji(parts[0]) && !/^\d{17,22}$/.test(parts[0])) {
+        emoji = parts[0];
+        role = resolveGuildRoleByToken(parts[1], guild);
+        label = parts.slice(2).join(" | ").trim() || null;
+      } else if (parts.length >= 1) {
+        role = resolveGuildRoleByToken(parts[0], guild);
+        if (parts[1] && isValidMenuEmoji(parts[1]) && !/^\d{17,22}$/.test(parts[1])) {
+          emoji = parts[1];
+          label = parts.slice(2).join(" | ").trim() || null;
+        } else {
+          label = parts.slice(1).join(" | ").trim() || null;
+        }
+      }
+    } else {
+      const tokens = line.split(/\s+/).filter(Boolean);
+      const isRoleToken = (tok) => /^<@&\d{17,22}>$/.test(tok) || /^\d{17,22}$/.test(tok);
+
+      if (tokens.length >= 2 && isValidMenuEmoji(tokens[0]) && !isRoleToken(tokens[0])) {
+        emoji = tokens[0];
+        if (isRoleToken(tokens[1])) {
+          role = resolveGuildRoleByToken(tokens[1], guild);
+          label = tokens.slice(2).join(" ").trim() || null;
+        } else {
+          role = resolveGuildRoleByToken(tokens.slice(1).join(" "), guild) || resolveGuildRoleByToken(tokens[1], guild);
+          if (role && tokens.length > 2 && role.name?.toLowerCase() !== tokens.slice(1).join(" ").toLowerCase()) {
+            const singleMatch = resolveGuildRoleByToken(tokens[1], guild);
+            if (singleMatch && singleMatch.id === role.id) {
+              label = tokens.slice(2).join(" ").trim() || null;
+            }
+          }
+        }
+      } else if (tokens.length >= 1 && isRoleToken(tokens[0])) {
+        role = resolveGuildRoleByToken(tokens[0], guild);
+        if (tokens[1] && isValidMenuEmoji(tokens[1]) && !isRoleToken(tokens[1])) {
+          emoji = tokens[1];
+          label = tokens.slice(2).join(" ").trim() || null;
+        } else {
+          label = tokens.slice(1).join(" ").trim() || null;
+        }
+      } else {
+        role = resolveGuildRoleByToken(line, guild);
+      }
+    }
+
+    if (!role) {
+      invalidLines.push(line);
+      continue;
+    }
+    if (seenRoleIds.has(role.id)) continue;
+    seenRoleIds.add(role.id);
+
+    entries.push({
+      role,
+      roleId: role.id,
+      emoji: emoji && isValidMenuEmoji(emoji) ? emoji : null,
+      label: String(label || role.name || "Rol").slice(0, 80),
+    });
+  }
+
+  return { entries, invalidLines };
+}
+
+async function publishReactionRolePanel(panel, targetCh, { editMessageId = null } = {}) {
+  let sent = null;
+  let edited = false;
+  let strippedEmojis = false;
+
+  const candidateMsgId = editMessageId || (panel.messageId && panel.channelId === targetCh.id ? panel.messageId : null);
+  if (candidateMsgId && typeof targetCh.messages?.fetch === "function") {
+    const existing = await targetCh.messages.fetch(candidateMsgId).catch(() => null);
+    if (existing && typeof existing.edit === "function") {
+      try {
+        sent = await existing.edit(buildReactionRolePanelPayload(panel));
+        edited = true;
+      } catch (err) {
+        if (isInvalidEmojiApiError(err)) {
+          strippedEmojis = true;
+          sent = await existing.edit(buildReactionRolePanelPayload(panel, { omitButtonEmojis: true }));
+          edited = true;
+        } else if (!err || Number(err.code) !== 10008) {
+          throw err;
+        }
+      }
+    }
+  }
+
+  if (!sent) {
+    try {
+      sent = await targetCh.send(buildReactionRolePanelPayload(panel));
+    } catch (err) {
+      if (isInvalidEmojiApiError(err)) {
+        strippedEmojis = true;
+        sent = await targetCh.send(buildReactionRolePanelPayload(panel, { omitButtonEmojis: true }));
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  panel.channelId = targetCh.id;
+  panel.messageId = sent.id;
+  if (typeof panel.save === "function") {
+    await panel.save();
+  }
+
+  if (typeof sent?.react === "function") {
+    for (const entry of panel.entries || []) {
+      if (entry.emoji && isValidMenuEmoji(entry.emoji)) {
+        await sent.react(entry.emoji).catch(() => {});
+      }
+    }
+  }
+
+  return { message: sent, strippedEmojis, edited };
+}
+
+function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, isEnded = false, notice = null }) {
+  const isEn = lang === "en";
+  const entries = Array.isArray(panel?.entries) ? panel.entries : [];
+  const channelLabel = panel?.channelId ? `<#${panel.channelId}>` : V2Text.code("-");
+  const modeLabel = panel?.mode || "normal";
+
+  const builder = new ComponentsV2Builder({ color: RED })
+    .addSection(
+      [
+        V2Text.heading(isEn ? `Role panel · ${panel.panelId}` : `Panel de roles · ${panel.panelId}`, 3, 200),
+        V2Text.subtext(
+          isEn
+            ? `Mode: ${modeLabel} · Channel: ${channelLabel} · Roles: ${entries.length}/25`
+            : `Modo: ${modeLabel} · Canal: ${channelLabel} · Roles: ${entries.length}/25`,
+          180
+        ),
+      ],
+      { thumbnail: guild?.iconURL?.({ size: 256 }) ?? null, fallbackToText: true }
+    )
+    .addSeparator("small");
+
+  if (entries.length) {
+    const lines = entries.slice(0, 25).map((e) => `${e.emoji || "•"} **${e.label || "Rol"}** → <@&${e.roleId}>`);
+    builder.addText(V2Text.clip(lines.join("\n"), 3200));
+  } else {
+    builder.addText(
+      isEn
+        ? "No roles yet. Pick roles from the menu below or use **Bulk add** to paste several at once."
+        : "Todavía no hay roles. Elige roles en el menú de abajo o usa **Carga rápida** para pegar varios de golpe."
+    );
+  }
+
+  if (notice) {
+    builder.addText(V2Text.subtext(notice, 200));
+  }
+
+  if (!isEnded && view) {
+    builder
+      .addSpacer("small")
+      .addRoleSelectMenu({
+        customId: view.id("addroles"),
+        placeholder: isEn ? "Pick up to 10 roles to add..." : "Elige hasta 10 roles para añadir...",
+        minValues: 1,
+        maxValues: 10,
+      })
+      .addSpacer("small")
+      .addButtonsRow([
+        { customId: view.id("bulk"), label: isEn ? "Bulk add" : "Carga rápida", style: "primary" },
+        {
+          customId: view.id("publish"),
+          label: isEn ? "Publish panel" : "Publicar panel",
+          style: "success",
+          disabled: entries.length === 0,
+        },
+        {
+          customId: view.id("clear"),
+          label: isEn ? "Clear roles" : "Vaciar",
+          style: "danger",
+          disabled: entries.length === 0,
+        },
+        {
+          label: isEn ? "Web Dashboard" : "Dashboard web",
+          style: "link",
+          url: `https://redbot.me/dashboard?tab=reaction-roles&guild=${guild.id}&panel=${encodeURIComponent(panel.panelId)}`,
+        },
+      ]);
+  }
+
+  builder._i18nLang = lang;
+  return builder;
+}
+
+function buildBulkRolesModal(customId, panel, lang = "es") {
+  const isEn = lang === "en";
+  const rolesInput = new TextInputBuilder()
+    .setCustomId("lines")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(2000)
+    .setPlaceholder("🎯 | 1578648638765142129 | Shooters\n⚽ | 1578648666795806814 | Futbol");
+
+  const descInput = new TextInputBuilder()
+    .setCustomId("description")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(false)
+    .setMaxLength(500)
+    .setPlaceholder(isEn ? "Optional panel description" : "Descripción opcional del panel");
+  if (panel?.description) descInput.setValue(String(panel.description).slice(0, 500));
+
+  return new ModalBuilder()
+    .setCustomId(customId)
+    .setTitle(isEn ? `Bulk add · ${panel.panelId}`.slice(0, 45) : `Carga rápida · ${panel.panelId}`.slice(0, 45))
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel(isEn ? "One role per line (emoji | ID/@role | label)" : "Un rol por línea (emoji | ID/@rol | etiqueta)")
+        .setTextInputComponent(rolesInput),
+      new LabelBuilder()
+        .setLabel(isEn ? "Panel description (optional)" : "Descripción del panel (opcional)")
+        .setTextInputComponent(descInput)
+    );
+}
+
+async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } = {}) {
+  const guild = ctx.guild;
+  const authorId = ctx.user.id;
+  const lang = await getLang(guild.id).catch(() => getCurrentLang());
+  const isEn = lang === "en";
+
+  const snapshotPanel = (doc) => ({
+    panelId: doc.panelId,
+    channelId: doc.channelId,
+    messageId: doc.messageId ?? null,
+    title: doc.title,
+    description: doc.description ?? "",
+    mode: doc.mode ?? "normal",
+    durationMs: doc.durationMs ?? null,
+    entries: Array.isArray(doc.entries) ? doc.entries.map((e) => ({ ...e })) : [],
+  });
+
+  const view = new V2View({
+    authorId,
+    timeout: 3 * 60_000,
+    thirdPartyMode: "reject",
+    thirdPartyMessage: isEn ? "You cannot use this menu" : "No puedes usar este menú",
+    onEnd: "static",
+    state: { panel: snapshotPanel(initialPanel), lang, notice },
+    render: ({ state, view: activeView, isEnded }) =>
+      buildReactionRoleBuilderCard({ guild, panel: state.panel, lang: state.lang, view: activeView, isEnded, notice: state.notice }),
+    renderStatic: ({ state }) =>
+      buildReactionRoleBuilderCard({ guild, panel: state.panel, lang: state.lang, isEnded: true }),
+    actions: {
+      addroles: async ({ values, interaction, setState }) => {
+        if (!Array.isArray(values) || !values.length) return false;
+        const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
+        if (!doc) return false;
+
+        const allPanels = await ReactionRolePanel.find({ guildId: guild.id }).select("entries").lean();
+        let totalGuildRoles = allPanels.reduce((acc, p) => acc + (p.entries?.length ?? 0), 0);
+
+        let added = 0;
+        let skipped = 0;
+        for (const rawId of values) {
+          if (doc.entries.length >= 25 || totalGuildRoles >= MAX_ROLES_PER_GUILD) {
+            skipped += 1;
+            continue;
+          }
+          const role = guild.roles.cache.get(extractSnowflake(rawId));
+          const err = validateRoleHierarchy(ctx, role);
+          if (err || doc.entries.some((e) => e.roleId === role.id)) {
+            skipped += 1;
+            continue;
+          }
+          doc.entries.push({
+            key: `r_${Date.now().toString(36)}_${doc.entries.length}_${added}`,
+            emoji: null,
+            label: String(role.name || "Rol").slice(0, 80),
+            roleId: role.id,
+          });
+          added += 1;
+          totalGuildRoles += 1;
+        }
+
+        if (added > 0) await doc.save();
+        const nextNotice = added > 0
+          ? (isEn
+              ? `Added ${added} role(s)${skipped ? ` (${skipped} skipped)` : ""}.`
+              : `Se añadieron ${added} rol(es)${skipped ? ` (${skipped} omitidos)` : ""}.`)
+          : (isEn ? "No eligible roles were added (duplicates or hierarchy limit)." : "No se añadió ningún rol válido (duplicados o límite de jerarquía).");
+        if (!added && interaction) {
+          await interaction.reply({ content: nextNotice, flags: MessageFlags.Ephemeral }).catch(() => {});
+          return false;
+        }
+        setState({ panel: snapshotPanel(doc), notice: nextNotice });
+      },
+      bulk: async ({ interaction, state, view: activeView }) => {
+        const modalId = activeView.id("rrbulk", Date.now().toString(36));
+        await interaction.showModal(buildBulkRolesModal(modalId, state.panel, state.lang));
+
+        const submitted = await interaction
+          .awaitModalSubmit({
+            time: 3 * 60_000,
+            filter: (i) => i.customId === modalId && i.user.id === authorId,
+          })
+          .catch(() => null);
+        if (!submitted) return false;
+
+        await submitted.deferUpdate().catch(() => {});
+        const rawLines = submitted.fields.getTextInputValue("lines") || "";
+        const rawDesc = submitted.fields.getTextInputValue("description")?.trim() ?? "";
+
+        const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
+        if (!doc) return false;
+
+        const parsed = parseBulkReactionRolesText(rawLines, guild);
+        const allPanels = await ReactionRolePanel.find({ guildId: guild.id }).select("entries").lean();
+        let totalGuildRoles = allPanels.reduce((acc, p) => acc + (p.entries?.length ?? 0), 0);
+
+        let added = 0;
+        let skipped = parsed.invalidLines.length;
+        for (const item of parsed.entries) {
+          if (doc.entries.length >= 25 || totalGuildRoles >= MAX_ROLES_PER_GUILD) {
+            skipped += 1;
+            continue;
+          }
+          if (validateRoleHierarchy(ctx, item.role) || doc.entries.some((e) => e.roleId === item.roleId)) {
+            skipped += 1;
+            continue;
+          }
+          doc.entries.push({
+            key: `r_${Date.now().toString(36)}_${doc.entries.length}_${added}`,
+            emoji: item.emoji,
+            label: item.label,
+            roleId: item.roleId,
+          });
+          added += 1;
+          totalGuildRoles += 1;
+        }
+        if (rawDesc !== (doc.description || "")) {
+          doc.description = rawDesc.slice(0, 2000);
+        }
+        await doc.save();
+
+        const nextNotice = isEn
+          ? `Bulk import: +${added} role(s)${skipped ? ` (${skipped} skipped)` : ""}.`
+          : `Carga rápida: +${added} rol(es)${skipped ? ` (${skipped} omitidos)` : ""}.`;
+        activeView.setState({ panel: snapshotPanel(doc), notice: nextNotice });
+        if (activeView.message?.editable) {
+          await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
+        }
+        return false;
+      },
+      publish: async ({ interaction, state, view: activeView }) => {
+        const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
+        if (!doc?.entries?.length) {
+          await interaction.reply({
+            content: isEn ? "Add at least one role first." : "Añade al menos un rol al panel antes de publicarlo",
+            flags: MessageFlags.Ephemeral,
+          }).catch(() => {});
+          return false;
+        }
+        const targetCh =
+          guild.channels.cache.get(doc.channelId) ??
+          await guild.channels.fetch(doc.channelId).catch(() => null) ??
+          ctx.channel;
+        if (!targetCh?.isTextBased?.()) {
+          await interaction.reply({
+            content: isEn ? "Invalid channel." : "Canal inválido",
+            flags: MessageFlags.Ephemeral,
+          }).catch(() => {});
+          return false;
+        }
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+        try {
+          const { strippedEmojis } = await publishReactionRolePanel(doc, targetCh);
+          const confirmMsg = strippedEmojis
+            ? (isEn
+                ? `Panel \`${doc.panelId}\` published in ${targetCh} (incompatible button emojis omitted).`
+                : `Panel \`${doc.panelId}\` publicado en ${targetCh} (sin emojis incompatibles en los botones).`)
+            : (isEn
+                ? `Panel \`${doc.panelId}\` published in ${targetCh}`
+                : `Panel \`${doc.panelId}\` publicado en ${targetCh}`);
+          await interaction.editReply({ content: confirmMsg }).catch(() => {});
+          activeView.setState({ panel: snapshotPanel(doc), notice: confirmMsg });
+          if (activeView.message?.editable) {
+            await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
+          }
+        } catch {
+          await interaction.editReply({
+            content: isEn ? "Could not publish the panel in that channel (check my permissions)." : "No pude publicar el panel en ese canal (revisa mis permisos).",
+          }).catch(() => {});
+        }
+        return false;
+      },
+      clear: async ({ setState }) => {
+        const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
+        if (!doc) return false;
+        doc.entries = [];
+        await doc.save();
+        setState({
+          panel: snapshotPanel(doc),
+          notice: isEn ? "All roles removed from this panel." : "Se vaciaron los roles del panel.",
+        });
+      },
+    },
+  });
+
+  await view.send(ctx);
 }
 
 function normalizeEmojiKey(emoji) {
@@ -226,6 +672,10 @@ module.exports = {
   restoreTempRoles,
   stopTempRoleTimers,
   buildReactionRolePanelPayload,
+  parseBulkReactionRolesText,
+  publishReactionRolePanel,
+  buildReactionRoleBuilderCard,
+  sendReactionRoleBuilderView,
   applyPanelRoleAction,
   handleEmojiReactionRole,
 };

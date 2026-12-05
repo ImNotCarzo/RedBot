@@ -1,10 +1,11 @@
 const path = require("path");
 const fs = require("fs");
-const { ChannelFlags, EmbedBuilder, PermissionsBitField, Routes } = require("discord.js");
+const { EmbedBuilder, PermissionsBitField, Routes } = require("discord.js");
 const { Gralonium, ComponentsV2Builder, V2Text, V2Paginator } = require("gralonium");
 const { botOptions, RED } = require("./config");
 const { closeDatabase } = require("./database");
 const { getCurrentLang, localizeCommand } = require("./i18n");
+const { isObfuscatedChannel } = require("./shared/utils");
 
 const LEVELS = { ERROR: 0, WARN: 1, INFO: 2, DEBUG: 3 };
 
@@ -297,10 +298,6 @@ function registerShutdownHandlers(botOrGetter, log) {
 function formatPermissionName(p) {
   if (!p) return "";
   return `\`${p.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())}\``;
-}
-
-function isObfuscatedChannel(channel) {
-  return Boolean(channel?.flags?.has?.(ChannelFlags.ChannelObfuscated)) || channel?.name === "___hidden___";
 }
 
 function formatRoleColorInfo(role) {

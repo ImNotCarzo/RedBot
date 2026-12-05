@@ -244,6 +244,7 @@ async function resolveEmbedTemplate(guildId, name, ctx = {}, extraVars = {}) {
 }
 
 module.exports = {
+  safeParseColor,
   buildTagVariables,
   substituteVars,
   runTagScript,

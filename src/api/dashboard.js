@@ -1,0 +1,875 @@
+const mongoose = require("mongoose");
+const { ChannelType } = require("discord.js");
+const { MAX_EMBED_TEMPLATES } = require("../automation");
+const { RED } = require("../config");
+const {
+  EmbedTemplate,
+  GuildConfig,
+  JoinRole,
+  ReactionRolePanel,
+  Ticket,
+} = require("../database");
+const {
+  DEFAULT_PREFIX,
+  clearLogChannel,
+  getGuildConfigCached,
+  getLogChannelId,
+  invalidateGuildConfigCache,
+  setAiContext,
+  setLang,
+  setLogChannel,
+  setPrefix,
+  setWarnPolicy,
+} = require("../guild");
+const { AUTOMOD_DEFAULTS, updateAutomodConfig } = require("../moderationExtra");
+const {
+  MAX_PANELS_PER_GUILD,
+  MAX_ROLES_PER_GUILD,
+  publishReactionRolePanel,
+} = require("../reactionRoles");
+const { isObfuscatedChannel } = require("../runtime");
+const { canBotManageRole, fetchBotMember, isValidMenuEmoji } = require("../shared/utils");
+const { renderEmbedTemplate, safeParseColor } = require("../tagscript");
+const { state } = require("./context");
+const { isAuthorized, json, readJsonBody } = require("./http");
+const { checkGuildAdminAccess, getRequestSession } = require("./session");
+
+const VALID_RR_MODES = new Set(["normal", "unique", "verify", "temp"]);
+const VALID_AUTOMOD_ACTIONS = new Set(["delete", "warn", "mute", "kick"]);
+
+function isValidTemplateMediaUrl(raw) {
+  if (!raw) return true;
+  if (/^\{[^}]+\}$/.test(raw)) return true;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeSlug(raw, maxLen = 32) {
+  return String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, maxLen);
+}
+
+async function authorizeGuildRequest(req, res, guildId, guild, preloadedSession) {
+  const session = preloadedSession !== undefined ? preloadedSession : getRequestSession(req);
+  const hasApiKey = Boolean(state.apiConfig?.API_KEY) && isAuthorized(req);
+  const isWrite = req.method === "PUT" || req.method === "POST";
+
+  if (session) {
+    const perm = await checkGuildAdminAccess(session, guildId, guild, { force: isWrite });
+    if (!perm.ok) {
+      json(res, 503, { error: "No se pudieron verificar los permisos del servidor en Discord." }, { noStore: true });
+      return null;
+    }
+    if (!perm.allowed) {
+      json(res, 403, { error: "No tienes permisos de administración (ManageGuild) en este servidor." });
+      return null;
+    }
+  } else if (!hasApiKey) {
+    json(res, 401, { error: "Unauthorized" });
+    return null;
+  }
+
+  if (!guild) {
+    json(res, 404, { error: "Guild not found" });
+    return null;
+  }
+  return { session, hasApiKey };
+}
+
+async function validateDashboardRole(guild, session, roleId, { allowNull = true } = {}) {
+  if (roleId === null || roleId === undefined || roleId === "") {
+    return allowNull ? { ok: true, role: null } : { ok: false, error: "Invalid role." };
+  }
+  const role = guild.roles?.cache?.get(String(roleId)) ?? null;
+  if (!role || role.id === guild.id || role.managed) {
+    return { ok: false, error: "Invalid or managed role." };
+  }
+
+  const me = await fetchBotMember(guild);
+  if (me && !canBotManageRole(me, role)) {
+    return { ok: false, error: "That role is equal to or higher than RedBot's highest role." };
+  }
+
+  const actorId = session?.uid ? String(session.uid) : null;
+  if (actorId && actorId !== String(guild.ownerId)) {
+    const member = guild.members?.cache?.get(actorId)
+      ?? (typeof guild.members?.fetch === "function" ? await guild.members.fetch(actorId).catch(() => null) : null);
+    const highestPos = member?.roles?.highest?.position ?? -1;
+    if (!member || role.position >= highestPos) {
+      return { ok: false, error: "You cannot configure a role equal to or higher than your highest role." };
+    }
+  }
+
+  return { ok: true, role };
+}
+
+async function getTextChannel(guild, rawChannelId) {
+  const id = String(rawChannelId ?? "").trim();
+  if (!id) return null;
+  const ch = guild.channels?.cache?.get(id)
+    ?? (typeof guild.channels?.fetch === "function" ? await guild.channels.fetch(id).catch(() => null) : null);
+  if (!ch || isObfuscatedChannel(ch) || !ch.isTextBased?.() || ch.type === ChannelType.GuildCategory) {
+    return null;
+  }
+  return ch;
+}
+
+async function parseJsonOrReply(req, res) {
+  try {
+    return await readJsonBody(req);
+  } catch (err) {
+    json(res, err?.statusCode || 400, { error: err?.message || "Invalid JSON" });
+    return null;
+  }
+}
+
+function serializePanel(doc) {
+  return {
+    panelId: doc.panelId,
+    channelId: doc.channelId ?? null,
+    messageId: doc.messageId ?? null,
+    title: doc.title || "Roles",
+    description: doc.description || "",
+    mode: doc.mode || "normal",
+    durationMs: doc.durationMs ?? null,
+    entries: Array.isArray(doc.entries)
+      ? doc.entries.map((e) => ({
+          key: e.key,
+          emoji: e.emoji || null,
+          label: e.label || "",
+          roleId: e.roleId,
+        }))
+      : [],
+  };
+}
+
+function serializeTemplate(doc) {
+  return {
+    name: doc.name,
+    title: doc.title || "",
+    description: doc.description || "",
+    color: doc.color || RED,
+    image: doc.image || "",
+    thumbnail: doc.thumbnail || "",
+    footer: doc.footer || "",
+    authorName: doc.authorName || "",
+  };
+}
+
+async function handleGetSnapshot(res, guild) {
+  const guildId = guild.id;
+  const dbReady = mongoose.connection.readyState === 1;
+
+  const [cfgDoc, logChannelId, joinRoleDoc, reactionPanels, embedTemplates, openTickets, closedTickets] = await Promise.all([
+    dbReady ? getGuildConfigCached(guildId).catch(() => ({})) : Promise.resolve({}),
+    dbReady ? getLogChannelId(guildId).catch(() => null) : Promise.resolve(null),
+    dbReady ? JoinRole.findOne({ guildId }).lean().catch(() => null) : Promise.resolve(null),
+    dbReady ? ReactionRolePanel.find({ guildId }).sort({ createdAt: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady ? EmbedTemplate.find({ guildId }).sort({ name: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady ? Ticket.countDocuments({ guildId, status: "open" }).catch(() => 0) : Promise.resolve(0),
+    dbReady ? Ticket.countDocuments({ guildId, status: "closed" }).catch(() => 0) : Promise.resolve(0),
+  ]);
+
+  const allChannels = [...(guild.channels?.cache?.values?.() ?? [])].filter((c) => !isObfuscatedChannel(c));
+  const categories = allChannels
+    .filter((c) => c.type === ChannelType.GuildCategory)
+    .map((c) => ({ id: c.id, name: c.name }));
+  const textChannels = allChannels
+    .filter((c) => c.isTextBased?.() && c.type !== ChannelType.GuildCategory)
+    .map((c) => ({ id: c.id, name: c.name, parentId: c.parentId ?? null }));
+
+  const me = await fetchBotMember(guild);
+  const botHighestPos = me?.roles?.highest?.position ?? 0;
+  const roles = [...(guild.roles?.cache?.values?.() ?? [])]
+    .filter((r) => r.id !== guild.id && !r.managed)
+    .sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      color: r.hexColor && r.hexColor !== "#000000" ? r.hexColor : "#99aab5",
+      position: r.position ?? 0,
+      manageable: botHighestPos > 0 ? r.position < botHighestPos : true,
+    }));
+
+  const emojis = [...(guild.emojis?.cache?.values?.() ?? [])]
+    .slice(0, 100)
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      animated: Boolean(e.animated),
+      identifier: `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`,
+      url: e.imageURL?.({ size: 64 }) ?? `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=64`,
+    }));
+
+  return json(
+    res,
+    200,
+    {
+      guild: { id: guild.id, name: guild.name, icon: guild.iconURL?.({ size: 256 }) ?? null },
+      channels: { categories, text: textChannels },
+      roles,
+      emojis,
+      general: {
+        prefix: cfgDoc?.prefix || DEFAULT_PREFIX,
+        lang: cfgDoc?.lang === "en" ? "en" : "es",
+        logChannelId: logChannelId ?? null,
+        dramaChannelId: cfgDoc?.dramaChannelId ?? null,
+        warnThreshold: Number.isFinite(cfgDoc?.warnThreshold) ? cfgDoc.warnThreshold : 0,
+        warnMuteMs: Number.isFinite(cfgDoc?.warnMuteMs) && cfgDoc.warnMuteMs > 0 ? cfgDoc.warnMuteMs : 10 * 60_000,
+        aiContext: typeof cfgDoc?.aiContext === "string" ? cfgDoc.aiContext : "",
+        voiceAutoStatus: Boolean(cfgDoc?.voiceAutoStatus),
+      },
+      joinRole: joinRoleDoc
+        ? { roleId: joinRoleDoc.roleId, ignoreBots: Boolean(joinRoleDoc.ignoreBots) }
+        : { roleId: null, ignoreBots: false },
+      welcomeConfig: {
+        enabled: Boolean(cfgDoc?.welcomeConfig?.enabled),
+        channelId: cfgDoc?.welcomeConfig?.channelId ?? null,
+        message: cfgDoc?.welcomeConfig?.message || "¡Bienvenido {user} a **{server}**! Contigo somos {memberCount}.",
+        templateName: cfgDoc?.welcomeConfig?.templateName ?? null,
+        dmEnabled: Boolean(cfgDoc?.welcomeConfig?.dmEnabled),
+        dmMessage: cfgDoc?.welcomeConfig?.dmMessage || "",
+      },
+      goodbyeConfig: {
+        enabled: Boolean(cfgDoc?.goodbyeConfig?.enabled),
+        channelId: cfgDoc?.goodbyeConfig?.channelId ?? null,
+        message: cfgDoc?.goodbyeConfig?.message || "**{user.tag}** ha salido de **{server}**.",
+        templateName: cfgDoc?.goodbyeConfig?.templateName ?? null,
+      },
+      birthdayConfig: {
+        enabled: Boolean(cfgDoc?.birthdayConfig?.enabled),
+        channelId: cfgDoc?.birthdayConfig?.channelId ?? null,
+        roleId: cfgDoc?.birthdayConfig?.roleId ?? null,
+        message: cfgDoc?.birthdayConfig?.message || "🎂 ¡Feliz cumpleaños {user}! Que tengas un gran día en **{server}**.",
+      },
+      automodConfig: { ...AUTOMOD_DEFAULTS, ...(cfgDoc?.automodConfig || {}) },
+      ticketConfig: {
+        enabled: Boolean(cfgDoc?.ticketConfig?.enabled),
+        categoriesCount: Array.isArray(cfgDoc?.ticketConfig?.categories) ? cfgDoc.ticketConfig.categories.length : 0,
+      },
+      ticketStats: { open: openTickets, closed: closedTickets },
+      reactionPanels: reactionPanels.map(serializePanel),
+      embedTemplates: embedTemplates.map(serializeTemplate),
+      limits: {
+        maxPanels: MAX_PANELS_PER_GUILD,
+        maxRoles: MAX_ROLES_PER_GUILD,
+        maxTemplates: MAX_EMBED_TEMPLATES,
+      },
+    },
+    { noStore: true }
+  );
+}
+
+async function handlePutGeneral(req, res, guild) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const body = await parseJsonOrReply(req, res);
+  if (!body) return;
+
+  const guildId = guild.id;
+
+  if (body.prefix !== undefined) {
+    const cleanPrefix = String(body.prefix ?? "").trim();
+    if (!cleanPrefix || cleanPrefix.length > 3 || /\s/.test(cleanPrefix)) {
+      return json(res, 400, { error: "Invalid prefix (1-3 non-space characters)." });
+    }
+    await setPrefix(guildId, cleanPrefix);
+  }
+
+  if (body.lang !== undefined) {
+    if (body.lang !== "es" && body.lang !== "en") {
+      return json(res, 400, { error: "Invalid language." });
+    }
+    await setLang(guildId, body.lang, { source: "manual" });
+  }
+
+  if (body.logChannelId !== undefined) {
+    if (body.logChannelId === null || body.logChannelId === "") {
+      await clearLogChannel(guildId);
+    } else {
+      const ch = await getTextChannel(guild, body.logChannelId);
+      if (!ch) return json(res, 400, { error: "Invalid logChannelId" });
+      await setLogChannel(guildId, ch.id);
+    }
+  }
+
+  const patch = {};
+  if (body.dramaChannelId !== undefined) {
+    if (body.dramaChannelId === null || body.dramaChannelId === "") {
+      patch.dramaChannelId = null;
+    } else {
+      const ch = await getTextChannel(guild, body.dramaChannelId);
+      if (!ch) return json(res, 400, { error: "Invalid dramaChannelId" });
+      patch.dramaChannelId = ch.id;
+    }
+  }
+  if (typeof body.voiceAutoStatus === "boolean") {
+    patch.voiceAutoStatus = body.voiceAutoStatus;
+  }
+  if (Object.keys(patch).length) {
+    await GuildConfig.findOneAndUpdate(
+      { guildId },
+      { $set: patch },
+      { upsert: true, returnDocument: "after" }
+    );
+    invalidateGuildConfigCache(guildId);
+  }
+
+  if (body.warnThreshold !== undefined || body.warnMuteMs !== undefined) {
+    await setWarnPolicy(guildId, {
+      warnThreshold: body.warnThreshold ?? 0,
+      warnMuteMs: body.warnMuteMs ?? 10 * 60_000,
+    });
+  }
+
+  if (body.aiContext !== undefined) {
+    await setAiContext(guildId, String(body.aiContext ?? "").slice(0, 1000));
+  }
+
+  const updated = await getGuildConfigCached(guildId);
+  const currentLogChannelId = await getLogChannelId(guildId);
+  return json(
+    res,
+    200,
+    {
+      ok: true,
+      general: {
+        prefix: updated?.prefix || DEFAULT_PREFIX,
+        lang: updated?.lang === "en" ? "en" : "es",
+        logChannelId: currentLogChannelId ?? null,
+        dramaChannelId: updated?.dramaChannelId ?? null,
+        warnThreshold: Number.isFinite(updated?.warnThreshold) ? updated.warnThreshold : 0,
+        warnMuteMs: Number.isFinite(updated?.warnMuteMs) && updated.warnMuteMs > 0 ? updated.warnMuteMs : 10 * 60_000,
+        aiContext: typeof updated?.aiContext === "string" ? updated.aiContext : "",
+        voiceAutoStatus: Boolean(updated?.voiceAutoStatus),
+      },
+    },
+    { noStore: true }
+  );
+}
+
+async function handlePutWelcomes(req, res, guild, session) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const body = await parseJsonOrReply(req, res);
+  if (!body) return;
+
+  const guildId = guild.id;
+  const setObj = {};
+
+  if (body.welcome && typeof body.welcome === "object") {
+    const w = body.welcome;
+    if (typeof w.enabled === "boolean") setObj["welcomeConfig.enabled"] = w.enabled;
+    if (w.channelId !== undefined) {
+      if (!w.channelId) setObj["welcomeConfig.channelId"] = null;
+      else {
+        const ch = await getTextChannel(guild, w.channelId);
+        if (!ch) return json(res, 400, { error: "Invalid welcome channelId" });
+        setObj["welcomeConfig.channelId"] = ch.id;
+      }
+    }
+    if (typeof w.message === "string") setObj["welcomeConfig.message"] = w.message.trim().slice(0, 2000);
+    if (w.templateName !== undefined) {
+      setObj["welcomeConfig.templateName"] = w.templateName ? sanitizeSlug(w.templateName, 64) || null : null;
+    }
+    if (typeof w.dmEnabled === "boolean") setObj["welcomeConfig.dmEnabled"] = w.dmEnabled;
+    if (typeof w.dmMessage === "string") setObj["welcomeConfig.dmMessage"] = w.dmMessage.trim().slice(0, 2000);
+  }
+
+  if (body.goodbye && typeof body.goodbye === "object") {
+    const g = body.goodbye;
+    if (typeof g.enabled === "boolean") setObj["goodbyeConfig.enabled"] = g.enabled;
+    if (g.channelId !== undefined) {
+      if (!g.channelId) setObj["goodbyeConfig.channelId"] = null;
+      else {
+        const ch = await getTextChannel(guild, g.channelId);
+        if (!ch) return json(res, 400, { error: "Invalid goodbye channelId" });
+        setObj["goodbyeConfig.channelId"] = ch.id;
+      }
+    }
+    if (typeof g.message === "string") setObj["goodbyeConfig.message"] = g.message.trim().slice(0, 2000);
+    if (g.templateName !== undefined) {
+      setObj["goodbyeConfig.templateName"] = g.templateName ? sanitizeSlug(g.templateName, 64) || null : null;
+    }
+  }
+
+  if (body.birthday && typeof body.birthday === "object") {
+    const b = body.birthday;
+    if (typeof b.enabled === "boolean") setObj["birthdayConfig.enabled"] = b.enabled;
+    if (b.channelId !== undefined) {
+      if (!b.channelId) setObj["birthdayConfig.channelId"] = null;
+      else {
+        const ch = await getTextChannel(guild, b.channelId);
+        if (!ch) return json(res, 400, { error: "Invalid birthday channelId" });
+        setObj["birthdayConfig.channelId"] = ch.id;
+      }
+    }
+    if (b.roleId !== undefined) {
+      const check = await validateDashboardRole(guild, session, b.roleId, { allowNull: true });
+      if (!check.ok) return json(res, 400, { error: check.error });
+      setObj["birthdayConfig.roleId"] = check.role ? check.role.id : null;
+    }
+    if (typeof b.message === "string" && b.message.trim()) {
+      setObj["birthdayConfig.message"] = b.message.trim().slice(0, 1000);
+    }
+  }
+
+  let joinRoleResult = null;
+  if (body.joinRole && typeof body.joinRole === "object") {
+    const jr = body.joinRole;
+    if (jr.roleId !== undefined) {
+      if (!jr.roleId) {
+        await JoinRole.findOneAndDelete({ guildId });
+        joinRoleResult = { roleId: null, ignoreBots: false };
+      } else {
+        const check = await validateDashboardRole(guild, session, jr.roleId, { allowNull: false });
+        if (!check.ok) return json(res, 400, { error: check.error });
+        const ignoreBots = Boolean(jr.ignoreBots);
+        await JoinRole.findOneAndUpdate(
+          { guildId },
+          { roleId: check.role.id, ignoreBots },
+          { upsert: true, returnDocument: "after" }
+        );
+        joinRoleResult = { roleId: check.role.id, ignoreBots };
+      }
+    } else if (typeof jr.ignoreBots === "boolean") {
+      const updatedJr = await JoinRole.findOneAndUpdate(
+        { guildId },
+        { $set: { ignoreBots: jr.ignoreBots } },
+        { returnDocument: "after" }
+      ).lean();
+      joinRoleResult = updatedJr ? { roleId: updatedJr.roleId, ignoreBots: Boolean(updatedJr.ignoreBots) } : { roleId: null, ignoreBots: false };
+    }
+  }
+
+  let doc = null;
+  if (Object.keys(setObj).length) {
+    doc = await GuildConfig.findOneAndUpdate(
+      { guildId },
+      { $set: setObj },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+    invalidateGuildConfigCache(guildId);
+  } else {
+    doc = await getGuildConfigCached(guildId);
+  }
+
+  if (!joinRoleResult) {
+    const existingJr = await JoinRole.findOne({ guildId }).lean().catch(() => null);
+    joinRoleResult = existingJr ? { roleId: existingJr.roleId, ignoreBots: Boolean(existingJr.ignoreBots) } : { roleId: null, ignoreBots: false };
+  }
+
+  return json(
+    res,
+    200,
+    {
+      ok: true,
+      welcomeConfig: doc?.welcomeConfig ?? {},
+      goodbyeConfig: doc?.goodbyeConfig ?? {},
+      birthdayConfig: doc?.birthdayConfig ?? {},
+      joinRole: joinRoleResult,
+    },
+    { noStore: true }
+  );
+}
+
+async function handlePutAutomod(req, res, guild) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const body = await parseJsonOrReply(req, res);
+  if (!body) return;
+
+  const patch = {};
+  for (const key of ["enabled", "antiSpam", "antiLinks", "antiInvites", "antiCaps", "antiMentions"]) {
+    if (typeof body[key] === "boolean") patch[key] = body[key];
+  }
+  if (body.action !== undefined) {
+    if (!VALID_AUTOMOD_ACTIONS.has(body.action)) {
+      return json(res, 400, { error: "Invalid AutoMod action." });
+    }
+    patch.action = body.action;
+  }
+  if (body.muteMs !== undefined) {
+    const ms = Math.floor(Number(body.muteMs));
+    if (!Number.isFinite(ms) || ms < 60_000 || ms > 28 * 24 * 60 * 60 * 1000) {
+      return json(res, 400, { error: "Invalid muteMs (1m - 28d)." });
+    }
+    patch.muteMs = ms;
+  }
+  if (body.customMessage !== undefined) {
+    patch.customMessage = String(body.customMessage ?? "").trim().slice(0, 400);
+  }
+  if (Array.isArray(body.blockedWords)) {
+    patch.blockedWords = [...new Set(
+      body.blockedWords
+        .map((w) => String(w ?? "").trim().toLowerCase().slice(0, 40))
+        .filter(Boolean)
+    )].slice(0, 100);
+  }
+  if (Array.isArray(body.ignoredChannels)) {
+    const validIds = [];
+    for (const rawId of body.ignoredChannels.slice(0, 50)) {
+      const ch = guild.channels?.cache?.get(String(rawId));
+      if (ch && !isObfuscatedChannel(ch) && !validIds.includes(ch.id)) validIds.push(ch.id);
+    }
+    patch.ignoredChannels = validIds;
+  }
+  if (Array.isArray(body.ignoredRoles)) {
+    const validRoleIds = [];
+    for (const rawId of body.ignoredRoles.slice(0, 50)) {
+      const r = guild.roles?.cache?.get(String(rawId));
+      if (r && r.id !== guild.id && !validRoleIds.includes(r.id)) validRoleIds.push(r.id);
+    }
+    patch.ignoredRoles = validRoleIds;
+  }
+
+  const updated = await updateAutomodConfig(guild.id, patch);
+  if (!updated) return json(res, 503, { error: "Database unavailable" });
+  return json(res, 200, { ok: true, automodConfig: updated }, { noStore: true });
+}
+
+async function handleReactionRolesRoute(req, res, guild, session, itemId, action) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (!itemId && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+
+    const panelId = sanitizeSlug(body.panelId, 32);
+    if (!panelId) return json(res, 400, { error: "Invalid panelId (use letters, numbers, - or _)." });
+
+    const existing = await ReactionRolePanel.findOne({ guildId, panelId }).lean();
+    if (!existing) {
+      const count = await ReactionRolePanel.countDocuments({ guildId });
+      if (count >= MAX_PANELS_PER_GUILD) {
+        return json(res, 400, { error: `Panel limit reached (${MAX_PANELS_PER_GUILD}).` });
+      }
+    }
+
+    const mode = VALID_RR_MODES.has(body.mode) ? body.mode : "normal";
+    let durationMs = null;
+    if (mode === "temp") {
+      const parsedMs = Number(body.durationMs) || 3_600_000;
+      if (!Number.isFinite(parsedMs) || parsedMs < 60_000 || parsedMs > 28 * 24 * 60 * 60 * 1000) {
+        return json(res, 400, { error: "Invalid temporary role duration (1m - 28d)." });
+      }
+      durationMs = Math.floor(parsedMs);
+    }
+
+    let channelId = existing?.channelId || null;
+    if (body.channelId !== undefined && body.channelId !== null && body.channelId !== "") {
+      const ch = await getTextChannel(guild, body.channelId);
+      if (!ch) return json(res, 400, { error: "Invalid channelId" });
+      channelId = ch.id;
+    } else if (!channelId) {
+      const fallbackCh = [...(guild.channels?.cache?.values?.() ?? [])].find(
+        (c) => !isObfuscatedChannel(c) && c.isTextBased?.() && c.type !== ChannelType.GuildCategory
+      );
+      if (!fallbackCh) return json(res, 400, { error: "Invalid channelId" });
+      channelId = fallbackCh.id;
+    }
+
+    const rawEntries = Array.isArray(body.entries) ? body.entries.slice(0, 25) : [];
+    const seenRoleIds = new Set();
+    const cleanEntries = [];
+
+    for (let i = 0; i < rawEntries.length; i++) {
+      const raw = rawEntries[i];
+      if (!raw || typeof raw !== "object") continue;
+      const check = await validateDashboardRole(guild, session, raw.roleId, { allowNull: false });
+      if (!check.ok) {
+        return json(res, 400, { error: check.error });
+      }
+      if (seenRoleIds.has(check.role.id)) continue;
+      seenRoleIds.add(check.role.id);
+
+      const rawEmoji = raw.emoji ? String(raw.emoji).trim() : null;
+      if (rawEmoji && !isValidMenuEmoji(rawEmoji)) {
+        return json(res, 400, { error: `Invalid emoji: ${rawEmoji}` });
+      }
+
+      const rawKey = typeof raw.key === "string" && /^[a-zA-Z0-9_-]{1,40}$/.test(raw.key)
+        ? raw.key
+        : `r_${Date.now().toString(36)}_${i}`;
+
+      cleanEntries.push({
+        key: rawKey,
+        emoji: rawEmoji || null,
+        label: String(raw.label || check.role.name || "Rol").trim().slice(0, 80),
+        roleId: check.role.id,
+      });
+    }
+
+    const allPanels = await ReactionRolePanel.find({ guildId }).select("panelId entries").lean();
+    const otherRolesCount = allPanels
+      .filter((p) => p.panelId !== panelId)
+      .reduce((acc, p) => acc + (p.entries?.length ?? 0), 0);
+    if (otherRolesCount + cleanEntries.length > MAX_ROLES_PER_GUILD) {
+      return json(res, 400, { error: `Total guild reaction roles limit (${MAX_ROLES_PER_GUILD}) exceeded.` });
+    }
+
+    const panel = await ReactionRolePanel.findOneAndUpdate(
+      { guildId, panelId },
+      {
+        $set: {
+          channelId,
+          title: String(body.title || `Roles: ${panelId}`).trim().slice(0, 200) || `Roles: ${panelId}`,
+          description: String(body.description ?? "").trim().slice(0, 2000),
+          mode,
+          durationMs,
+          entries: cleanEntries,
+        },
+      },
+      { upsert: true, returnDocument: "after" }
+    );
+
+    let published = null;
+    if (body.publish === true) {
+      if (!panel.entries.length) {
+        return json(res, 400, { error: "Add at least one role before publishing." });
+      }
+      const targetCh = await getTextChannel(guild, body.channelId || panel.channelId);
+      if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
+
+      const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId))
+        ? String(body.messageId)
+        : null;
+      try {
+        const resPub = await publishReactionRolePanel(panel, targetCh, { editMessageId });
+        published = {
+          channelId: targetCh.id,
+          messageId: resPub.message?.id ?? null,
+          strippedEmojis: resPub.strippedEmojis,
+          edited: resPub.edited,
+        };
+      } catch (err) {
+        state.log?.warn("Error publicando reaction panel desde dashboard", { guildId, panelId, err: err?.message });
+        return json(res, 502, { error: "No pude publicar el panel en ese canal (revisa mis permisos)." });
+      }
+    }
+
+    return json(res, 200, { ok: true, panel: serializePanel(panel), published }, { noStore: true });
+  }
+
+  if (itemId && action === "publish" && req.method === "POST") {
+    const panelId = sanitizeSlug(itemId, 32);
+    const panel = await ReactionRolePanel.findOne({ guildId, panelId });
+    if (!panel) return json(res, 404, { error: "Panel not found" });
+    if (!panel.entries?.length) return json(res, 400, { error: "Add at least one role before publishing." });
+
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+
+    const targetCh = await getTextChannel(guild, body.channelId || panel.channelId);
+    if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
+    const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId))
+      ? String(body.messageId)
+      : null;
+
+    try {
+      const resPub = await publishReactionRolePanel(panel, targetCh, { editMessageId });
+      return json(
+        res,
+        200,
+        {
+          ok: true,
+          panel: serializePanel(panel),
+          published: {
+            channelId: targetCh.id,
+            messageId: resPub.message?.id ?? null,
+            strippedEmojis: resPub.strippedEmojis,
+            edited: resPub.edited,
+          },
+        },
+        { noStore: true }
+      );
+    } catch (err) {
+      state.log?.warn("Error publicando reaction panel desde dashboard", { guildId, panelId, err: err?.message });
+      return json(res, 502, { error: "No pude publicar el panel en ese canal (revisa mis permisos)." });
+    }
+  }
+
+  if (itemId && action === "delete" && req.method === "POST") {
+    const panelId = sanitizeSlug(itemId, 32);
+    const deleted = await ReactionRolePanel.deleteOne({ guildId, panelId });
+    if (!deleted.deletedCount) return json(res, 404, { error: "Panel not found" });
+    return json(res, 200, { ok: true, panelId }, { noStore: true });
+  }
+
+  return json(res, 405, { error: "Method not allowed" });
+}
+
+async function handleEmbedsRoute(req, res, guild, itemId, action) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (!itemId && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+
+    const name = sanitizeSlug(body.name, 64);
+    if (!name) return json(res, 400, { error: "Invalid template name." });
+
+    const existing = await EmbedTemplate.findOne({ guildId, name }).lean();
+    if (!existing) {
+      const count = await EmbedTemplate.countDocuments({ guildId });
+      if (count >= MAX_EMBED_TEMPLATES) {
+        return json(res, 400, { error: `Template limit reached (${MAX_EMBED_TEMPLATES}).` });
+      }
+    }
+
+    const image = String(body.image ?? "").trim().slice(0, 500);
+    const thumbnail = String(body.thumbnail ?? "").trim().slice(0, 500);
+    if (!isValidTemplateMediaUrl(image) || !isValidTemplateMediaUrl(thumbnail)) {
+      return json(res, 400, { error: "Image and thumbnail URLs must start with http:// or https://." });
+    }
+
+    const title = String(body.title ?? "").trim().slice(0, 256);
+    const description = String(body.description ?? "").trim().slice(0, 4000);
+    if (!title && !description && !image) {
+      return json(res, 400, { error: "Provide at least a title, description, or image." });
+    }
+
+    const doc = await EmbedTemplate.findOneAndUpdate(
+      { guildId, name },
+      {
+        $set: {
+          title,
+          description,
+          color: safeParseColor(body.color, RED),
+          image,
+          thumbnail,
+          footer: String(body.footer ?? "").trim().slice(0, 2048),
+          authorName: String(body.authorName ?? "").trim().slice(0, 256),
+        },
+      },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+
+    return json(res, 200, { ok: true, template: serializeTemplate(doc) }, { noStore: true });
+  }
+
+  if (itemId && action === "send" && req.method === "POST") {
+    const name = sanitizeSlug(itemId, 64);
+    const doc = await EmbedTemplate.findOne({ guildId, name }).lean();
+    if (!doc) return json(res, 404, { error: "Template not found" });
+
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+    const targetCh = await getTextChannel(guild, body.channelId);
+    if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
+
+    try {
+      const embed = renderEmbedTemplate(doc, { guild, channel: targetCh });
+      const sent = await targetCh.send({ embeds: [embed] });
+      return json(res, 200, { ok: true, channelId: targetCh.id, messageId: sent?.id ?? null }, { noStore: true });
+    } catch (err) {
+      state.log?.warn("Error enviando embed desde dashboard", { guildId, name, err: err?.message });
+      return json(res, 502, { error: "Could not send embed to that channel (check permissions)." });
+    }
+  }
+
+  if (itemId && action === "delete" && req.method === "POST") {
+    const name = sanitizeSlug(itemId, 64);
+    const deleted = await EmbedTemplate.deleteOne({ guildId, name });
+    if (!deleted.deletedCount) return json(res, 404, { error: "Template not found" });
+    return json(res, 200, { ok: true, name }, { noStore: true });
+  }
+
+  return json(res, 405, { error: "Method not allowed" });
+}
+
+async function handleDashboardRoute(req, res, pathname, preloadedSession = undefined) {
+  const m = pathname.match(
+    /^\/api\/dashboard\/(\d{17,22})(?:\/(general|welcomes|automod|reaction-roles|embeds)(?:\/([^/]+)(?:\/(publish|send|delete))?)?)?$/
+  );
+  if (!m) return false;
+
+  const guildId = m[1];
+  const section = m[2] || "";
+  let itemId = null;
+  if (m[3]) {
+    try {
+      itemId = decodeURIComponent(m[3]);
+    } catch {
+      json(res, 400, { error: "Invalid identifier" });
+      return true;
+    }
+  }
+  const action = m[4] || "";
+  const guild = state.botClient?.guilds?.cache?.get(guildId) ?? null;
+
+  const auth = await authorizeGuildRequest(req, res, guildId, guild, preloadedSession);
+  if (!auth) return true;
+
+  if (!section) {
+    if (req.method !== "GET") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    await handleGetSnapshot(res, guild);
+    return true;
+  }
+
+  if (section === "general") {
+    if (req.method !== "PUT" && req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    await handlePutGeneral(req, res, guild);
+    return true;
+  }
+
+  if (section === "welcomes") {
+    if (req.method !== "PUT" && req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    await handlePutWelcomes(req, res, guild, auth.session);
+    return true;
+  }
+
+  if (section === "automod") {
+    if (req.method !== "PUT" && req.method !== "POST") {
+      json(res, 405, { error: "Method not allowed" });
+      return true;
+    }
+    await handlePutAutomod(req, res, guild);
+    return true;
+  }
+
+  if (section === "reaction-roles") {
+    await handleReactionRolesRoute(req, res, guild, auth.session, itemId, action);
+    return true;
+  }
+
+  if (section === "embeds") {
+    await handleEmbedsRoute(req, res, guild, itemId, action);
+    return true;
+  }
+
+  return false;
+}
+
+module.exports = {
+  handleDashboardRoute,
+  validateDashboardRole,
+};
