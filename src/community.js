@@ -1,11 +1,13 @@
-const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
+const { AttachmentBuilder, EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 const { Birthday, InviteJoin, InviteReward, InviteStat } = require("./database");
 const { RED } = require("./config");
-const { getGuildConfigCached } = require("./guild");
+const { getBotColorInt, getGuildConfigCached } = require("./guild");
+const { applyAccentColorToEmbed } = require("./i18n");
 const { grantTempRole } = require("./reactionRoles");
 const { Logger } = require("./runtime");
 const { canBotManageRole, fetchBotMember, isDbReady } = require("./shared/utils");
 const { resolveEmbedTemplate, safeParseColor, substituteVars, buildTagVariables } = require("./tagscript");
+const { renderWelcomeCardPng } = require("./welcomeCard");
 
 const log = new Logger("COMMUNITY");
 const inviteCache = new Map(); // guildId -> Map<code, { uses, inviterId }>
@@ -134,14 +136,14 @@ async function getMemberInviteStats(guildId, userId) {
   return { regular, fake, bonus, left, total: regular + bonus - fake - left };
 }
 
-async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null) {
+async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null, overrideCfg = null) {
   const guild = member?.guild;
-  if (!guild?.id || !isDbReady()) return;
+  if (!guild?.id || (!overrideCfg && !isDbReady())) return { ok: false, error: "not_ready" };
 
   const field = kind === "goodbye" ? "goodbyeConfig" : "welcomeConfig";
-  const doc = await getGuildConfigCached(guild.id);
-  const cfg = doc?.[field];
-  if (!cfg?.enabled) return;
+  const doc = overrideCfg ? null : await getGuildConfigCached(guild.id);
+  const cfg = overrideCfg || doc?.[field];
+  if (!cfg?.enabled) return { ok: false, error: "disabled" };
 
   const extraVars = {};
   if (inviteInfo?.inviterId) {
@@ -153,16 +155,21 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null) {
   }
 
   const ctx = { user: member.user, member, guild };
+  let sentChannelId = null;
+  let sentCard = false;
 
   if (cfg.channelId) {
     const ch = guild.channels.cache.get(cfg.channelId) ?? await guild.channels.fetch(cfg.channelId).catch(() => null);
     if (ch?.isTextBased?.()) {
       const vars = buildTagVariables(ctx, extraVars);
+      const botColorInt = await getBotColorInt(guild.id).catch(() => null);
       const embeds = [];
+      const files = [];
       let inlineEmbedHasImage = false;
 
       if (cfg.embed?.enabled) {
-        const emb = new EmbedBuilder().setColor(safeParseColor(cfg.embed.color, RED));
+        const rawColor = cfg.embed.color || RED;
+        let emb = new EmbedBuilder().setColor(safeParseColor(rawColor, RED));
         const title = cfg.embed.title ? substituteVars(cfg.embed.title, vars).trim().slice(0, 256) : "";
         const desc = cfg.embed.description ? substituteVars(cfg.embed.description, vars).trim().slice(0, 4000) : "";
         const author = cfg.embed.authorName ? substituteVars(cfg.embed.authorName, vars).trim().slice(0, 256) : "";
@@ -190,43 +197,75 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null) {
             }));
           if (cleanFields.length) emb.addFields(cleanFields);
         }
-        if (title || desc || author || footer || img || thumb || emb.data?.fields?.length) {
+        if (botColorInt !== null) emb = applyAccentColorToEmbed(emb, botColorInt);
+        if (title || desc || author || footer || img || thumb || emb.data?.fields?.length || cfg.card?.enabled) {
           embeds.push(emb);
         }
       } else if (cfg.templateName) {
-        const emb = await resolveEmbedTemplate(guild.id, cfg.templateName, ctx, extraVars);
-        if (emb) embeds.push(emb);
+        let emb = await resolveEmbedTemplate(guild.id, cfg.templateName, ctx, extraVars);
+        if (emb) {
+          if (botColorInt !== null) emb = applyAccentColorToEmbed(emb, botColorInt);
+          if (emb.data?.image?.url) inlineEmbedHasImage = true;
+          embeds.push(emb);
+        }
       }
 
       if (cfg.card?.enabled) {
-        const bgUrl = cfg.card.bgImage ? substituteVars(cfg.card.bgImage, vars).trim() : "";
+        const avatarUrl =
+          member.displayAvatarURL?.({ extension: "png", size: 256 }) ??
+          member.user?.displayAvatarURL?.({ extension: "png", size: 256 }) ??
+          null;
+        const titleText = substituteVars(cfg.card.title || (kind === "goodbye" ? "GOODBYE" : "WELCOME"), vars).trim();
+        const subText = substituteVars(cfg.card.subtitle || "", vars).trim();
+        const pngBuffer = await renderWelcomeCardPng(cfg.card, {
+          username: member.user?.globalName || member.user?.username || "USER",
+          avatarUrl,
+          titleText,
+          subText,
+        }).catch(() => null);
+
         const pos = cfg.card.position || "auto";
-        if (embeds.length && !inlineEmbedHasImage && /^https?:\/\//i.test(bgUrl) && (pos === "auto" || pos === "embed")) {
-          embeds[0].setImage(bgUrl);
-        } else if (!embeds.length && pos === "embed") {
-          const cardEmb = new EmbedBuilder()
-            .setColor(safeParseColor(cfg.card.bgColor, RED))
-            .setTitle(substituteVars(cfg.card.title || (kind === "goodbye" ? "GOODBYE" : "WELCOME"), vars).trim().slice(0, 256))
-            .setDescription(
-              [member.user.username, cfg.card.subtitle ? substituteVars(cfg.card.subtitle, vars).trim() : ""]
-                .filter(Boolean)
-                .join("\n")
-                .slice(0, 4000)
-            );
-          const avatarUrl = member.user.displayAvatarURL?.({ size: 256 });
-          if (avatarUrl) cardEmb.setThumbnail(avatarUrl);
-          if (/^https?:\/\//i.test(bgUrl)) cardEmb.setImage(bgUrl);
-          embeds.push(cardEmb);
+        if (pngBuffer) {
+          files.push(new AttachmentBuilder(pngBuffer, { name: "welcome-card.png" }));
+          sentCard = true;
+          if (embeds.length && ((pos === "auto" && !inlineEmbedHasImage) || pos === "embed")) {
+            embeds[0].setImage("attachment://welcome-card.png");
+          } else if (!embeds.length && pos === "embed") {
+            let cardEmb = new EmbedBuilder()
+              .setColor(safeParseColor(cfg.card.bgColor, RED))
+              .setImage("attachment://welcome-card.png");
+            if (botColorInt !== null) cardEmb = applyAccentColorToEmbed(cardEmb, botColorInt);
+            embeds.push(cardEmb);
+          }
+        } else {
+          // Fallback si @napi-rs/canvas no está disponible
+          const bgUrl = cfg.card.bgImage ? substituteVars(cfg.card.bgImage, vars).trim() : "";
+          if (embeds.length && !inlineEmbedHasImage && /^https?:\/\//i.test(bgUrl) && (pos === "auto" || pos === "embed")) {
+            embeds[0].setImage(bgUrl);
+          } else if (!embeds.length && pos === "embed") {
+            let cardEmb = new EmbedBuilder()
+              .setColor(safeParseColor(cfg.card.bgColor, RED))
+              .setTitle(titleText.slice(0, 256) || (kind === "goodbye" ? "GOODBYE" : "WELCOME"))
+              .setDescription(
+                [member.user.username, subText].filter(Boolean).join("\n").slice(0, 4000)
+              );
+            if (avatarUrl) cardEmb.setThumbnail(avatarUrl);
+            if (/^https?:\/\//i.test(bgUrl)) cardEmb.setImage(bgUrl);
+            if (botColorInt !== null) cardEmb = applyAccentColorToEmbed(cardEmb, botColorInt);
+            embeds.push(cardEmb);
+          }
         }
       }
 
       const content = cfg.message ? substituteVars(cfg.message, vars) : "";
-      if (content || embeds.length) {
-        await ch.send({
+      if (content || embeds.length || files.length) {
+        const sentMsg = await ch.send({
           ...(content ? { content } : {}),
           ...(embeds.length ? { embeds } : {}),
+          ...(files.length ? { files } : {}),
           allowedMentions: { users: [member.id] },
-        }).catch(() => {});
+        }).catch(() => null);
+        if (sentMsg) sentChannelId = ch.id;
       }
     }
   }
@@ -235,6 +274,8 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null) {
     const vars = buildTagVariables(ctx, extraVars);
     await member.user.send({ content: substituteVars(cfg.dmMessage, vars) }).catch(() => {});
   }
+
+  return sentChannelId ? { ok: true, channelId: sentChannelId, hasCard: sentCard } : { ok: false, error: "send_failed" };
 }
 
 async function checkBirthdaysToday(client) {

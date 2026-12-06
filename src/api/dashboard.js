@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const { ChannelType } = require("discord.js");
 const { MAX_EMBED_TEMPLATES } = require("../automation");
+const { sendWelcomeOrGoodbye } = require("../community");
 const { RED } = require("../config");
 const {
   EmbedTemplate,
@@ -659,6 +660,43 @@ async function handlePutWelcomes(req, res, guild, session) {
   );
 }
 
+async function handleTestWelcome(req, res, guild, session) {
+  const body = await parseJsonOrReply(req, res);
+  if (!body) return;
+
+  const kind = body.kind === "goodbye" ? "goodbye" : "welcome";
+  const isWelcome = kind === "welcome";
+  const cfgDoc = await getGuildConfigCached(guild.id);
+  const savedBlock = isWelcome ? cfgDoc?.welcomeConfig : cfgDoc?.goodbyeConfig;
+  const rawCfg = body.config && typeof body.config === "object" ? body.config : savedBlock;
+  const serialized = serializeGreetingBlock({ ...(rawCfg || {}), enabled: true, dmEnabled: false }, isWelcome);
+
+  const ch = await getTextChannel(guild, serialized.channelId);
+  if (!ch) return json(res, 400, { error: "Invalid channelId" });
+  serialized.channelId = ch.id;
+
+  const actorId = session?.uid ? String(session.uid) : null;
+  const member =
+    (actorId ? (guild.members?.cache?.get(actorId) ?? await guild.members?.fetch?.(actorId).catch(() => null)) : null) ??
+    guild.members?.me ??
+    (await fetchBotMember(guild));
+  if (!member) {
+    return json(res, 502, { error: "Could not send embed to that channel (check permissions)." });
+  }
+
+  const result = await sendWelcomeOrGoodbye(
+    member,
+    kind,
+    isWelcome ? { inviterId: member.id, total: 1 } : null,
+    serialized
+  );
+  if (!result?.ok) {
+    return json(res, 502, { error: "Could not send embed to that channel (check permissions)." });
+  }
+
+  return json(res, 200, { ok: true, channelId: result.channelId, hasCard: Boolean(result.hasCard) }, { noStore: true });
+}
+
 async function handlePutAutomod(req, res, guild) {
   if (mongoose.connection.readyState !== 1) {
     return json(res, 503, { error: "Database unavailable" });
@@ -1025,6 +1063,18 @@ async function handleDashboardRoute(req, res, pathname, preloadedSession = undef
   }
 
   if (section === "welcomes") {
+    if (itemId === "test") {
+      if (req.method !== "POST") {
+        json(res, 405, { error: "Method not allowed" });
+        return true;
+      }
+      await handleTestWelcome(req, res, guild, auth.session);
+      return true;
+    }
+    if (itemId) {
+      json(res, 404, { error: "Not found" });
+      return true;
+    }
     if (req.method !== "PUT" && req.method !== "POST") {
       json(res, 405, { error: "Method not allowed" });
       return true;

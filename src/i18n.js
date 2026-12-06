@@ -281,6 +281,7 @@ const EXACT_ES_TO_EN = {
   "Las URLs de imagen y miniatura deben empezar con http:// o https://.": "Image and thumbnail URLs must start with http:// or https://.",
   "Indica al menos un título, descripción o imagen.": "Provide at least a title, description, or image.",
   "Plantilla no encontrada": "Template not found",
+  "No encontrado": "Not found",
   "No se pudo enviar el embed a ese canal (revisa permisos).": "Could not send embed to that channel (check permissions).",
   "Identificador inválido": "Invalid identifier",
   "Ninguno": "None",
