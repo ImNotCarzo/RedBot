@@ -41,6 +41,157 @@ const { checkGuildAdminAccess, getRequestSession } = require("./session");
 
 const VALID_RR_MODES = new Set(["normal", "unique", "verify", "temp"]);
 const VALID_AUTOMOD_ACTIONS = new Set(["delete", "warn", "mute", "kick"]);
+const VALID_CARD_LAYOUTS = new Set(["classic", "text", "left", "right"]);
+const VALID_AVATAR_SHAPES = new Set(["circle", "square"]);
+const VALID_CARD_POSITIONS = new Set(["auto", "attachment", "embed"]);
+
+const DEFAULT_WELCOME_EMBED = {
+  enabled: false,
+  color: "#ff383d",
+  authorName: "",
+  title: "",
+  description: "",
+  thumbnail: "",
+  image: "",
+  footer: "",
+  timestamp: false,
+  fields: [],
+};
+
+const DEFAULT_WELCOME_CARD = {
+  enabled: false,
+  layout: "classic",
+  avatarShape: "circle",
+  font: "Plus Jakarta Sans",
+  bgImage: "",
+  bgPreset: "obsidian",
+  bgColor: "#1b1e25",
+  overlayColor: "#000000",
+  overlayOpacity: 25,
+  title: "WELCOME",
+  subtitle: "",
+  titleColor: "#ffffff",
+  usernameColor: "#f3f4f6",
+  subtitleColor: "#b5bac1",
+  ringColor: "#ffffff",
+  position: "auto",
+};
+
+function sanitizeHexColor(raw, fallback) {
+  const s = String(raw ?? "").trim();
+  return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : fallback;
+}
+
+function serializeWelcomeEmbed(raw) {
+  const e = raw && typeof raw === "object" ? raw : {};
+  const fields = Array.isArray(e.fields)
+    ? e.fields.slice(0, 6).map((f) => ({
+        name: String(f?.name ?? "").slice(0, 256),
+        value: String(f?.value ?? "").slice(0, 1024),
+        inline: Boolean(f?.inline),
+      }))
+    : [];
+  return {
+    enabled: Boolean(e.enabled),
+    color: sanitizeHexColor(e.color, DEFAULT_WELCOME_EMBED.color),
+    authorName: String(e.authorName ?? "").slice(0, 256),
+    title: String(e.title ?? "").slice(0, 256),
+    description: String(e.description ?? "").slice(0, 4000),
+    thumbnail: String(e.thumbnail ?? "").slice(0, 500),
+    image: String(e.image ?? "").slice(0, 500),
+    footer: String(e.footer ?? "").slice(0, 2048),
+    timestamp: Boolean(e.timestamp),
+    fields,
+  };
+}
+
+function serializeWelcomeCard(raw, isWelcome = true) {
+  const c = raw && typeof raw === "object" ? raw : {};
+  return {
+    enabled: Boolean(c.enabled),
+    layout: VALID_CARD_LAYOUTS.has(c.layout) ? c.layout : "classic",
+    avatarShape: VALID_AVATAR_SHAPES.has(c.avatarShape) ? c.avatarShape : "circle",
+    font: String(c.font || DEFAULT_WELCOME_CARD.font).trim().slice(0, 48) || DEFAULT_WELCOME_CARD.font,
+    bgImage: String(c.bgImage ?? "").slice(0, 500),
+    bgPreset: sanitizeSlug(c.bgPreset || "obsidian", 32) || "obsidian",
+    bgColor: sanitizeHexColor(c.bgColor, DEFAULT_WELCOME_CARD.bgColor),
+    overlayColor: sanitizeHexColor(c.overlayColor, DEFAULT_WELCOME_CARD.overlayColor),
+    overlayOpacity: Number.isFinite(Number(c.overlayOpacity)) ? Math.max(0, Math.min(90, Math.round(Number(c.overlayOpacity)))) : 25,
+    title: String(c.title ?? (isWelcome ? "WELCOME" : "GOODBYE")).slice(0, 40),
+    subtitle: String(c.subtitle ?? "").slice(0, 100),
+    titleColor: sanitizeHexColor(c.titleColor, DEFAULT_WELCOME_CARD.titleColor),
+    usernameColor: sanitizeHexColor(c.usernameColor, DEFAULT_WELCOME_CARD.usernameColor),
+    subtitleColor: sanitizeHexColor(c.subtitleColor, DEFAULT_WELCOME_CARD.subtitleColor),
+    ringColor: sanitizeHexColor(c.ringColor, DEFAULT_WELCOME_CARD.ringColor),
+    position: VALID_CARD_POSITIONS.has(c.position) ? c.position : "auto",
+  };
+}
+
+function serializeGreetingBlock(cfg, isWelcome = true) {
+  const raw = cfg && typeof cfg === "object" ? cfg : {};
+  const base = {
+    enabled: Boolean(raw.enabled),
+    channelId: raw.channelId ?? null,
+    message: raw.message || (isWelcome ? "¡Bienvenido {user} a **{server}**! Contigo somos {memberCount}." : "**{user.tag}** ha salido de **{server}**."),
+    templateName: raw.templateName ?? null,
+    embed: serializeWelcomeEmbed(raw.embed),
+    card: serializeWelcomeCard(raw.card, isWelcome),
+  };
+  if (isWelcome) {
+    base.dmEnabled = Boolean(raw.dmEnabled);
+    base.dmMessage = raw.dmMessage || "";
+  }
+  return base;
+}
+
+function parseGreetingEmbedPatch(raw, prefix) {
+  if (!raw || typeof raw !== "object") return { ok: true, patch: {} };
+  const thumb = String(raw.thumbnail ?? "").trim().slice(0, 500);
+  const img = String(raw.image ?? "").trim().slice(0, 500);
+  if (!isValidTemplateMediaUrl(thumb) || !isValidTemplateMediaUrl(img)) {
+    return { ok: false, error: "Image and thumbnail URLs must start with http:// or https://." };
+  }
+  const fields = Array.isArray(raw.fields)
+    ? raw.fields
+        .slice(0, 6)
+        .filter((f) => f && (String(f.name ?? "").trim() || String(f.value ?? "").trim()))
+        .map((f) => ({
+          name: String(f.name ?? "").trim().slice(0, 256) || "\u200b",
+          value: String(f.value ?? "").trim().slice(0, 1024) || "\u200b",
+          inline: Boolean(f.inline),
+        }))
+    : [];
+  return {
+    ok: true,
+    patch: {
+      [`${prefix}.embed`]: {
+        enabled: Boolean(raw.enabled),
+        color: sanitizeHexColor(raw.color, DEFAULT_WELCOME_EMBED.color),
+        authorName: String(raw.authorName ?? "").trim().slice(0, 256),
+        title: String(raw.title ?? "").trim().slice(0, 256),
+        description: String(raw.description ?? "").trim().slice(0, 4000),
+        thumbnail: thumb,
+        image: img,
+        footer: String(raw.footer ?? "").trim().slice(0, 2048),
+        timestamp: Boolean(raw.timestamp),
+        fields,
+      },
+    },
+  };
+}
+
+function parseGreetingCardPatch(raw, prefix, isWelcome) {
+  if (!raw || typeof raw !== "object") return { ok: true, patch: {} };
+  const bgImage = String(raw.bgImage ?? "").trim().slice(0, 500);
+  if (bgImage && !isValidTemplateMediaUrl(bgImage)) {
+    return { ok: false, error: "Image and thumbnail URLs must start with http:// or https://." };
+  }
+  const serialized = serializeWelcomeCard({ ...raw, bgImage }, isWelcome);
+  return {
+    ok: true,
+    patch: { [`${prefix}.card`]: serialized },
+  };
+}
 
 function isValidTemplateMediaUrl(raw) {
   if (!raw) return true;
@@ -238,20 +389,8 @@ async function handleGetSnapshot(res, guild) {
       joinRole: joinRoleDoc
         ? { roleId: joinRoleDoc.roleId, ignoreBots: Boolean(joinRoleDoc.ignoreBots) }
         : { roleId: null, ignoreBots: false },
-      welcomeConfig: {
-        enabled: Boolean(cfgDoc?.welcomeConfig?.enabled),
-        channelId: cfgDoc?.welcomeConfig?.channelId ?? null,
-        message: cfgDoc?.welcomeConfig?.message || "¡Bienvenido {user} a **{server}**! Contigo somos {memberCount}.",
-        templateName: cfgDoc?.welcomeConfig?.templateName ?? null,
-        dmEnabled: Boolean(cfgDoc?.welcomeConfig?.dmEnabled),
-        dmMessage: cfgDoc?.welcomeConfig?.dmMessage || "",
-      },
-      goodbyeConfig: {
-        enabled: Boolean(cfgDoc?.goodbyeConfig?.enabled),
-        channelId: cfgDoc?.goodbyeConfig?.channelId ?? null,
-        message: cfgDoc?.goodbyeConfig?.message || "**{user.tag}** ha salido de **{server}**.",
-        templateName: cfgDoc?.goodbyeConfig?.templateName ?? null,
-      },
+      welcomeConfig: serializeGreetingBlock(cfgDoc?.welcomeConfig, true),
+      goodbyeConfig: serializeGreetingBlock(cfgDoc?.goodbyeConfig, false),
       birthdayConfig: {
         enabled: Boolean(cfgDoc?.birthdayConfig?.enabled),
         channelId: cfgDoc?.birthdayConfig?.channelId ?? null,
@@ -401,6 +540,16 @@ async function handlePutWelcomes(req, res, guild, session) {
     }
     if (typeof w.dmEnabled === "boolean") setObj["welcomeConfig.dmEnabled"] = w.dmEnabled;
     if (typeof w.dmMessage === "string") setObj["welcomeConfig.dmMessage"] = w.dmMessage.trim().slice(0, 2000);
+    if (w.embed !== undefined) {
+      const embPatch = parseGreetingEmbedPatch(w.embed, "welcomeConfig");
+      if (!embPatch.ok) return json(res, 400, { error: embPatch.error });
+      Object.assign(setObj, embPatch.patch);
+    }
+    if (w.card !== undefined) {
+      const cardPatch = parseGreetingCardPatch(w.card, "welcomeConfig", true);
+      if (!cardPatch.ok) return json(res, 400, { error: cardPatch.error });
+      Object.assign(setObj, cardPatch.patch);
+    }
   }
 
   if (body.goodbye && typeof body.goodbye === "object") {
@@ -417,6 +566,16 @@ async function handlePutWelcomes(req, res, guild, session) {
     if (typeof g.message === "string") setObj["goodbyeConfig.message"] = g.message.trim().slice(0, 2000);
     if (g.templateName !== undefined) {
       setObj["goodbyeConfig.templateName"] = g.templateName ? sanitizeSlug(g.templateName, 64) || null : null;
+    }
+    if (g.embed !== undefined) {
+      const embPatch = parseGreetingEmbedPatch(g.embed, "goodbyeConfig");
+      if (!embPatch.ok) return json(res, 400, { error: embPatch.error });
+      Object.assign(setObj, embPatch.patch);
+    }
+    if (g.card !== undefined) {
+      const cardPatch = parseGreetingCardPatch(g.card, "goodbyeConfig", false);
+      if (!cardPatch.ok) return json(res, 400, { error: cardPatch.error });
+      Object.assign(setObj, cardPatch.patch);
     }
   }
 
@@ -491,8 +650,8 @@ async function handlePutWelcomes(req, res, guild, session) {
     200,
     {
       ok: true,
-      welcomeConfig: doc?.welcomeConfig ?? {},
-      goodbyeConfig: doc?.goodbyeConfig ?? {},
+      welcomeConfig: serializeGreetingBlock(doc?.welcomeConfig, true),
+      goodbyeConfig: serializeGreetingBlock(doc?.goodbyeConfig, false),
       birthdayConfig: doc?.birthdayConfig ?? {},
       joinRole: joinRoleResult,
     },

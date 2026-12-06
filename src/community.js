@@ -1,10 +1,11 @@
-const { PermissionFlagsBits } = require("discord.js");
+const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 const { Birthday, InviteJoin, InviteReward, InviteStat } = require("./database");
+const { RED } = require("./config");
 const { getGuildConfigCached } = require("./guild");
 const { grantTempRole } = require("./reactionRoles");
 const { Logger } = require("./runtime");
 const { canBotManageRole, fetchBotMember, isDbReady } = require("./shared/utils");
-const { resolveEmbedTemplate, substituteVars, buildTagVariables } = require("./tagscript");
+const { resolveEmbedTemplate, safeParseColor, substituteVars, buildTagVariables } = require("./tagscript");
 
 const log = new Logger("COMMUNITY");
 const inviteCache = new Map(); // guildId -> Map<code, { uses, inviterId }>
@@ -156,12 +157,69 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null) {
   if (cfg.channelId) {
     const ch = guild.channels.cache.get(cfg.channelId) ?? await guild.channels.fetch(cfg.channelId).catch(() => null);
     if (ch?.isTextBased?.()) {
+      const vars = buildTagVariables(ctx, extraVars);
       const embeds = [];
-      if (cfg.templateName) {
+      let inlineEmbedHasImage = false;
+
+      if (cfg.embed?.enabled) {
+        const emb = new EmbedBuilder().setColor(safeParseColor(cfg.embed.color, RED));
+        const title = cfg.embed.title ? substituteVars(cfg.embed.title, vars).trim().slice(0, 256) : "";
+        const desc = cfg.embed.description ? substituteVars(cfg.embed.description, vars).trim().slice(0, 4000) : "";
+        const author = cfg.embed.authorName ? substituteVars(cfg.embed.authorName, vars).trim().slice(0, 256) : "";
+        const footer = cfg.embed.footer ? substituteVars(cfg.embed.footer, vars).trim().slice(0, 2048) : "";
+        const thumb = cfg.embed.thumbnail ? substituteVars(cfg.embed.thumbnail, vars).trim() : "";
+        const img = cfg.embed.image ? substituteVars(cfg.embed.image, vars).trim() : "";
+        if (author) emb.setAuthor({ name: author });
+        if (title) emb.setTitle(title);
+        if (desc) emb.setDescription(desc);
+        if (footer) emb.setFooter({ text: footer });
+        if (/^https?:\/\//i.test(thumb)) emb.setThumbnail(thumb);
+        if (/^https?:\/\//i.test(img)) {
+          emb.setImage(img);
+          inlineEmbedHasImage = true;
+        }
+        if (cfg.embed.timestamp) emb.setTimestamp();
+        if (Array.isArray(cfg.embed.fields) && cfg.embed.fields.length) {
+          const cleanFields = cfg.embed.fields
+            .slice(0, 6)
+            .filter((f) => f && (f.name || f.value))
+            .map((f) => ({
+              name: substituteVars(f.name || "", vars).trim().slice(0, 256) || "\u200b",
+              value: substituteVars(f.value || "", vars).trim().slice(0, 1024) || "\u200b",
+              inline: Boolean(f.inline),
+            }));
+          if (cleanFields.length) emb.addFields(cleanFields);
+        }
+        if (title || desc || author || footer || img || thumb || emb.data?.fields?.length) {
+          embeds.push(emb);
+        }
+      } else if (cfg.templateName) {
         const emb = await resolveEmbedTemplate(guild.id, cfg.templateName, ctx, extraVars);
         if (emb) embeds.push(emb);
       }
-      const vars = buildTagVariables(ctx, extraVars);
+
+      if (cfg.card?.enabled) {
+        const bgUrl = cfg.card.bgImage ? substituteVars(cfg.card.bgImage, vars).trim() : "";
+        const pos = cfg.card.position || "auto";
+        if (embeds.length && !inlineEmbedHasImage && /^https?:\/\//i.test(bgUrl) && (pos === "auto" || pos === "embed")) {
+          embeds[0].setImage(bgUrl);
+        } else if (!embeds.length && pos === "embed") {
+          const cardEmb = new EmbedBuilder()
+            .setColor(safeParseColor(cfg.card.bgColor, RED))
+            .setTitle(substituteVars(cfg.card.title || (kind === "goodbye" ? "GOODBYE" : "WELCOME"), vars).trim().slice(0, 256))
+            .setDescription(
+              [member.user.username, cfg.card.subtitle ? substituteVars(cfg.card.subtitle, vars).trim() : ""]
+                .filter(Boolean)
+                .join("\n")
+                .slice(0, 4000)
+            );
+          const avatarUrl = member.user.displayAvatarURL?.({ size: 256 });
+          if (avatarUrl) cardEmb.setThumbnail(avatarUrl);
+          if (/^https?:\/\//i.test(bgUrl)) cardEmb.setImage(bgUrl);
+          embeds.push(cardEmb);
+        }
+      }
+
       const content = cfg.message ? substituteVars(cfg.message, vars) : "";
       if (content || embeds.length) {
         await ch.send({

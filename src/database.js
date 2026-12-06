@@ -2,6 +2,42 @@ const mongoose = require("mongoose");
 const { Schema, model, models } = mongoose;
 const { dbOptions } = require("./config");
 
+const welcomeEmbedFieldSchema = {
+  enabled:     { type: Boolean, default: false },
+  color:       { type: String, default: "#ff383d", maxlength: 16 },
+  authorName:  { type: String, default: "", maxlength: 256 },
+  title:       { type: String, default: "", maxlength: 256 },
+  description: { type: String, default: "", maxlength: 4000 },
+  thumbnail:   { type: String, default: "", maxlength: 500 },
+  image:       { type: String, default: "", maxlength: 500 },
+  footer:      { type: String, default: "", maxlength: 2048 },
+  timestamp:   { type: Boolean, default: false },
+  fields: [{
+    name:   { type: String, default: "", maxlength: 256 },
+    value:  { type: String, default: "", maxlength: 1024 },
+    inline: { type: Boolean, default: false },
+  }],
+};
+
+const welcomeCardSchema = {
+  enabled:        { type: Boolean, default: false },
+  layout:         { type: String, enum: ["classic", "text", "left", "right"], default: "classic" },
+  avatarShape:    { type: String, enum: ["circle", "square"], default: "circle" },
+  font:           { type: String, default: "Plus Jakarta Sans", maxlength: 48 },
+  bgImage:        { type: String, default: "", maxlength: 500 },
+  bgPreset:       { type: String, default: "obsidian", maxlength: 32 },
+  bgColor:        { type: String, default: "#1b1e25", maxlength: 16 },
+  overlayColor:   { type: String, default: "#000000", maxlength: 16 },
+  overlayOpacity: { type: Number, default: 25, min: 0, max: 90 },
+  title:          { type: String, default: "WELCOME", maxlength: 40 },
+  subtitle:       { type: String, default: "", maxlength: 100 },
+  titleColor:     { type: String, default: "#ffffff", maxlength: 16 },
+  usernameColor:  { type: String, default: "#f3f4f6", maxlength: 16 },
+  subtitleColor:  { type: String, default: "#b5bac1", maxlength: 16 },
+  ringColor:      { type: String, default: "#ffffff", maxlength: 16 },
+  position:       { type: String, enum: ["auto", "attachment", "embed"], default: "auto" },
+};
+
 const guildSchema = new Schema({
   guildId:        { type: String, required: true, unique: true },
   prefix:         { type: String, default: ".", trim: true, minlength: 1, maxlength: 3 },
@@ -23,12 +59,16 @@ const guildSchema = new Schema({
     templateName: { type: String, default: null },
     dmEnabled:    { type: Boolean, default: false },
     dmMessage:    { type: String, default: "", maxlength: 2000 },
+    embed:        welcomeEmbedFieldSchema,
+    card:         welcomeCardSchema,
   },
   goodbyeConfig: {
     enabled:      { type: Boolean, default: false },
     channelId:    { type: String, default: null },
     message:      { type: String, default: "**{user.tag}** ha salido de **{server}**.", maxlength: 2000 },
     templateName: { type: String, default: null },
+    embed:        welcomeEmbedFieldSchema,
+    card:         welcomeCardSchema,
   },
   ticketConfig: {
     enabled:          { type: Boolean, default: false },
