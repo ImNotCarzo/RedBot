@@ -1,23 +1,37 @@
 const mongoose = require("mongoose");
-const { ChannelType } = require("discord.js");
-const { MAX_EMBED_TEMPLATES } = require("../automation");
+const { ChannelType, PermissionFlagsBits, Routes } = require("discord.js");
+const {
+  MAX_CUSTOM_COMMANDS,
+  MAX_EMBED_TEMPLATES,
+  MAX_TIMERS,
+  invalidateCustomCommandsCache,
+  isSafeRegexPattern,
+} = require("../automation");
+const { invalidateStickyCache } = require("../channelsExtra");
 const { sendWelcomeOrGoodbye } = require("../community");
 const { RED } = require("../config");
 const {
+  AutoTimer,
+  CustomCommand,
   EmbedTemplate,
   GuildConfig,
   JoinRole,
   ReactionRolePanel,
+  SocialFeed,
+  StickyMessage,
   Ticket,
 } = require("../database");
+const { PLATFORM_LIMITS, dispatchFeedNotification, fetchLatestForFeed } = require("../feeds");
 const {
   DEFAULT_PREFIX,
   clearLogChannel,
+  getBotColor,
   getBotColorInt,
   getGuildConfigCached,
   getLang,
   getLogChannelId,
   invalidateGuildConfigCache,
+  logAction,
   normalizeBotColor,
   setAiContext,
   setBotColor,
@@ -34,8 +48,15 @@ const {
   publishReactionRolePanel,
 } = require("../reactionRoles");
 const { isObfuscatedChannel } = require("../runtime");
-const { canBotManageRole, fetchBotMember, isValidMenuEmoji } = require("../shared/utils");
-const { renderEmbedTemplate, safeParseColor } = require("../tagscript");
+const { fetchPublic, readBodyLimited } = require("../security");
+const {
+  MAX_IMAGE_SIZE_BYTES,
+  VALID_IMAGE_TYPES,
+  canBotManageRole,
+  fetchBotMember,
+  isValidMenuEmoji,
+} = require("../shared/utils");
+const { renderEmbedTemplate, runTagScript, safeParseColor } = require("../tagscript");
 const { state } = require("./context");
 const { isAuthorized, json, readJsonBody } = require("./http");
 const { checkGuildAdminAccess, getRequestSession } = require("./session");
@@ -323,11 +344,93 @@ function serializeTemplate(doc) {
   };
 }
 
+function serializeCustomCommand(doc) {
+  return {
+    trigger: doc.trigger,
+    matchType: doc.matchType || "exact",
+    response: doc.response || "",
+    templateName: doc.templateName ?? null,
+    grantRoleAllowed: Boolean(doc.grantRoleAllowed),
+  };
+}
+
+function serializeSocialFeed(doc) {
+  return {
+    id: String(doc._id),
+    platform: doc.platform,
+    account: doc.account,
+    channelId: doc.channelId,
+    customMessage: doc.customMessage || "",
+    isLive: Boolean(doc.isLive),
+    lastItemId: doc.lastItemId ?? null,
+  };
+}
+
+function serializeAutoTimer(doc) {
+  return {
+    timerId: doc.timerId,
+    channelId: doc.channelId,
+    intervalMs: doc.intervalMs,
+    nextRunAt: doc.nextRunAt ? new Date(doc.nextRunAt).toISOString() : null,
+    message: doc.message || "",
+    templateName: doc.templateName ?? null,
+    enabled: Boolean(doc.enabled),
+  };
+}
+
+function serializeStickyMessage(doc) {
+  return {
+    channelId: doc.channelId,
+    content: doc.content || "",
+    templateName: doc.templateName ?? null,
+    lastMessageId: doc.lastMessageId ?? null,
+    enabled: Boolean(doc.enabled),
+  };
+}
+
+function buildCustomBotState(me, guild, { bio = null, botColor = null } = {}) {
+  return {
+    nickname: me?.nickname ?? null,
+    bio: bio ?? null,
+    avatarUrl: me?.avatarURL?.({ size: 512, extension: "png" }) ?? null,
+    displayAvatarUrl: me?.displayAvatarURL?.({ size: 512, extension: "png" }) ?? guild?.client?.user?.displayAvatarURL?.({ size: 512, extension: "png" }) ?? null,
+    hasCustomAvatar: Boolean(me?.avatar),
+    bannerUrl: me?.bannerURL?.({ size: 1024, extension: "png" }) ?? null,
+    displayBannerUrl: me?.displayBannerURL?.({ size: 1024, extension: "png" }) ?? null,
+    hasCustomBanner: Boolean(me?.banner),
+    botColor: botColor || null,
+    canChangeNickname: Boolean(me?.permissions?.has?.(PermissionFlagsBits.ChangeNickname)),
+  };
+}
+
+async function fetchBotBio(guild) {
+  if (typeof guild?.client?.rest?.get !== "function") return null;
+  try {
+    const raw = await guild.client.rest.get(Routes.guildMember(guild.id, "@me"));
+    return typeof raw?.bio === "string" ? raw.bio : null;
+  } catch {
+    return null;
+  }
+}
+
 async function handleGetSnapshot(res, guild) {
   const guildId = guild.id;
   const dbReady = mongoose.connection.readyState === 1;
 
-  const [cfgDoc, logChannelId, joinRoleDoc, reactionPanels, embedTemplates, openTickets, closedTickets] = await Promise.all([
+  const [
+    cfgDoc,
+    logChannelId,
+    joinRoleDoc,
+    reactionPanels,
+    embedTemplates,
+    openTickets,
+    closedTickets,
+    customCommands,
+    socialFeeds,
+    autoTimers,
+    stickyMessages,
+    botBio,
+  ] = await Promise.all([
     dbReady ? getGuildConfigCached(guildId).catch(() => ({})) : Promise.resolve({}),
     dbReady ? getLogChannelId(guildId).catch(() => null) : Promise.resolve(null),
     dbReady ? JoinRole.findOne({ guildId }).lean().catch(() => null) : Promise.resolve(null),
@@ -335,6 +438,11 @@ async function handleGetSnapshot(res, guild) {
     dbReady ? EmbedTemplate.find({ guildId }).sort({ name: 1 }).lean().catch(() => []) : Promise.resolve([]),
     dbReady ? Ticket.countDocuments({ guildId, status: "open" }).catch(() => 0) : Promise.resolve(0),
     dbReady ? Ticket.countDocuments({ guildId, status: "closed" }).catch(() => 0) : Promise.resolve(0),
+    dbReady ? CustomCommand.find({ guildId }).sort({ trigger: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady ? SocialFeed.find({ guildId }).sort({ platform: 1, account: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady ? AutoTimer.find({ guildId }).sort({ createdAt: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady ? StickyMessage.find({ guildId }).sort({ createdAt: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    fetchBotBio(guild),
   ]);
 
   const allChannels = [...(guild.channels?.cache?.values?.() ?? [])].filter((c) => !isObfuscatedChannel(c));
@@ -387,6 +495,7 @@ async function handleGetSnapshot(res, guild) {
         aiContext: typeof cfgDoc?.aiContext === "string" ? cfgDoc.aiContext : "",
         voiceAutoStatus: Boolean(cfgDoc?.voiceAutoStatus),
       },
+      customBot: buildCustomBotState(me, guild, { bio: botBio, botColor: cfgDoc?.botColor || null }),
       joinRole: joinRoleDoc
         ? { roleId: joinRoleDoc.roleId, ignoreBots: Boolean(joinRoleDoc.ignoreBots) }
         : { roleId: null, ignoreBots: false },
@@ -406,10 +515,17 @@ async function handleGetSnapshot(res, guild) {
       ticketStats: { open: openTickets, closed: closedTickets },
       reactionPanels: reactionPanels.map(serializePanel),
       embedTemplates: embedTemplates.map(serializeTemplate),
+      customCommands: customCommands.map(serializeCustomCommand),
+      socialFeeds: socialFeeds.map(serializeSocialFeed),
+      autoTimers: autoTimers.map(serializeAutoTimer),
+      stickyMessages: stickyMessages.map(serializeStickyMessage),
       limits: {
         maxPanels: MAX_PANELS_PER_GUILD,
         maxRoles: MAX_ROLES_PER_GUILD,
         maxTemplates: MAX_EMBED_TEMPLATES,
+        maxCustomCommands: MAX_CUSTOM_COMMANDS,
+        maxTimers: MAX_TIMERS,
+        socialLimits: PLATFORM_LIMITS,
       },
     },
     { noStore: true }
@@ -1021,9 +1137,524 @@ async function handleEmbedsRoute(req, res, guild, itemId, action) {
   return json(res, 405, { error: "Method not allowed" });
 }
 
+async function resolveCustomBotMediaInput(rawValue, label) {
+  if (rawValue === undefined) return { provided: false };
+  if (rawValue === null || rawValue === "") return { provided: true, value: null };
+  const clean = String(rawValue).trim();
+  if (!clean) return { provided: true, value: null };
+
+  const dataMatch = clean.match(/^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=]+)$/i);
+  if (dataMatch) {
+    const mime = dataMatch[1].toLowerCase();
+    const buf = Buffer.from(dataMatch[2], "base64");
+    if (!buf.length || buf.length > MAX_IMAGE_SIZE_BYTES) {
+      return { error: `Invalid or oversized image for ${label} (max 8 MB).` };
+    }
+    return { provided: true, value: `data:${mime};base64,${buf.toString("base64")}` };
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(clean);
+  } catch {
+    return { error: "Image and thumbnail URLs must start with http:// or https://." };
+  }
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    return { error: "Image and thumbnail URLs must start with http:// or https://." };
+  }
+
+  const res = await fetchPublic(parsedUrl.toString(), {}, 12_000).catch(() => null);
+  if (!res?.ok) {
+    await res?.body?.cancel?.().catch(() => {});
+    return { error: `Could not download ${label} image.` };
+  }
+  const ctype = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (ctype && !VALID_IMAGE_TYPES.some((t) => ctype.startsWith(t))) {
+    await res.body?.cancel?.().catch(() => {});
+    return { error: `Invalid or oversized image for ${label} (max 8 MB).` };
+  }
+  const body = await readBodyLimited(res, MAX_IMAGE_SIZE_BYTES);
+  if (body.tooLarge || !body.buffer?.length) {
+    return { error: `Invalid or oversized image for ${label} (max 8 MB).` };
+  }
+  const mime = ctype || "image/png";
+  return { provided: true, value: `data:${mime};base64,${body.buffer.toString("base64")}` };
+}
+
+async function applyCustomBotRestPatch(guild, restBody, reason) {
+  if (typeof guild.client?.rest?.patch === "function") {
+    const raw = await guild.client.rest.patch(Routes.guildMember(guild.id, "@me"), {
+      body: restBody,
+      reason,
+    });
+    const updatedMe = await fetchBotMember(guild, { force: true });
+    return { updatedMe, bio: raw?.bio ?? undefined };
+  }
+  const editPayload = { ...restBody };
+  for (const key of ["avatar", "banner"]) {
+    if (typeof editPayload[key] === "string" && editPayload[key].startsWith("data:")) {
+      const idx = editPayload[key].indexOf(",");
+      if (idx > 0) editPayload[key] = Buffer.from(editPayload[key].slice(idx + 1), "base64");
+    }
+  }
+  await guild.members.editMe({ ...editPayload, reason });
+  const updatedMe = await fetchBotMember(guild, { force: true });
+  return { updatedMe, bio: undefined };
+}
+
+async function handleCustomBotRoute(req, res, guild, session, itemId) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (itemId === "reset" && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+    const rawScopes = Array.isArray(body.scopes) && body.scopes.length
+      ? body.scopes
+      : ["avatar", "banner", "bio", "nickname", "color"];
+    const scopes = new Set(rawScopes.map((s) => String(s).toLowerCase()));
+    const restBody = {};
+    if (scopes.has("avatar")) restBody.avatar = null;
+    if (scopes.has("banner")) restBody.banner = null;
+    if (scopes.has("bio")) restBody.bio = null;
+    if (scopes.has("nickname") || scopes.has("nick")) restBody.nick = null;
+
+    let updatedMe = await fetchBotMember(guild, { force: true });
+    let bio = null;
+    if (Object.keys(restBody).length > 0) {
+      try {
+        const resPatch = await applyCustomBotRestPatch(
+          guild,
+          restBody,
+          `CustomBot reset from web dashboard (${session?.username || session?.uid || "admin"})`
+        );
+        updatedMe = resPatch.updatedMe;
+        bio = resPatch.bio ?? null;
+      } catch (err) {
+        if (err?.status === 429 || err?.code === 50035 || /rate limit|too fast/i.test(err?.message || "")) {
+          return json(res, 429, { error: "Discord rate limit reached. Try again in a few minutes." });
+        }
+        if (err?.code === 50013) {
+          return json(res, 403, { error: "RedBot lacks permissions to update its server profile." });
+        }
+        return json(res, 502, { error: "Could not update bot profile on Discord." });
+      }
+    } else {
+      bio = await fetchBotBio(guild);
+    }
+
+    const finalColor = scopes.has("color")
+      ? await setBotColor(guildId, null)
+      : await getBotColor(guildId);
+
+    return json(res, 200, { ok: true, customBot: buildCustomBotState(updatedMe, guild, { bio, botColor: finalColor }) }, { noStore: true });
+  }
+
+  if (itemId) return json(res, 404, { error: "Not found" });
+  if (req.method !== "PUT" && req.method !== "POST") {
+    return json(res, 405, { error: "Method not allowed" });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req, 12 * 1024 * 1024);
+  } catch (err) {
+    return json(res, err?.statusCode || 400, { error: err?.message || "Invalid JSON" });
+  }
+
+  const me = await fetchBotMember(guild, { force: true });
+  const restBody = {};
+
+  if (body.nickname !== undefined) {
+    const nick = body.nickname === null ? "" : String(body.nickname).trim().slice(0, 32);
+    if (nick && !me?.permissions?.has?.(PermissionFlagsBits.ChangeNickname)) {
+      return json(res, 403, { error: "RedBot needs the Change Nickname permission to update its server nickname." });
+    }
+    restBody.nick = nick || null;
+  }
+
+  if (body.bio !== undefined) {
+    const bio = body.bio === null ? "" : String(body.bio).trim().slice(0, 190);
+    restBody.bio = bio || null;
+  }
+
+  let parsedColor = null;
+  if (body.botColor !== undefined) {
+    parsedColor = normalizeBotColor(body.botColor);
+    if (!parsedColor.ok) {
+      return json(res, 400, { error: "Invalid botColor (use #RRGGBB hex or null)." });
+    }
+  }
+
+  const [avatarRes, bannerRes] = await Promise.all([
+    resolveCustomBotMediaInput(body.avatar, "avatar"),
+    resolveCustomBotMediaInput(body.banner, "banner"),
+  ]);
+  if (avatarRes.error) return json(res, 400, { error: avatarRes.error });
+  if (bannerRes.error) return json(res, 400, { error: bannerRes.error });
+  if (avatarRes.provided) restBody.avatar = avatarRes.value;
+  if (bannerRes.provided) restBody.banner = bannerRes.value;
+
+  let updatedMe = me;
+  let resolvedBio;
+  if (Object.keys(restBody).length > 0) {
+    try {
+      const resPatch = await applyCustomBotRestPatch(
+        guild,
+        restBody,
+        `CustomBot updated from web dashboard (${session?.username || session?.uid || "admin"})`
+      );
+      updatedMe = resPatch.updatedMe;
+      resolvedBio = resPatch.bio;
+    } catch (err) {
+      if (err?.status === 429 || err?.code === 50035 || /rate limit|too fast/i.test(err?.message || "")) {
+        return json(res, 429, { error: "Discord rate limit reached. Try again in a few minutes." });
+      }
+      if (err?.code === 50013) {
+        return json(res, 403, { error: "RedBot lacks permissions to update its server profile." });
+      }
+      return json(res, 502, { error: "Could not update bot profile on Discord." });
+    }
+  }
+
+  const finalColor = parsedColor
+    ? await setBotColor(guildId, parsedColor.hex)
+    : await getBotColor(guildId);
+
+  if (resolvedBio === undefined) {
+    resolvedBio = body.bio !== undefined ? (restBody.bio ?? null) : await fetchBotBio(guild);
+  }
+
+  logAction(guild, {
+    title: "CustomBot actualizado desde Dashboard",
+    description: `Perfil actualizado por <@${session?.uid || guild.ownerId}>.`,
+    color: finalColor || RED,
+  }).catch(() => {});
+
+  return json(
+    res,
+    200,
+    { ok: true, customBot: buildCustomBotState(updatedMe, guild, { bio: resolvedBio, botColor: finalColor }) },
+    { noStore: true }
+  );
+}
+
+const VALID_CMD_MATCH_TYPES = new Set(["exact", "startswith", "contains", "regex"]);
+
+async function handleCustomCommandsRoute(req, res, guild, session, itemId, action) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (itemId === "test" && !action && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+    const response = String(body.response ?? "").slice(0, 2000);
+    const args = Array.isArray(body.args)
+      ? body.args.map((a) => String(a ?? "").slice(0, 120)).slice(0, 20)
+      : String(body.args ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 20);
+    const firstTextCh = [...(guild.channels?.cache?.values?.() ?? [])].find((c) => !isObfuscatedChannel(c) && c.isTextBased?.()) ?? null;
+    const actorId = session?.uid ? String(session.uid) : null;
+    const member = actorId ? (guild.members?.cache?.get(actorId) ?? null) : null;
+    const out = runTagScript(response, {
+      user: member?.user ?? (session ? { id: session.uid, username: session.username, globalName: session.globalName } : null),
+      member,
+      guild,
+      channel: firstTextCh,
+      args,
+    });
+    return json(res, 200, { ok: true, text: out.text, actions: out.actions }, { noStore: true });
+  }
+
+  if (!itemId && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+    const trigger = String(body.trigger ?? "").replace(/[\r\n]+/g, " ").trim().toLowerCase().slice(0, 64);
+    if (!trigger) return json(res, 400, { error: "Invalid trigger name." });
+
+    const matchType = VALID_CMD_MATCH_TYPES.has(body.matchType) ? body.matchType : "exact";
+    if (matchType === "regex" && !isSafeRegexPattern(trigger)) {
+      return json(res, 400, { error: "Invalid or unsafe regex pattern." });
+    }
+
+    const response = String(body.response ?? "").trim().slice(0, 2000);
+    const templateName = body.templateName ? sanitizeSlug(body.templateName, 64) || null : null;
+    if (!response && !templateName) {
+      return json(res, 400, { error: "Provide a response text or embed template." });
+    }
+
+    const previousTrigger = body.previousTrigger
+      ? String(body.previousTrigger).replace(/[\r\n]+/g, " ").trim().toLowerCase().slice(0, 64)
+      : null;
+
+    const existing = await CustomCommand.findOne({ guildId, trigger }).lean();
+    if (!existing && (!previousTrigger || previousTrigger === trigger)) {
+      const count = await CustomCommand.countDocuments({ guildId });
+      if (count >= MAX_CUSTOM_COMMANDS) {
+        return json(res, 400, { error: `Custom command limit reached (${MAX_CUSTOM_COMMANDS}).` });
+      }
+    }
+
+    const roleTagMatches = [...response.matchAll(/\{(?:addrole|removerole):(\d{17,22})\}/gi)];
+    let canRoles = false;
+    if (roleTagMatches.length) {
+      const actorId = session?.uid ? String(session.uid) : null;
+      if (actorId && actorId !== String(guild.ownerId)) {
+        const actorMember = guild.members?.cache?.get(actorId)
+          ?? (typeof guild.members?.fetch === "function" ? await guild.members.fetch(actorId).catch(() => null) : null);
+        if (!actorMember?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {
+          return json(res, 403, { error: "You need Manage Roles permission to configure role actions." });
+        }
+      }
+      for (const [, roleId] of roleTagMatches) {
+        const check = await validateDashboardRole(guild, session, roleId, { allowNull: false });
+        if (!check.ok) return json(res, 400, { error: check.error });
+      }
+      canRoles = true;
+    } else if (session?.uid) {
+      const actorMember = guild.members?.cache?.get(String(session.uid)) ?? null;
+      canRoles = Boolean(actorMember?.permissions?.has?.(PermissionFlagsBits.ManageRoles) || String(session.uid) === String(guild.ownerId));
+    }
+
+    const doc = await CustomCommand.findOneAndUpdate(
+      { guildId, trigger },
+      { $set: { matchType, response, templateName, authorId: session?.uid || null, grantRoleAllowed: canRoles } },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+
+    if (previousTrigger && previousTrigger !== trigger) {
+      await CustomCommand.deleteOne({ guildId, trigger: previousTrigger }).catch(() => {});
+    }
+    invalidateCustomCommandsCache(guildId);
+    return json(res, 200, { ok: true, command: serializeCustomCommand(doc) }, { noStore: true });
+  }
+
+  if (itemId && action === "delete" && req.method === "POST") {
+    const trigger = String(itemId).trim().toLowerCase().slice(0, 64);
+    const deleted = await CustomCommand.deleteOne({ guildId, trigger });
+    if (!deleted.deletedCount) return json(res, 404, { error: "Not found" });
+    invalidateCustomCommandsCache(guildId);
+    return json(res, 200, { ok: true, trigger }, { noStore: true });
+  }
+
+  return json(res, 405, { error: "Method not allowed" });
+}
+
+function normalizeSocialAccount(platform, raw) {
+  const clean = String(raw ?? "").trim().slice(0, 128);
+  if (platform === "youtube" && /^UC[\w-]{16,}$/.test(clean)) return clean;
+  return clean.toLowerCase();
+}
+
+async function handleFeedsRoute(req, res, guild, itemId, action) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (!itemId && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+    const platform = String(body.platform ?? "").trim().toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(PLATFORM_LIMITS, platform)) {
+      return json(res, 400, { error: "Invalid social platform." });
+    }
+    const rawAccount = String(body.account ?? "").trim().slice(0, 128);
+    const account = normalizeSocialAccount(platform, rawAccount);
+    if (!account) return json(res, 400, { error: "Invalid social account." });
+
+    const targetCh = await getTextChannel(guild, body.channelId);
+    if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
+
+    const existing = await SocialFeed.findOne({ guildId, platform, account }).lean();
+    if (!existing) {
+      const count = await SocialFeed.countDocuments({ guildId, platform });
+      const max = PLATFORM_LIMITS[platform] ?? 10;
+      if (count >= max) {
+        return json(res, 400, { error: `Social feed limit reached (${max}).` });
+      }
+    }
+
+    const latest = await fetchLatestForFeed(platform, rawAccount).catch(() => null);
+    const doc = await SocialFeed.findOneAndUpdate(
+      { guildId, platform, account },
+      {
+        $set: {
+          channelId: targetCh.id,
+          customMessage: String(body.customMessage ?? "").trim().slice(0, 1000),
+          lastItemId: latest?.itemId ?? existing?.lastItemId ?? null,
+          isLive: Boolean(latest?.isLive),
+        },
+      },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+
+    return json(
+      res,
+      200,
+      { ok: true, feed: serializeSocialFeed(doc), syncStatus: latest ? (latest.isLive ? "live" : "synced") : "pending" },
+      { noStore: true }
+    );
+  }
+
+  if (itemId && action === "test" && req.method === "POST") {
+    if (!mongoose.Types.ObjectId.isValid(itemId)) {
+      return json(res, 404, { error: "Not found" });
+    }
+    const feed = await SocialFeed.findOne({ _id: itemId, guildId }).lean();
+    if (!feed) return json(res, 404, { error: "Not found" });
+
+    const latest = await fetchLatestForFeed(feed.platform, feed.account).catch(() => null);
+    if (!latest || latest.offline) {
+      return json(res, 422, { error: latest?.offline ? "Channel is currently offline." : "Could not fetch feed item." });
+    }
+    const sent = await dispatchFeedNotification(state.botClient, feed, latest);
+    if (!sent) {
+      return json(res, 502, { error: "Could not send embed to that channel (check permissions)." });
+    }
+    return json(res, 200, { ok: true, item: latest }, { noStore: true });
+  }
+
+  if (itemId && action === "delete" && req.method === "POST") {
+    if (!mongoose.Types.ObjectId.isValid(itemId)) {
+      return json(res, 404, { error: "Not found" });
+    }
+    const deleted = await SocialFeed.deleteOne({ _id: itemId, guildId });
+    if (!deleted.deletedCount) return json(res, 404, { error: "Not found" });
+    return json(res, 200, { ok: true, id: itemId }, { noStore: true });
+  }
+
+  return json(res, 405, { error: "Method not allowed" });
+}
+
+async function handleTimersRoute(req, res, guild, itemId, action) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (!itemId && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+
+    const targetCh = await getTextChannel(guild, body.channelId);
+    if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
+
+    const intervalMs = Math.floor(Number(body.intervalMs));
+    if (!Number.isFinite(intervalMs) || intervalMs < 60_000 || intervalMs > 30 * 86_400_000) {
+      return json(res, 400, { error: "Invalid timer interval (1m - 30d)." });
+    }
+
+    const message = String(body.message ?? "").trim().slice(0, 2000);
+    const templateName = body.templateName ? sanitizeSlug(body.templateName, 64) || null : null;
+    if (!message && !templateName) {
+      return json(res, 400, { error: "Provide a message or embed template." });
+    }
+
+    const rawId = body.timerId ? String(body.timerId).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16) : "";
+    const existing = rawId ? await AutoTimer.findOne({ guildId, timerId: rawId }).lean() : null;
+    if (!existing) {
+      const count = await AutoTimer.countDocuments({ guildId });
+      if (count >= MAX_TIMERS) {
+        return json(res, 400, { error: `Timer limit reached (${MAX_TIMERS}).` });
+      }
+    }
+
+    const timerId = existing ? existing.timerId : (rawId || Math.random().toString(36).slice(2, 8).toUpperCase());
+    const enabled = body.enabled !== undefined ? Boolean(body.enabled) : true;
+    const nextRunAt = existing && existing.intervalMs === intervalMs && existing.nextRunAt
+      ? existing.nextRunAt
+      : new Date(Date.now() + intervalMs);
+
+    const doc = await AutoTimer.findOneAndUpdate(
+      { guildId, timerId },
+      { $set: { channelId: targetCh.id, intervalMs, nextRunAt, message, templateName, enabled } },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+
+    return json(res, 200, { ok: true, timer: serializeAutoTimer(doc) }, { noStore: true });
+  }
+
+  if (itemId && action === "delete" && req.method === "POST") {
+    const timerId = String(itemId).trim().toUpperCase();
+    const deleted = await AutoTimer.deleteOne({ guildId, timerId });
+    if (!deleted.deletedCount) return json(res, 404, { error: "Not found" });
+    return json(res, 200, { ok: true, timerId }, { noStore: true });
+  }
+
+  return json(res, 405, { error: "Method not allowed" });
+}
+
+async function handleStickiesRoute(req, res, guild, itemId, action) {
+  if (mongoose.connection.readyState !== 1) {
+    return json(res, 503, { error: "Database unavailable" });
+  }
+  const guildId = guild.id;
+
+  if (!itemId && req.method === "POST") {
+    const body = await parseJsonOrReply(req, res);
+    if (!body) return;
+
+    const targetCh = await getTextChannel(guild, body.channelId);
+    if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
+
+    const content = String(body.content ?? "").trim().slice(0, 2000);
+    const templateName = body.templateName ? sanitizeSlug(body.templateName, 64) || null : null;
+    if (!content && !templateName) {
+      return json(res, 400, { error: "Provide a message or embed template." });
+    }
+
+    const enabled = body.enabled !== undefined ? Boolean(body.enabled) : true;
+    const prev = await StickyMessage.findOne({ channelId: targetCh.id }).select("lastMessageId").lean().catch(() => null);
+    if (prev?.lastMessageId) {
+      await targetCh.messages?.delete?.(prev.lastMessageId).catch(() => {});
+    }
+
+    let lastMessageId = null;
+    if (enabled) {
+      const payload = { allowedMentions: { parse: [] } };
+      if (content) payload.content = content;
+      if (templateName) {
+        const tpl = await EmbedTemplate.findOne({ guildId, name: templateName }).lean().catch(() => null);
+        if (tpl) payload.embeds = [renderEmbedTemplate(tpl, { guild, channel: targetCh })];
+      }
+      if (payload.content || payload.embeds?.length) {
+        const sent = await targetCh.send(payload).catch(() => null);
+        lastMessageId = sent?.id ?? null;
+      }
+    }
+
+    const doc = await StickyMessage.findOneAndUpdate(
+      { channelId: targetCh.id },
+      { $set: { guildId, content, templateName, lastMessageId, enabled } },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
+    invalidateStickyCache(targetCh.id);
+
+    return json(res, 200, { ok: true, sticky: serializeStickyMessage(doc) }, { noStore: true });
+  }
+
+  if (itemId && action === "delete" && req.method === "POST") {
+    const channelId = String(itemId).trim();
+    const old = await StickyMessage.findOneAndDelete({ guildId, channelId }).lean();
+    if (!old) return json(res, 404, { error: "Not found" });
+    invalidateStickyCache(channelId);
+    const ch = guild.channels?.cache?.get(channelId) ?? null;
+    if (old.lastMessageId && ch?.messages?.delete) {
+      await ch.messages.delete(old.lastMessageId).catch(() => {});
+    }
+    return json(res, 200, { ok: true, channelId }, { noStore: true });
+  }
+
+  return json(res, 405, { error: "Method not allowed" });
+}
+
 async function handleDashboardRoute(req, res, pathname, preloadedSession = undefined) {
   const m = pathname.match(
-    /^\/api\/dashboard\/(\d{17,22})(?:\/(general|welcomes|automod|reaction-roles|embeds)(?:\/([^/]+)(?:\/(publish|send|delete))?)?)?$/
+    /^\/api\/dashboard\/(\d{17,22})(?:\/(general|welcomes|automod|reaction-roles|embeds|custombot|commands|feeds|timers|stickies)(?:\/([^/]+)(?:\/(publish|send|delete|test))?)?)?$/
   );
   if (!m) return false;
 
@@ -1099,6 +1730,31 @@ async function handleDashboardRoute(req, res, pathname, preloadedSession = undef
 
   if (section === "embeds") {
     await handleEmbedsRoute(req, res, guild, itemId, action);
+    return true;
+  }
+
+  if (section === "custombot") {
+    await handleCustomBotRoute(req, res, guild, auth.session, itemId);
+    return true;
+  }
+
+  if (section === "commands") {
+    await handleCustomCommandsRoute(req, res, guild, auth.session, itemId, action);
+    return true;
+  }
+
+  if (section === "feeds") {
+    await handleFeedsRoute(req, res, guild, itemId, action);
+    return true;
+  }
+
+  if (section === "timers") {
+    await handleTimersRoute(req, res, guild, itemId, action);
+    return true;
+  }
+
+  if (section === "stickies") {
+    await handleStickiesRoute(req, res, guild, itemId, action);
     return true;
   }
 
