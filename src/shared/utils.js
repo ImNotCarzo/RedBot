@@ -142,6 +142,18 @@ function formatUptime(ms, { alwaysSeconds = false } = {}) {
   return parts.join(" ");
 }
 
+function isValidMediaUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function isValidImageAttachment(attachment, maxBytes = MAX_IMAGE_SIZE_BYTES) {
   if (!attachment) return false;
   const ct = attachment.contentType ?? "";
@@ -300,6 +312,7 @@ module.exports = {
   formatLanguageLabel,
   num,
   formatUptime,
+  isValidMediaUrl,
   isValidImageAttachment,
   validateImageAttachment,
   fetchBotMember,

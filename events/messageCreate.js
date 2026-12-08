@@ -129,8 +129,8 @@ const event = {
     if (!message.reference?.messageId || !botId) return;
 
     const rawPregunta = message.content?.trim() ?? "";
-    const imageUrl = extractReplyImageUrl(message);
-    if (!rawPregunta && !imageUrl) return;
+    const hasReplyMediaCandidate = Boolean(message.attachments?.size || message.embeds?.length);
+    if (!rawPregunta && !hasReplyMediaCandidate) return;
 
     // Evitar conflicto si el usuario está ejecutando un comando con prefijo o mención mientras hace reply
     if (rawPregunta.startsWith(prefix)) return;
@@ -145,6 +145,9 @@ const event = {
 
     // Ignorar replies a embeds interactivos de menús (como /help, /user info, /server info) que tienen componentes activos
     if (repliedMsg.components?.length > 0 && !repliedMsg.embeds?.[0]?.author) return;
+
+    const imageUrl = extractReplyImageUrl(message);
+    if (!rawPregunta && !imageUrl) return;
 
     try {
       await message.channel.sendTyping().catch(() => {});
