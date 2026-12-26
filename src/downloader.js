@@ -589,6 +589,15 @@ function extractFacebookVideoId(rawUrl, html = "") {
   return null;
 }
 
+const FB_HD_REGEXES = ["browser_native_hd_url", "playable_url_quality_hd", "hd_src_no_ratelimit", "hd_src"].flatMap((key) => [
+  new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"),
+  new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"),
+]);
+const FB_SD_REGEXES = ["browser_native_sd_url", "playable_url", "sd_src_no_ratelimit", "sd_src"].flatMap((key) => [
+  new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"),
+  new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"),
+]);
+
 function parseFacebookHtml(html, originalUrl) {
   if (!html || typeof html !== "string") return null;
 
@@ -596,6 +605,7 @@ function parseFacebookHtml(html, originalUrl) {
   const sdCandidates = [];
 
   const pushMatches = (regex, targetList, groupIdx = 1) => {
+    regex.lastIndex = 0;
     for (const m of html.matchAll(regex)) {
       const normalized = normalizeMediaUrl(m[groupIdx]);
       if (normalized && !targetList.includes(normalized)) {
@@ -604,10 +614,7 @@ function parseFacebookHtml(html, originalUrl) {
     }
   };
 
-  for (const key of ["browser_native_hd_url", "playable_url_quality_hd", "hd_src_no_ratelimit", "hd_src"]) {
-    pushMatches(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"), hdCandidates);
-    pushMatches(new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"), hdCandidates);
-  }
+  for (const re of FB_HD_REGEXES) pushMatches(re, hdCandidates);
   for (const m of html.matchAll(/"progressive_url"\s*:\s*"((?:[^"\\]|\\.)+)"[^}]{0,220}?"metadata"\s*:\s*\{[^}]*?"quality"\s*:\s*"([^"]+)"/g)) {
     const normalized = normalizeMediaUrl(m[1]);
     if (!normalized) continue;
@@ -618,10 +625,7 @@ function parseFacebookHtml(html, originalUrl) {
     }
   }
 
-  for (const key of ["browser_native_sd_url", "playable_url", "sd_src_no_ratelimit", "sd_src"]) {
-    pushMatches(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"), sdCandidates);
-    pushMatches(new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"), sdCandidates);
-  }
+  for (const re of FB_SD_REGEXES) pushMatches(re, sdCandidates);
   pushMatches(/"progressive_url"\s*:\s*"((?:[^"\\]|\\.)+)"/g, sdCandidates);
   pushMatches(/data-store=["'][^"']*?(?:"src"|&quot;src&quot;)\s*(?::|&quot;:&quot;)\s*["']?([^"'&]*fbcdn\.net[^"'&]+)/gi, sdCandidates);
 

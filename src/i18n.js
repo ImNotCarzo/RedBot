@@ -998,6 +998,7 @@ const EXACT_ES_TO_EN = {
   "Necesitas el permiso **Administrar roles** (`ManageRoles`) para editar colores de rol": "You need the **Manage Roles** (`ManageRoles`) permission to edit role colors",
   "Necesito el permiso **Administrar roles** (`ManageRoles`) para editar el color del rol": "I need the **Manage Roles** (`ManageRoles`) permission to edit the role color",
   "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos.": "This server does not have **Enhanced Role Styles** enabled for gradient or holographic colors.",
+  "La IA está saturada o temporalmente no disponible. Intenta de nuevo en unos segundos.": "AI is currently overloaded or temporarily unavailable. Please try again in a few seconds.",
 };
 
 const LANG_NAME_ES_TO_EN = {

@@ -31,6 +31,20 @@ function extractReplyImageUrl(message) {
 const log = new Logger("EVENT_MESSAGE");
 const TRUNCATION_SUFFIX = "\n*(respuesta recortada)*";
 const SAFE_MENTIONS = { parse: [], repliedUser: false };
+const AFK_CMD_RE = /^(afk|ausente)(\s|$)/i;
+let cachedMentionBotId = null;
+let cachedMentionExtractRe = null;
+let cachedMentionPrefixRe = null;
+
+function getBotMentionRegexes(botId) {
+  if (!botId) return null;
+  if (cachedMentionBotId !== botId) {
+    cachedMentionBotId = botId;
+    cachedMentionExtractRe = new RegExp(`^<@!?${botId}>\\s*([\\s\\S]*)$`);
+    cachedMentionPrefixRe = new RegExp(`^<@!?${botId}>(?:\\s|$)`);
+  }
+  return { extractRe: cachedMentionExtractRe, prefixRe: cachedMentionPrefixRe };
+}
 
 async function handleAfkChecks(message, prefix, botId) {
   if (!message.guildId || message.author.bot) return;
@@ -43,17 +57,18 @@ async function handleAfkChecks(message, prefix, botId) {
   if (content.startsWith(prefix)) {
     afterPrefix = content.slice(prefix.length).trim();
   } else if (botId) {
-    const mentionMatch = content.match(new RegExp(`^<@!?${botId}>\\s*([\\s\\S]*)$`));
+    const mentionMatch = content.match(getBotMentionRegexes(botId).extractRe);
     if (mentionMatch) afterPrefix = mentionMatch[1].trim();
   }
-  const isInvokingAfk = afterPrefix !== null && /^(afk|ausente)(\s|$)/i.test(afterPrefix);
+  const isInvokingAfk = afterPrefix !== null && AFK_CMD_RE.test(afterPrefix);
 
   if (!isInvokingAfk) {
     const authorAfk = await getAfk(message.guildId, message.author.id);
-    if (authorAfk && Date.now() - new Date(authorAfk.createdAt).getTime() >= 2500) {
+    const createdMs = authorAfk ? new Date(authorAfk.createdAt).getTime() : 0;
+    if (authorAfk && Date.now() - createdMs >= 2500) {
       await removeAfk(message.guildId, message.author.id);
       const isEn = (await resolveLang()) === "en";
-      const sinceTs = Math.floor(new Date(authorAfk.createdAt).getTime() / 1000);
+      const sinceTs = Math.floor(createdMs / 1000);
       const welcomeEmbed = new EmbedBuilder()
         .setDescription(
           isEn
@@ -134,7 +149,7 @@ const event = {
 
     // Evitar conflicto si el usuario está ejecutando un comando con prefijo o mención mientras hace reply
     if (rawPregunta.startsWith(prefix)) return;
-    if (new RegExp(`^<@!?${botId}>(?:\\s|$)`).test(rawPregunta)) return;
+    if (getBotMentionRegexes(botId).prefixRe.test(rawPregunta)) return;
 
     const repliedMsg =
       message.channel.messages.cache.get(message.reference.messageId) ??

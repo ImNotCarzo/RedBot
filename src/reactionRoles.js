@@ -1,6 +1,6 @@
 const { MessageFlags } = require("discord.js");
 const { ComponentsV2Builder, V2Adaptive, V2ModalBuilder, V2Text, V2View } = require("gralonium");
-const { GREEN, RED } = require("./config");
+const { RED } = require("./config");
 const { ReactionRolePanel, TempRole } = require("./database");
 const { getLang, logAction } = require("./guild");
 const { getCurrentLang } = require("./i18n");

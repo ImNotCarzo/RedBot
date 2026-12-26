@@ -12,6 +12,10 @@ const { substituteVars, buildTagVariables } = require("./tagscript");
 const log = new Logger("MOD_EXTRA");
 const spamTracker = new Map();
 const dramaInFlight = new Set();
+const AUTOMOD_INVITE_RE = /(discord\.gg|discord\.com\/invite|discordapp\.com\/invite)\/[a-zA-Z0-9-]+/i;
+const AUTOMOD_LINK_RE = /https?:\/\/[^\s]+/i;
+const NON_LETTER_RE = /\P{L}/gu;
+const NON_UPPER_RE = /\P{Lu}/gu;
 
 const DRAMA_EMOJIS = {
   "🔨": "ban",
@@ -284,18 +288,18 @@ async function evaluateMessageAutomod(message) {
     if (list.length >= 6) violation = "Spam rápido detectado";
   }
 
-  if (!violation && cfg.antiInvites && /(discord\.gg|discord\.com\/invite|discordapp\.com\/invite)\/[a-zA-Z0-9-]+/i.test(text)) {
+  if (!violation && cfg.antiInvites && AUTOMOD_INVITE_RE.test(text)) {
     violation = "Invitación de Discord no permitida";
   }
-  if (!violation && cfg.antiLinks && /https?:\/\/[^\s]+/i.test(text)) {
+  if (!violation && cfg.antiLinks && AUTOMOD_LINK_RE.test(text)) {
     violation = "Enlace externo no permitido";
   }
   if (!violation && cfg.antiMentions && ((message.mentions?.users?.size ?? 0) + (message.mentions?.roles?.size ?? 0)) >= 5) {
     violation = "Menciones masivas detectadas";
   }
   if (!violation && cfg.antiCaps && text.length >= 14) {
-    const letters = text.replace(/\P{L}/gu, "");
-    const upper = letters.replace(/\P{Lu}/gu, "");
+    const letters = text.replace(NON_LETTER_RE, "");
+    const upper = letters.replace(NON_UPPER_RE, "");
     if (letters.length >= 10 && upper.length / letters.length >= 0.75) {
       violation = "Exceso de mayúsculas";
     }

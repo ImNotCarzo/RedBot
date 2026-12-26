@@ -1447,6 +1447,44 @@ async function checkV2AndHotfixes() {
     fbResult === "ok_fallback" && fbAttempts.length === 2 && fbAttempts[0] === true && fbAttempts[1] === false,
     `sendWithCollapsibleFallback inesperado: ${JSON.stringify({ fbResult, fbAttempts })}`
   );
+
+  // 10. AI fallback tagging (isAiUnavailable), cooldown helper, and EN translation
+  const { generateWithFallback, resetAiCooldowns } = require(path.join(ROOT, "src/ai"));
+  assertCondition(typeof resetAiCooldowns === "function", "src/ai.js no exporta resetAiCooldowns");
+  resetAiCooldowns();
+  const aiMsgEs = "La IA está saturada o temporalmente no disponible. Intenta de nuevo en unos segundos.";
+  const aiMsgEn = translatePayload({ content: aiMsgEs }, "en").content;
+  assertCondition(
+    aiMsgEn !== aiMsgEs && aiMsgEn.toLowerCase().includes("unavailable"),
+    `Traducción EN faltante para mensaje de indisponibilidad IA: ${aiMsgEn}`
+  );
+  const triedModels = [];
+  let aiErr = null;
+  try {
+    await generateWithFallback(
+      { model: "mock-a", contents: [{ role: "user", parts: [{ text: "hi" }] }], config: {}, timeoutMs: 2000 },
+      ["mock-a", "mock-b"],
+      {
+        fixedClient: {
+          models: {
+            generateContent: async (p) => {
+              triedModels.push(p.model);
+              throw Object.assign(new Error("503 Service Unavailable"), { status: 503 });
+            },
+          },
+        },
+      }
+    );
+  } catch (err) {
+    aiErr = err;
+  }
+  resetAiCooldowns();
+  assertCondition(
+    aiErr?.isAiUnavailable === true &&
+      triedModels.includes("mock-a") &&
+      triedModels.includes("mock-b"),
+    `generateWithFallback (503) inesperado: ${JSON.stringify({ isAiUnavailable: aiErr?.isAiUnavailable, triedModels })}`
+  );
 }
 
 async function main() {

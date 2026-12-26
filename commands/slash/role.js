@@ -25,10 +25,10 @@ const {
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
 const { THIRD_PARTY_MESSAGE, buildImageCard, buildListCard, slicePage } = require("../../src/shared/ui");
-const { checkTargetChannelAccess, fetchBotMember, isInvalidEmojiApiError, isValidMenuEmoji } = require("../../src/shared/utils");
+const { checkTargetChannelAccess, fetchBotMember, isValidMenuEmoji } = require("../../src/shared/utils");
 const { JoinRole, ReactionRolePanel, VoiceLink } = require("../../src/database");
 const { logAction } = require("../../src/guild");
-const { getCurrentLang } = require("../../src/i18n");
+const { getCurrentLang, parseHexColorInt } = require("../../src/i18n");
 const { formatDuration, parseDuration } = require("../../src/moderation");
 const {
   MAX_PANELS_PER_GUILD,
@@ -52,7 +52,7 @@ function roleHierarchyCheck(ctx, role) {
   if (!role) return "Rol no encontrado";
   if (role.managed) return "Ese rol lo gestiona un bot o integración y Discord no deja editarlo.";
   if (role.id === ctx.guild.id) return "No puedo editar el rol @everyone";
-  const botMember = ctx.guild.members.me ?? ctx.guild.members.cache.get(ctx.client?.user?.id ?? ctx.bot?.user?.id);
+  const botMember = ctx.me ?? ctx.guild.members.me ?? ctx.guild.members.cache.get(ctx.client?.user?.id ?? ctx.bot?.user?.id);
   const botHighest = botMember?.roles?.highest?.position ?? 0;
   if (role.position >= botHighest) return "No puedo tocar ese rol: está igual o por encima de mi rol más alto.";
   const isOwner = ctx.member?.id === ctx.guild.ownerId;
@@ -351,13 +351,6 @@ async function applyRoleColorModalSubmit({ submitted, guild, member, role, modTa
   });
 
   return { role: updatedRole };
-}
-
-function parseHexInt(raw) {
-  if (raw === null || raw === undefined) return null;
-  const match = String(raw).trim().match(/^#?([0-9a-f]{6})$/i);
-  if (!match) return null;
-  return Number.parseInt(match[1], 16);
 }
 
 function buildRoleListCard({ role, title, lines, pageIndex, totalPages, footer = null, controls = null }) {
@@ -837,7 +830,7 @@ const data = {
             tertiaryColor: Constants.HolographicStyle.Tertiary,
           };
         } else {
-          const primaryInt = rawPrimary ? parseHexInt(rawPrimary) : (role.colors?.primaryColor ?? role.color ?? null);
+          const primaryInt = rawPrimary ? parseHexColorInt(rawPrimary) : (role.colors?.primaryColor ?? role.color ?? null);
           if (primaryInt === null || !Number.isFinite(primaryInt)) {
             return ctx.ephemeral("Color hex primario inválido. Usa el formato `#ff383d`.");
           }
@@ -845,7 +838,7 @@ const data = {
             if (!primaryInt || primaryInt <= 0) {
               return ctx.ephemeral("Indica también un color hex `primario` válido (ej: `#ff383d`) para crear el degradado.");
             }
-            const secondaryInt = parseHexInt(rawSecondary);
+            const secondaryInt = parseHexColorInt(rawSecondary);
             if (secondaryInt === null) {
               return ctx.ephemeral("Color hex secundario inválido. Usa el formato `#ff9900`.");
             }

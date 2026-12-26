@@ -697,6 +697,10 @@ async function testB2Bug8ModDossierHierarchy() {
       awaitModalSubmit: async () => ({
         memberPermissions: { has: () => true },
         member: modMember,
+        components: [
+          { type: 18, component: { type: 4, customId: "razon", value: "Motivo test" } },
+          { type: 18, component: { type: 23, customId: "notify_dm", value: false } },
+        ],
         fields: {
           getTextInputValue: () => "Motivo test",
           getCheckbox: () => false,
@@ -722,6 +726,10 @@ async function testB2Bug8ModDossierHierarchy() {
       awaitModalSubmit: async () => ({
         memberPermissions: { has: () => true },
         member: modMember,
+        components: [
+          { type: 18, component: { type: 4, customId: "razon", value: "Motivo warn" } },
+          { type: 18, component: { type: 23, customId: "notify_dm", value: false } },
+        ],
         fields: {
           getTextInputValue: () => "Motivo warn",
           getCheckbox: () => false,

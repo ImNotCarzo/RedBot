@@ -79,6 +79,15 @@ function msATexto(ms, lang = "es") {
   return `${min} minuto${min > 1 ? "s" : ""}`;
 }
 
+function handleAiCommandError(ctx, err, logTag) {
+  if (err?.isAiUnavailable) {
+    log.warn(logTag, { aiUnavailable: true, err: err?.message ?? String(err) });
+    return ctx.ephemeral("La IA está saturada o temporalmente no disponible. Intenta de nuevo en unos segundos.").catch(() => {});
+  }
+  log.error(logTag, { err: err?.message ?? String(err) });
+  return handleCommandError(ctx, err);
+}
+
 async function runTextAiCommand(ctx, { logTag, buildPrompt, fallbackText, title, footerText }) {
   await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
   try {
@@ -96,8 +105,7 @@ async function runTextAiCommand(ctx, { logTag, buildPrompt, fallbackText, title,
     });
     await ctx.send(card);
   } catch (err) {
-    log.error(logTag, { err: err?.message ?? String(err) });
-    handleCommandError(ctx, err);
+    await handleAiCommandError(ctx, err, logTag);
   }
 }
 
@@ -188,8 +196,7 @@ const data = {
             lastImageUrl: imagen?.url ?? prev?.lastImageUrl ?? null,
           });
         } catch (err) {
-          log.error("[ai ask]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai ask]");
         }
       },
     })
@@ -265,8 +272,7 @@ const data = {
 
           await ctx.send(builder);
         } catch (err) {
-          log.error("[ai transcribe]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai transcribe]");
         }
       },
     })
@@ -306,8 +312,7 @@ const data = {
 
           await ctx.send(builder);
         } catch (err) {
-          log.error("[ai describe]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai describe]");
         }
       },
     })
@@ -351,8 +356,7 @@ const data = {
 
           await ctx.send(builder);
         } catch (err) {
-          log.error("[ai resume]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai resume]");
         }
       },
     })
@@ -403,8 +407,7 @@ const data = {
 
           await ctx.send(builder);
         } catch (err) {
-          log.error("[ai ocr]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai ocr]");
         }
       },
     })
@@ -634,8 +637,7 @@ ${datosUsuario}`;
 
           await ctx.send(card);
         } catch (err) {
-          log.error("[ai roast]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai roast]");
         }
       },
     })
@@ -973,8 +975,7 @@ ${datosUsuario}`;
           if (err?.status === 403 || err?.code === 50001 || err?.code === 50013) {
             return ctx.ephemeral("No tengo permisos suficientes para usar la búsqueda de mensajes en este servidor.");
           }
-          log.error("[ai search]", { err: err?.message ?? String(err) });
-          handleCommandError(ctx, err);
+          await handleAiCommandError(ctx, err, "[ai search]");
         }
       },
     }),
