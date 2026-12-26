@@ -6,6 +6,38 @@ const { createListPaginator } = require("../runtime");
 
 const THIRD_PARTY_MESSAGE = "No es tu comando";
 const INTERACTION_I18N_WRAPPED = Symbol.for("redbot.interactionI18nWrapped");
+const COLLAPSIBLE_COOLDOWN_MS = 10 * 60_000;
+let collapsibleDisabledUntil = 0;
+
+function canUseCollapsible(now = Date.now()) {
+  return now >= collapsibleDisabledUntil;
+}
+
+function resetCollapsibleFallback() {
+  collapsibleDisabledUntil = 0;
+}
+
+function isCollapsibleRejectionError(err) {
+  if (!err || typeof err !== "object") return false;
+  const code = err.code ?? err?.rawError?.code;
+  const status = err.status;
+  if (code !== 50035 && status !== 400) return false;
+  const blob = `${err.message ?? ""} ${JSON.stringify(err.rawError?.errors ?? err.errors ?? "")}`;
+  return /collapsible|INVALID_COMPONENT_TYPE|component.*type|one of|\b24\b/i.test(blob);
+}
+
+async function sendWithCollapsibleFallback(sendFn, buildFn) {
+  if (!canUseCollapsible()) {
+    return sendFn(buildFn({ useCollapsible: false }));
+  }
+  try {
+    return await sendFn(buildFn({ useCollapsible: true }));
+  } catch (err) {
+    if (!isCollapsibleRejectionError(err)) throw err;
+    collapsibleDisabledUntil = Date.now() + COLLAPSIBLE_COOLDOWN_MS;
+    return sendFn(buildFn({ useCollapsible: false }));
+  }
+}
 
 async function replyInteractionEphemeral(interaction, payload) {
   const isBuilder = typeof payload?.toPayload === "function";
@@ -65,12 +97,12 @@ function slicePage(items, pageIndex = 0, perPage = 15) {
   return { pageIndex: safePage, totalPages, start, items: items.slice(start, start + perPage) };
 }
 
-function buildListCard({ title, subtitle = null, lines, footer = null, thumbnail = null, color = DARK, controls = null }) {
+function buildListCard({ title, subtitle = null, lines, footer = null, thumbnail = null, thumbnailSize = "small", color = DARK, controls = null }) {
   const headerLines = [V2Text.heading(title, 3, 200)];
   if (subtitle) headerLines.push(V2Text.subtext(subtitle, 200));
 
   const builder = new ComponentsV2Builder({ color })
-    .addSection(headerLines, { thumbnail, fallbackToText: true })
+    .addSection(headerLines, { thumbnail, thumbnailSize, fallbackToText: true })
     .addSeparator("small")
     .addText(V2Text.clip(lines.join("\n"), 3600));
 
@@ -105,4 +137,8 @@ module.exports = {
   slicePage,
   buildListCard,
   buildImageCard,
+  canUseCollapsible,
+  resetCollapsibleFallback,
+  isCollapsibleRejectionError,
+  sendWithCollapsibleFallback,
 };

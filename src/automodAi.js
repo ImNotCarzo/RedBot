@@ -3,19 +3,9 @@ const {
   AutoModerationRuleEventType,
   AutoModerationRuleKeywordPresetType,
   AutoModerationRuleTriggerType,
-  ChannelSelectMenuBuilder,
   ChannelType,
-  CheckboxGroupBuilder,
-  CheckboxGroupOptionBuilder,
-  LabelBuilder,
-  ModalBuilder,
-  RadioGroupBuilder,
-  RadioGroupOptionBuilder,
-  RoleSelectMenuBuilder,
-  TextInputBuilder,
-  TextInputStyle,
 } = require("discord.js");
-const { ComponentsV2Builder, V2Text } = require("gralonium");
+const { ComponentsV2Builder, V2ModalBuilder, V2Text } = require("gralonium");
 const { generateJson } = require("./ai");
 const { GREEN, RED, YELLOW } = require("./config");
 const { logAction } = require("./guild");
@@ -391,87 +381,77 @@ function buildAutoModEditModal(customId, spec) {
     spec.triggerType === AutoModerationRuleTriggerType.MentionSpam;
 
   const actionOptions = [
-    new CheckboxGroupOptionBuilder()
-      .setLabel("Bloquear mensaje")
-      .setValue("block")
-      .setDescription("Impide que el mensaje se publique en el chat")
-      .setDefault(Boolean(spec.blockMessage)),
-    new CheckboxGroupOptionBuilder()
-      .setLabel("Enviar alerta al canal")
-      .setValue("alert")
-      .setDescription(spec.alertChannelId ? "Notifica en el canal de alertas configurado" : "Requiere canal de alertas/logs configurado")
-      .setDefault(Boolean(spec.sendAlert && spec.alertChannelId)),
+    {
+      label: "Bloquear mensaje",
+      value: "block",
+      description: "Impide que el mensaje se publique en el chat",
+      default: Boolean(spec.blockMessage),
+    },
+    {
+      label: "Enviar alerta al canal",
+      value: "alert",
+      description: spec.alertChannelId
+        ? "Notifica en el canal de alertas configurado"
+        : "Requiere canal de alertas/logs configurado",
+      default: Boolean(spec.sendAlert && spec.alertChannelId),
+    },
   ];
 
   if (canTimeout) {
-    actionOptions.push(
-      new CheckboxGroupOptionBuilder()
-        .setLabel("Timeout 5m automático")
-        .setValue("timeout")
-        .setDescription("Silencia temporalmente al infractor")
-        .setDefault(Boolean(spec.timeoutSeconds))
-    );
+    actionOptions.push({
+      label: "Timeout 5m automático",
+      value: "timeout",
+      description: "Silencia temporalmente al infractor",
+      default: Boolean(spec.timeoutSeconds),
+    });
   }
 
-  const customMsgInput = new TextInputBuilder()
-    .setCustomId("custom_message")
-    .setStyle(TextInputStyle.Short)
-    .setRequired(false)
-    .setMaxLength(150)
-    .setPlaceholder("Aviso que verá el infractor (opcional)");
-  if (spec.customMessage) customMsgInput.setValue(spec.customMessage.slice(0, 150));
-
-  const roleSelect = new RoleSelectMenuBuilder()
-    .setCustomId("exempt_roles")
-    .setPlaceholder("Roles que ignorarán esta regla...")
-    .setMinValues(0)
-    .setMaxValues(10)
-    .setRequired(false);
-  if (spec.exemptRoleIds?.length) roleSelect.setDefaultRoles(spec.exemptRoleIds.slice(0, 10));
-
-  const channelSelect = new ChannelSelectMenuBuilder()
-    .setCustomId("exempt_channels")
-    .setPlaceholder("Canales que ignorarán esta regla...")
-    .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum)
-    .setMinValues(0)
-    .setMaxValues(10)
-    .setRequired(false);
-  if (spec.exemptChannelIds?.length) channelSelect.setDefaultChannels(spec.exemptChannelIds.slice(0, 10));
-
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle("Ajustar regla AutoMod")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Nombre de la regla")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("name")
-            .setStyle(TextInputStyle.Short)
-            .setRequired(true)
-            .setMaxLength(100)
-            .setValue(spec.name.slice(0, 100))
-        ),
-      new LabelBuilder()
-        .setLabel("Mensaje al bloquear (opcional)")
-        .setTextInputComponent(customMsgInput),
-      new LabelBuilder()
-        .setLabel("Acciones de la regla")
-        .setCheckboxGroupComponent(
-          new CheckboxGroupBuilder()
-            .setCustomId("actions")
-            .setRequired(true)
-            .setMinValues(1)
-            .setMaxValues(actionOptions.length)
-            .addOptions(...actionOptions)
-        ),
-      new LabelBuilder()
-        .setLabel("Roles exentos (opcional)")
-        .setRoleSelectMenuComponent(roleSelect),
-      new LabelBuilder()
-        .setLabel("Canales exentos (opcional)")
-        .setChannelSelectMenuComponent(channelSelect)
-    );
+  return new V2ModalBuilder({ customId, title: "Ajustar regla AutoMod" })
+    .addTextInput({
+      label: "Nombre de la regla",
+      customId: "name",
+      style: "short",
+      required: true,
+      maxLength: 100,
+      value: spec.name.slice(0, 100),
+    })
+    .addTextInput({
+      label: "Mensaje al bloquear (opcional)",
+      customId: "custom_message",
+      style: "short",
+      required: false,
+      maxLength: 150,
+      placeholder: "Aviso que verá el infractor (opcional)",
+      ...(spec.customMessage ? { value: spec.customMessage.slice(0, 150) } : {}),
+    })
+    .addCheckboxGroup({
+      label: "Acciones de la regla",
+      customId: "actions",
+      required: true,
+      minValues: 1,
+      maxValues: actionOptions.length,
+      options: actionOptions,
+    })
+    .addRoleSelect({
+      label: "Roles exentos (opcional)",
+      customId: "exempt_roles",
+      placeholder: "Roles que ignorarán esta regla...",
+      minValues: 0,
+      maxValues: 10,
+      required: false,
+      ...(spec.exemptRoleIds?.length ? { defaultRoles: spec.exemptRoleIds.slice(0, 10) } : {}),
+    })
+    .addChannelSelect({
+      label: "Canales exentos (opcional)",
+      customId: "exempt_channels",
+      placeholder: "Canales que ignorarán esta regla...",
+      channelTypes: [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum],
+      minValues: 0,
+      maxValues: 10,
+      required: false,
+      ...(spec.exemptChannelIds?.length ? { defaultChannels: spec.exemptChannelIds.slice(0, 10) } : {}),
+    })
+    .build();
 }
 
 function buildIncidentActionsModal(customId, guild, lang = "es") {
@@ -482,51 +462,54 @@ function buildIncidentActionsModal(customId, guild, lang = "es") {
   const invActive = Boolean(invUntil && new Date(invUntil).getTime() > now);
   const dmsActive = Boolean(dmsUntil && new Date(dmsUntil).getTime() > now);
 
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle(isEn ? "Security Incident Actions" : "Acciones de Seguridad")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel(isEn ? "Protections to update" : "Protecciones a aplicar")
-        .setCheckboxGroupComponent(
-          new CheckboxGroupBuilder()
-            .setCustomId("scopes")
-            .setRequired(true)
-            .setMinValues(1)
-            .setMaxValues(2)
-            .addOptions(
-              new CheckboxGroupOptionBuilder()
-                .setLabel(isEn ? "Pause server invites" : "Pausar invitaciones del servidor")
-                .setValue("invites")
-                .setDescription(invActive ? (isEn ? "Currently paused" : "Actualmente pausadas") : (isEn ? "Block new joins via invites" : "Bloquea entradas por invitación"))
-                .setDefault(true),
-              new CheckboxGroupOptionBuilder()
-                .setLabel(isEn ? "Pause member DMs" : "Pausar DMs entre miembros")
-                .setValue("dms")
-                .setDescription(dmsActive ? (isEn ? "Currently paused" : "Actualmente pausados") : (isEn ? "Block server member DMs" : "Bloquea mensajes privados entre miembros"))
-                .setDefault(true)
-            )
-        ),
-      new LabelBuilder()
-        .setLabel(isEn ? "Duration" : "Duración de la medida")
-        .setRadioGroupComponent(
-          new RadioGroupBuilder()
-            .setCustomId("duration")
-            .setRequired(true)
-            .addOptions(
-              new RadioGroupOptionBuilder().setLabel(isEn ? "30 minutes" : "30 minutos").setValue("30m"),
-              new RadioGroupOptionBuilder().setLabel(isEn ? "1 hour" : "1 hora").setValue("1h").setDefault(true),
-              new RadioGroupOptionBuilder().setLabel(isEn ? "6 hours" : "6 horas").setValue("6h"),
-              new RadioGroupOptionBuilder().setLabel(isEn ? "24 hours (maximum)" : "24 horas (máximo)").setValue("24h"),
-              new RadioGroupOptionBuilder().setLabel(isEn ? "Disable / restore normal" : "Desactivar / restaurar normalidad").setValue("clear")
-            )
-        )
-    );
+  return new V2ModalBuilder({
+    customId,
+    title: isEn ? "Security Incident Actions" : "Acciones de Seguridad",
+  })
+    .addCheckboxGroup({
+      label: isEn ? "Protections to update" : "Protecciones a aplicar",
+      customId: "scopes",
+      required: true,
+      minValues: 1,
+      maxValues: 2,
+      options: [
+        {
+          label: isEn ? "Pause server invites" : "Pausar invitaciones del servidor",
+          value: "invites",
+          description: invActive
+            ? (isEn ? "Currently paused" : "Actualmente pausadas")
+            : (isEn ? "Block new joins via invites" : "Bloquea entradas por invitación"),
+          default: true,
+        },
+        {
+          label: isEn ? "Pause member DMs" : "Pausar DMs entre miembros",
+          value: "dms",
+          description: dmsActive
+            ? (isEn ? "Currently paused" : "Actualmente pausados")
+            : (isEn ? "Block server member DMs" : "Bloquea mensajes privados entre miembros"),
+          default: true,
+        },
+      ],
+    })
+    .addRadioGroup({
+      label: isEn ? "Duration" : "Duración de la medida",
+      customId: "duration",
+      required: true,
+      options: [
+        { label: isEn ? "30 minutes" : "30 minutos", value: "30m" },
+        { label: isEn ? "1 hour" : "1 hora", value: "1h", default: true },
+        { label: isEn ? "6 hours" : "6 horas", value: "6h" },
+        { label: isEn ? "24 hours (maximum)" : "24 horas (máximo)", value: "24h" },
+        { label: isEn ? "Disable / restore normal" : "Desactivar / restaurar normalidad", value: "clear" },
+      ],
+    })
+    .build();
 }
 
 async function applyIncidentActionsFromModal({ submitted, guild, moderator }) {
-  const scopes = submitted.fields.getCheckboxGroup("scopes") ?? [];
-  const durationKey = submitted.fields.getRadioGroup("duration");
+  const fields = V2ModalBuilder.extractFields(submitted);
+  const scopes = Array.isArray(fields.scopes) ? fields.scopes : [];
+  const durationKey = fields.duration;
   const isClear = durationKey === "clear";
   const ms = INCIDENT_DURATIONS_MS[durationKey] ?? 60 * 60_000;
   const targetUntil = isClear ? null : new Date(Date.now() + ms);

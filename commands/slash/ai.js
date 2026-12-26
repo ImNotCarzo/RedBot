@@ -1,5 +1,5 @@
 const { GroupBuilder, CommandBuilder, ParamsBuilder, ComponentsV2Builder, V2Text, V2View, MessageFlags } = require("gralonium");
-const { EmbedBuilder, PermissionFlagsBits, Routes } = require("discord.js");
+const { EmbedBuilder, ErrorCodes, MessageSearchSortMode, PermissionFlagsBits } = require("discord.js");
 const {
   generateChatReply,
   setConversacion,
@@ -15,6 +15,7 @@ const { RED, GREEN, BADGE_NAMES, USER_APP_CONFIG } = require("../../src/config")
 const { resolveContextLang, getAiContext } = require("../../src/guild");
 const { getCurrentLang } = require("../../src/i18n");
 const { Logger, THINKING_TEXT, noGuildReply, handleCommandError, wait } = require("../../src/runtime");
+const { canUseCollapsible, sendWithCollapsibleFallback } = require("../../src/shared/ui");
 const { checkTargetChannelAccess, fetchBotMember, num, validateImageAttachment } = require("../../src/shared/utils");
 
 const log = new Logger("CMD_AI");
@@ -744,40 +745,47 @@ ${datosUsuario}`;
           const hasFilter = explicitHas || (validHas.has(plan?.has) ? plan.has : null);
 
           const runGuildSearch = async (contentQuery, hasType) => {
-            const buildParams = () => {
-              const params = new URLSearchParams();
-              if (contentQuery) params.set("content", contentQuery.slice(0, 200));
-              params.set("limit", "25");
-              params.set("sort_by", "relevance");
-              if (targetUserId) params.append("author_id", targetUserId);
-              if (hasType) params.append("has", hasType);
-              if (filterChannel) {
-                params.append("channel_id", filterChannel.id);
-              } else if (allowedChannelIds.length <= 40) {
-                for (const id of allowedChannelIds) params.append("channel_id", id);
-              }
-              return params;
+            const opts = {
+              content: contentQuery ? contentQuery.slice(0, 200) : undefined,
+              limit: 25,
+              sortBy: MessageSearchSortMode.Relevance,
+              authorIds: targetUserId ? [targetUserId] : undefined,
+              has: hasType ? [hasType] : undefined,
+              channelIds: filterChannel
+                ? [filterChannel.id]
+                : (allowedChannelIds.length <= 40 ? allowedChannelIds : undefined),
+              cache: false,
+              retryIfIndexNotYetAvailable: false,
             };
 
-            let res = await guild.client.rest.get(Routes.guildMessagesSearch(guild.id), { query: buildParams() });
-            if (res && (res.code === 110000 || typeof res.retry_after === "number") && !Array.isArray(res.messages)) {
-              const waitMs = Math.min(Math.max(1000, Math.ceil((res.retry_after || 2) * 1000)), 4000);
+            const isIndexingErr = (err) =>
+              err?.code === ErrorCodes.SearchIndexNotYetAvailable ||
+              err?.code === 110000 ||
+              err?.rawError?.code === 110000;
+
+            let res;
+            try {
+              res = await guild.searchMessages(opts);
+            } catch (err) {
+              if (!isIndexingErr(err)) throw err;
+              const waitMs = Math.min(Math.max(1000, Math.ceil((err?.retryAfter || 2) * 1000)), 4000);
               await wait(waitMs);
-              res = await guild.client.rest.get(Routes.guildMessagesSearch(guild.id), { query: buildParams() });
+              try {
+                res = await guild.searchMessages(opts);
+              } catch (retryErr) {
+                if (isIndexingErr(retryErr)) return { indexing: true, hits: [] };
+                throw retryErr;
+              }
             }
 
-            if (res && !Array.isArray(res.messages) && (res.code === 110000 || typeof res.retry_after === "number")) {
-              return { indexing: true, hits: [] };
-            }
-
-            const rawGroups = Array.isArray(res?.messages) ? res.messages : [];
+            const rawMessages = res?.messages;
+            const iter = rawMessages && typeof rawMessages.values === "function" ? rawMessages.values() : [];
             const hits = [];
-            for (const group of rawGroups) {
-              const msg = Array.isArray(group) ? (group.find((m) => m?.hit) ?? group[0]) : group;
-              if (!msg?.id || !msg?.channel_id || !allowedSet.has(msg.channel_id)) continue;
+            for (const msg of iter) {
+              if (!msg?.id || !msg?.channelId || !allowedSet.has(msg.channelId)) continue;
               hits.push(msg);
             }
-            return { indexing: false, hits, total: res?.total_results ?? hits.length };
+            return { indexing: false, hits, total: res?.totalResults ?? hits.length };
           };
 
           const first = await runGuildSearch(plannedQueries[0], hasFilter);
@@ -818,7 +826,7 @@ ${datosUsuario}`;
           const extractMsgSnippet = (m) => {
             const direct = String(m.content ?? "").trim();
             if (direct) return direct;
-            const snap = m.message_snapshots?.[0]?.message;
+            const snap = m.messageSnapshots?.first?.();
             if (snap?.content?.trim?.()) return snap.content.trim();
             const emb = m.embeds?.[0] ?? snap?.embeds?.[0];
             if (emb) return [emb.title, emb.description].filter(Boolean).join(" — ").trim();
@@ -831,12 +839,12 @@ ${datosUsuario}`;
           ].slice(0, 18);
 
           const contextLines = rankedHits.map((m, idx) => {
-            const ch = guild.channels.cache.get(m.channel_id);
-            const chName = ch?.name ?? m.channel_id;
-            const authorName = m.author?.global_name || m.author?.username || "usuario";
-            const dateIso = m.timestamp ? new Date(m.timestamp).toISOString().slice(0, 10) : "fecha desconocida";
+            const ch = guild.channels.cache.get(m.channelId);
+            const chName = ch?.name ?? m.channelId;
+            const authorName = m.author?.globalName || m.author?.username || "usuario";
+            const dateIso = m.createdTimestamp ? new Date(m.createdTimestamp).toISOString().slice(0, 10) : "fecha desconocida";
             const snippet = extractMsgSnippet(m).replace(/\s+/g, " ").slice(0, 380);
-            const attCount = m.attachments?.length ?? 0;
+            const attCount = m.attachments?.size ?? 0;
             const attNote = attCount ? ` [adjuntos: ${attCount}]` : "";
             return `[M${idx + 1}] (#${chName} | ${authorName} | ${dateIso}): ${snippet || "(solo multimedia/embed)"}${attNote}`;
           });
@@ -866,12 +874,12 @@ ${datosUsuario}`;
           }));
 
           const formatSourceLine = ({ tag, msg }) => {
-            const ts = msg.timestamp ? Math.floor(new Date(msg.timestamp).getTime() / 1000) : null;
-            const authorName = msg.author?.global_name || msg.author?.username || "usuario";
-            const jumpUrl = `https://discord.com/channels/${guild.id}/${msg.channel_id}/${msg.id}`;
+            const ts = msg.createdTimestamp ? Math.floor(msg.createdTimestamp / 1000) : null;
+            const authorName = msg.author?.globalName || msg.author?.username || "usuario";
+            const jumpUrl = msg.url || `https://discord.com/channels/${guild.id}/${msg.channelId}/${msg.id}`;
             const rawPreview = extractMsgSnippet(msg).replace(/\s+/g, " ").trim() || "(adjunto/embed)";
             const timePart = ts ? ` <t:${ts}:R>` : "";
-            return `**[${tag}]** <#${msg.channel_id}> · **${V2Text.clip(authorName, 32)}**${timePart} — [Ir al mensaje](${jumpUrl})\n> ${V2Text.clip(rawPreview, 130)}`;
+            return `**[${tag}]** <#${msg.channelId}> · **${V2Text.clip(authorName, 32)}**${timePart} — [Ir al mensaje](${jumpUrl})\n> ${V2Text.clip(rawPreview, 130)}`;
           };
 
           const meCanSend = Boolean(
@@ -881,24 +889,37 @@ ${datosUsuario}`;
             )
           );
 
-          const renderCard = ({ view, isEnded }) => {
+          const renderCard = ({ state, view, isEnded }) => {
+            const useCollapsible = Boolean(state?.useCollapsible);
             const builder = new ComponentsV2Builder({ color: RED })
               .addText(`${V2Text.heading(isEn ? "Semantic search" : "Búsqueda semántica", 3)}\n${V2Text.subtext(`"${V2Text.clip(queryText, 90)}" · ${rankedHits.length} mensajes analizados`)}`)
               .addSeparator("small")
               .addSmartText(answer || (isEn ? "Here are the most relevant matching messages:" : "Estos son los mensajes más relevantes encontrados:"), {
                 maxLength: 2300,
                 overflow: "clip",
-              })
-              .addSeparator("small")
-              .addText(`**${isEn ? "Relevant sources" : "Fuentes relevantes"}**\n${sources.map(formatSourceLine).join("\n")}`);
+              });
+
+            if (useCollapsible && sources.length) {
+              builder.addCollapsible((c) => {
+                c.addItem(
+                  isEn ? `Relevant sources (${sources.length})` : `Fuentes relevantes (${sources.length})`,
+                  sources.map(formatSourceLine).join("\n"),
+                  { expanded: !answer }
+                );
+              });
+            } else {
+              builder
+                .addSeparator("small")
+                .addText(`**${isEn ? "Relevant sources" : "Fuentes relevantes"}**\n${sources.map(formatSourceLine).join("\n")}`);
+            }
 
             if (!isEnded && meCanSend && sources.length) {
               builder.addSpacer("small").addSelectMenu({
                 customId: view.id("forward"),
                 placeholder: isEn ? "Forward one of these messages here..." : "Reenviar un mensaje encontrado aquí...",
                 options: sources.map(({ tag, msg }) => {
-                  const chName = guild.channels.cache.get(msg.channel_id)?.name ?? "canal";
-                  const authorName = msg.author?.global_name || msg.author?.username || "usuario";
+                  const chName = guild.channels.cache.get(msg.channelId)?.name ?? "canal";
+                  const authorName = msg.author?.globalName || msg.author?.username || "usuario";
                   const prev = extractMsgSnippet(msg).replace(/\s+/g, " ").trim() || "Adjunto/Embed";
                   return {
                     label: `[${tag}] #${V2Text.clip(chName, 24)} · ${V2Text.clip(authorName, 30)}`,
@@ -917,19 +938,20 @@ ${datosUsuario}`;
             thirdPartyMode: "reject",
             thirdPartyMessage: "No puedes controlar esta búsqueda",
             onEnd: "static",
+            state: { useCollapsible: canUseCollapsible() },
             render: renderCard,
             renderStatic: (args) => renderCard({ ...args, isEnded: true }),
             actions: {
               forward: async ({ values, interaction }) => {
                 const picked = sources.find((s) => s.msg.id === values[0])?.msg;
-                if (!picked || !allowedSet.has(picked.channel_id)) {
+                if (!picked || !allowedSet.has(picked.channelId)) {
                   await interaction.reply({ content: "No tengo acceso a ese mensaje.", flags: MessageFlags.Ephemeral }).catch(() => {});
                   return false;
                 }
                 try {
                   const targetCh = interaction.channel ?? ctx.channel;
                   await targetCh.send({
-                    forward: { message: picked.id, channel: picked.channel_id, guild: guild.id },
+                    forward: { message: picked.id, channel: picked.channelId, guild: guild.id },
                   });
                   await interaction.reply({ content: "Mensaje reenviado nativamente al canal.", flags: MessageFlags.Ephemeral }).catch(() => {});
                 } catch {
@@ -940,7 +962,13 @@ ${datosUsuario}`;
             },
           });
 
-          await searchView.send(ctx);
+          await sendWithCollapsibleFallback(
+            (useCollapsible) => {
+              searchView.setState({ useCollapsible });
+              return searchView.send(ctx);
+            },
+            ({ useCollapsible }) => useCollapsible
+          );
         } catch (err) {
           if (err?.status === 403 || err?.code === 50001 || err?.code === 50013) {
             return ctx.ephemeral("No tengo permisos suficientes para usar la búsqueda de mensajes en este servidor.");

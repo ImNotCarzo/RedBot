@@ -1,5 +1,5 @@
-const { LabelBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle } = require("discord.js");
-const { ComponentsV2Builder, V2Adaptive, V2Text, V2View } = require("gralonium");
+const { MessageFlags } = require("discord.js");
+const { ComponentsV2Builder, V2Adaptive, V2ModalBuilder, V2Text, V2View } = require("gralonium");
 const { GREEN, RED } = require("./config");
 const { ReactionRolePanel, TempRole } = require("./database");
 const { getLang, logAction } = require("./guild");
@@ -342,32 +342,28 @@ function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, 
 
 function buildBulkRolesModal(customId, panel, lang = "es") {
   const isEn = lang === "en";
-  const rolesInput = new TextInputBuilder()
-    .setCustomId("lines")
-    .setStyle(TextInputStyle.Paragraph)
-    .setRequired(true)
-    .setMaxLength(2000)
-    .setPlaceholder("🎯 | 1578648638765142129 | Shooters\n⚽ | 1578648666795806814 | Futbol");
-
-  const descInput = new TextInputBuilder()
-    .setCustomId("description")
-    .setStyle(TextInputStyle.Short)
-    .setRequired(false)
-    .setMaxLength(500)
-    .setPlaceholder(isEn ? "Optional panel description" : "Descripción opcional del panel");
-  if (panel?.description) descInput.setValue(String(panel.description).slice(0, 500));
-
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle(isEn ? `Bulk add · ${panel.panelId}`.slice(0, 45) : `Carga rápida · ${panel.panelId}`.slice(0, 45))
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel(isEn ? "One role per line (emoji | ID/@role | label)" : "Un rol por línea (emoji | ID/@rol | etiqueta)")
-        .setTextInputComponent(rolesInput),
-      new LabelBuilder()
-        .setLabel(isEn ? "Panel description (optional)" : "Descripción del panel (opcional)")
-        .setTextInputComponent(descInput)
-    );
+  return new V2ModalBuilder({
+    customId,
+    title: isEn ? `Bulk add · ${panel.panelId}`.slice(0, 45) : `Carga rápida · ${panel.panelId}`.slice(0, 45),
+  })
+    .addTextInput({
+      label: isEn ? "One role per line (emoji | ID/@role | label)" : "Un rol por línea (emoji | ID/@rol | etiqueta)",
+      customId: "lines",
+      style: "paragraph",
+      required: true,
+      maxLength: 2000,
+      placeholder: "🎯 | 1578648638765142129 | Shooters\n⚽ | 1578648666795806814 | Futbol",
+    })
+    .addTextInput({
+      label: isEn ? "Panel description (optional)" : "Descripción del panel (opcional)",
+      customId: "description",
+      style: "short",
+      required: false,
+      maxLength: 500,
+      placeholder: isEn ? "Optional panel description" : "Descripción opcional del panel",
+      ...(panel?.description ? { value: String(panel.description).slice(0, 500) } : {}),
+    })
+    .build();
 }
 
 async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } = {}) {
@@ -455,8 +451,9 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
         if (!submitted) return false;
 
         await submitted.deferUpdate().catch(() => {});
-        const rawLines = submitted.fields.getTextInputValue("lines") || "";
-        const rawDesc = submitted.fields.getTextInputValue("description")?.trim() ?? "";
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const rawLines = String(fields.lines ?? "");
+        const rawDesc = String(fields.description ?? "").trim();
 
         const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
         if (!doc) return false;

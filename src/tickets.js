@@ -1,15 +1,10 @@
 const {
   AttachmentBuilder,
-  ChannelSelectMenuBuilder,
   ChannelType,
-  LabelBuilder,
   MessageFlags,
-  ModalBuilder,
   PermissionFlagsBits,
-  TextInputBuilder,
-  TextInputStyle,
 } = require("discord.js");
-const { ComponentsV2Builder, V2Adaptive, V2Text, V2View } = require("gralonium");
+const { ComponentsV2Builder, V2Adaptive, V2ModalBuilder, V2Text, V2View } = require("gralonium");
 const { RED, GREEN } = require("./config");
 const { GuildConfig, Ticket } = require("./database");
 const { getGuildConfigCached, getLang, invalidateGuildConfigCache } = require("./guild");
@@ -451,103 +446,86 @@ function buildTicketSetupCard({ guild, cfg, lang = "es", view = null, isEnded = 
 
 function buildTicketWelcomeModal(customId, currentMessage, lang = "es") {
   const isEn = lang === "en";
-  const input = new TextInputBuilder()
-    .setCustomId("welcome")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMinLength(1)
-    .setMaxLength(1500)
-    .setRequired(true)
-    .setPlaceholder(
-      isEn
+  return new V2ModalBuilder({
+    customId,
+    title: isEn ? "Ticket welcome message" : "Mensaje inicial del ticket",
+  })
+    .addTextInput({
+      label: isEn ? "Message inside the ticket" : "Mensaje dentro del ticket",
+      customId: "welcome",
+      style: "paragraph",
+      minLength: 1,
+      maxLength: 1500,
+      required: true,
+      placeholder: isEn
         ? "Message shown inside newly opened tickets..."
-        : "Mensaje que se enviará al abrir un nuevo ticket..."
-    );
-  if (currentMessage) input.setValue(String(currentMessage).slice(0, 1500));
-
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle(isEn ? "Ticket welcome message" : "Mensaje inicial del ticket")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel(isEn ? "Message inside the ticket" : "Mensaje dentro del ticket")
-        .setTextInputComponent(input)
-    );
+        : "Mensaje que se enviará al abrir un nuevo ticket...",
+      ...(currentMessage ? { value: String(currentMessage).slice(0, 1500) } : {}),
+    })
+    .build();
 }
 
 function buildTicketPanelModal(customId, cfg = null, lang = "es") {
   const isEn = lang === "en";
   const optionsText = formatTicketMenuOptionsText(cfg?.categories);
-  const optionsInput = new TextInputBuilder()
-    .setCustomId("options")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMinLength(0)
-    .setMaxLength(4000)
-    .setRequired(false)
-    .setPlaceholder(
-      isEn
-        ? "One per line: ⛔ | Reports | Subtext | Panel description\nLeave empty for single button"
-        : "Una por línea: ⛔ | Reportes | Subtexto | Descripción\nVacío = botón simple"
-    );
-  if (optionsText) optionsInput.setValue(optionsText);
 
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle(isEn ? "Publish ticket panel" : "Publicar panel de tickets")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel(isEn ? "Panel title" : "Título del panel")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("title")
-            .setStyle(TextInputStyle.Short)
-            .setMinLength(1)
-            .setMaxLength(100)
-            .setRequired(true)
-            .setValue(isEn ? "Support" : "Soporte")
-        ),
-      new LabelBuilder()
-        .setLabel(isEn ? "Intro description (optional)" : "Descripción inicial (opcional)")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("description")
-            .setStyle(TextInputStyle.Paragraph)
-            .setMinLength(0)
-            .setMaxLength(1000)
-            .setRequired(false)
-            .setPlaceholder(
-              isEn
-                ? "Optional header text above the categories list..."
-                : "Texto opcional arriba de las categorías..."
-            )
-        ),
-      new LabelBuilder()
-        .setLabel(isEn ? "Dropdown options (optional)" : "Opciones de menú (opcional)")
-        .setDescription(isEn ? "Format: emoji | Name | Subtext | Detail" : "Formato: emoji | Nombre | Subtexto | Detalle")
-        .setTextInputComponent(optionsInput),
-      new LabelBuilder()
-        .setLabel(isEn ? "Menu placeholder / button text" : "Placeholder del menú o texto del botón")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("button")
-            .setStyle(TextInputStyle.Short)
-            .setMinLength(1)
-            .setMaxLength(80)
-            .setRequired(false)
-            .setValue(String(cfg?.panelPlaceholder || (isEn ? "Open Tickets" : "Abrir Tickets")).slice(0, 80))
-        ),
-      new LabelBuilder()
-        .setLabel(isEn ? "Target channel (optional)" : "Canal destino (opcional)")
-        .setDescription(isEn ? "Defaults to the current channel" : "Por defecto se envía en el canal actual")
-        .setChannelSelectMenuComponent(
-          new ChannelSelectMenuBuilder()
-            .setCustomId("target_channel")
-            .setPlaceholder(isEn ? "Select a text channel..." : "Selecciona un canal de texto...")
-            .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-            .setMinValues(0)
-            .setMaxValues(1)
-            .setRequired(false)
-        )
-    );
+  return new V2ModalBuilder({
+    customId,
+    title: isEn ? "Publish ticket panel" : "Publicar panel de tickets",
+  })
+    .addTextInput({
+      label: isEn ? "Panel title" : "Título del panel",
+      customId: "title",
+      style: "short",
+      minLength: 1,
+      maxLength: 100,
+      required: true,
+      value: isEn ? "Support" : "Soporte",
+    })
+    .addTextInput({
+      label: isEn ? "Intro description (optional)" : "Descripción inicial (opcional)",
+      customId: "description",
+      style: "paragraph",
+      minLength: 0,
+      maxLength: 1000,
+      required: false,
+      placeholder: isEn
+        ? "Optional header text above the categories list..."
+        : "Texto opcional arriba de las categorías...",
+    })
+    .addTextInput({
+      label: isEn ? "Dropdown options (optional)" : "Opciones de menú (opcional)",
+      description: isEn ? "Format: emoji | Name | Subtext | Detail" : "Formato: emoji | Nombre | Subtexto | Detalle",
+      customId: "options",
+      style: "paragraph",
+      minLength: 0,
+      maxLength: 4000,
+      required: false,
+      placeholder: isEn
+        ? "One per line: ⛔ | Reports | Subtext | Panel description\nLeave empty for single button"
+        : "Una por línea: ⛔ | Reportes | Subtexto | Descripción\nVacío = botón simple",
+      ...(optionsText ? { value: optionsText } : {}),
+    })
+    .addTextInput({
+      label: isEn ? "Menu placeholder / button text" : "Placeholder del menú o texto del botón",
+      customId: "button",
+      style: "short",
+      minLength: 1,
+      maxLength: 80,
+      required: false,
+      value: String(cfg?.panelPlaceholder || (isEn ? "Open Tickets" : "Abrir Tickets")).slice(0, 80),
+    })
+    .addChannelSelect({
+      label: isEn ? "Target channel (optional)" : "Canal destino (opcional)",
+      description: isEn ? "Defaults to the current channel" : "Por defecto se envía en el canal actual",
+      customId: "target_channel",
+      placeholder: isEn ? "Select a text channel..." : "Selecciona un canal de texto...",
+      channelTypes: [ChannelType.GuildText, ChannelType.GuildAnnouncement],
+      minValues: 0,
+      maxValues: 1,
+      required: false,
+    })
+    .build();
 }
 
 async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
@@ -632,7 +610,8 @@ async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
         }).catch(() => null);
         if (!submitted) return false;
 
-        const msg = submitted.fields.getTextInputValue("welcome")?.trim().slice(0, 1500);
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const msg = String(fields.welcome ?? "").trim().slice(0, 1500);
         await submitted.deferUpdate().catch(() => {});
         if (!msg) return false;
 
@@ -655,15 +634,16 @@ async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
 
         await submitted.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
 
-        const title = submitted.fields.getTextInputValue("title")?.trim();
-        const description = submitted.fields.getTextInputValue("description")?.trim() || null;
-        const optionsRaw = submitted.fields.getTextInputValue("options")?.trim() || "";
-        const buttonOrPlaceholder = submitted.fields.getTextInputValue("button")?.trim() || null;
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const title = String(fields.title ?? "").trim();
+        const description = String(fields.description ?? "").trim() || null;
+        const optionsRaw = String(fields.options ?? "").trim();
+        const buttonOrPlaceholder = String(fields.button ?? "").trim() || null;
 
         const parsedOptions = parseTicketMenuOptions(optionsRaw);
-        const selectedCh = submitted.fields.getSelectedChannels("target_channel", false)?.first?.() ?? null;
-        const targetChannel = selectedCh
-          ? (guild.channels.cache.get(selectedCh.id) ?? await guild.channels.fetch(selectedCh.id).catch(() => null))
+        const selectedChId = Array.isArray(fields.target_channel) ? fields.target_channel[0] ?? null : null;
+        const targetChannel = selectedChId
+          ? (guild.channels.cache.get(selectedChId) ?? await guild.channels.fetch(selectedChId).catch(() => null))
           : ctx.channel;
         if (!targetChannel?.isTextBased?.()) {
           await submitted.editReply({

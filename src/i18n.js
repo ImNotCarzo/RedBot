@@ -979,6 +979,25 @@ const EXACT_ES_TO_EN = {
   "Roles añadidos al panel": "Roles added to panel",
   "No se pudo añadir ningún rol válido al panel": "Could not add any valid roles to the panel",
   "Todavía no hay roles. Elige roles en el menú de abajo o usa **Carga rápida** para pegar varios de golpe.": "No roles yet. Pick roles from the menu below or use **Bulk add** to paste several at once.",
+  // djs 14.29 / Gralonium 0.6.1 (ColorPicker, Role Color modal, Voice Status)
+  "Color primario": "Primary color",
+  "Color secundario (solo degradado)": "Secondary color (gradient only)",
+  "Estilo de color": "Color style",
+  "Sólido": "Solid",
+  "Holográfico": "Holographic",
+  "Quitar color": "Clear color",
+  "Acción": "Action",
+  "Aplicar color": "Apply color",
+  "Cambiar color": "Change color",
+  "Editar color del rol": "Edit role color",
+  "Selecciona un color en el selector para aplicarlo.": "Pick a color in the selector to apply it.",
+  "Indica también un color secundario para el degradado.": "Also pick a secondary color for the gradient.",
+  "Estado de voz": "Voice status",
+  "Sesión iniciada": "Session started",
+  "Estado actual": "Current status",
+  "Necesitas el permiso **Administrar roles** (`ManageRoles`) para editar colores de rol": "You need the **Manage Roles** (`ManageRoles`) permission to edit role colors",
+  "Necesito el permiso **Administrar roles** (`ManageRoles`) para editar el color del rol": "I need the **Manage Roles** (`ManageRoles`) permission to edit the role color",
+  "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos.": "This server does not have **Enhanced Role Styles** enabled for gradient or holographic colors.",
 };
 
 const LANG_NAME_ES_TO_EN = {
@@ -2061,6 +2080,7 @@ module.exports = {
   runWithTheme,
   runWithGuildContext,
   translateEmbed,
+  translateModal,
   translatePayload,
   applyAccentColorToEmbed,
   applyAccentColorToPayload,

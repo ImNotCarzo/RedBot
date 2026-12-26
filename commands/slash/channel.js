@@ -205,8 +205,11 @@ const data = {
               ["Conectados", V2Text.code(channel.members?.size ?? 0)]
             );
             if (channel.type === ChannelType.GuildVoice) {
-              const managedStatus = getManagedVoiceStatus(channel.id);
-              if (managedStatus) configRows.push(["Auto-estado", V2Text.clip(managedStatus, 120)]);
+              const voiceStatus = channel.status || getManagedVoiceStatus(channel.id);
+              if (voiceStatus) configRows.push(["Estado de voz", V2Text.clip(voiceStatus, 120)]);
+              if (channel.voiceStartTimestamp && (channel.members?.size ?? 0) > 0) {
+                configRows.push(["Sesión iniciada", `<t:${Math.floor(channel.voiceStartTimestamp / 1000)}:R>`]);
+              }
             }
           } else if (channel.type === ChannelType.GuildForum || channel.type === ChannelType.GuildMedia) {
             configRows.push(["Etiquetas", V2Text.code(channel.availableTags?.length ?? 0)]);
@@ -1059,14 +1062,14 @@ const voiceStatusCommand = {
 
       if (!rawEstado && !clearFlag) {
         const autoEnabled = await isVoiceAutoStatusEnabled(ctx.guild.id);
-        const managed = targetCh ? getManagedVoiceStatus(targetCh.id) : null;
+        const liveStatus = targetCh?.status || (targetCh ? getManagedVoiceStatus(targetCh.id) : null);
         return ctx.send(
           ComponentsV2Builder.card({
             title: "Estado de canales de voz",
             fields: [
               ["Auto-estado por juego", V2Text.code(autoEnabled ? "Activado" : "Desactivado")],
               targetCh ? ["Canal detectado", `${targetCh}`] : null,
-              managed ? ["Estado automático actual", V2Text.clip(managed, 120)] : null,
+              liveStatus ? ["Estado actual", V2Text.clip(liveStatus, 120)] : null,
             ].filter(Boolean),
             footer: "Usa /channel voicestatus estado:<texto> o modo_auto:Activar",
             color: autoEnabled ? GREEN : RED,

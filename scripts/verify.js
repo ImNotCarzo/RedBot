@@ -1285,13 +1285,167 @@ async function checkV2AndHotfixes() {
   const overflowAccessory = containerChildren.find((c) => c?.accessory?.type === 25)?.accessory;
   assertCondition(Boolean(overflowAccessory), "i18n Overflow: no encontró accessory type 25");
   assertCondition(overflowAccessory.groups?.[0]?.label === "Sanctions", `i18n Overflow group[0]: ${overflowAccessory.groups?.[0]?.label}`);
+  const group1Items = overflowAccessory.groups?.[1]?.components ?? overflowAccessory.groups?.[1]?.items;
   assertCondition(
-    overflowAccessory.groups?.[1]?.items?.[0]?.label === "Security (Invites/DMs)",
-    `i18n Overflow item label: ${overflowAccessory.groups?.[1]?.items?.[0]?.label}`
+    group1Items?.[0]?.label === "Security (Invites/DMs)",
+    `i18n Overflow item label: ${group1Items?.[0]?.label}`
   );
   assertCondition(
     Boolean(enPayload[Symbol.for("gralonium.v2.overflowSource")]),
     "i18n Overflow: translatePayload no preservó OVERFLOW_SOURCE_SYMBOL"
+  );
+
+  // 6. V2ModalBuilder + ColorPicker (28) + fileTypes + translateModal EN + extractFields
+  const { ComponentsV2Builder, V2ModalBuilder } = require("gralonium");
+  const { translateModal } = require(path.join(ROOT, "src/i18n"));
+  const { buildListCard, sendWithCollapsibleFallback, resetCollapsibleFallback } = require(path.join(ROOT, "src/shared/ui"));
+  const { buildActionCard } = require(path.join(ROOT, "src/runtime"));
+  const { setVoiceChannelStatus } = require(path.join(ROOT, "src/channelsExtra"));
+
+  const sampleModal = new V2ModalBuilder({ customId: "v2_verify_modal", title: "Editar color del rol" })
+    .addColorPicker({ label: "Color primario", customId: "primario", defaultColor: "#ff383d", required: false })
+    .addFileUpload({ label: "Avatar", customId: "avatar", maxValues: 1, required: false, fileTypes: ["image"] })
+    .addRadioGroup({
+      label: "Estilo de color",
+      customId: "estilo",
+      required: true,
+      options: [
+        { label: "Sólido", value: "solid", default: true },
+        { label: "Quitar color", value: "clear" },
+      ],
+    })
+    .addCheckboxGroup({
+      label: "¿Qué campos deseas restablecer?",
+      customId: "scopes",
+      required: true,
+      minValues: 1,
+      maxValues: 2,
+      options: [
+        { label: "Avatar del servidor", value: "avatar", default: true },
+        { label: "Color del bot", value: "color", default: true },
+      ],
+    })
+    .addCheckbox({ label: "Notificar al usuario por DM", customId: "notify_dm", default: true })
+    .build();
+
+  const enModal = translateModal(sampleModal, "en");
+  const enModalJson = typeof enModal.toJSON === "function" ? enModal.toJSON() : enModal;
+  assertCondition(enModalJson.title === "Edit role color", `translateModal title: ${enModalJson.title}`);
+  assertCondition(enModalJson.components?.[0]?.component?.type === 28, "translateModal ColorPicker type != 28");
+  assertCondition(enModalJson.components?.[0]?.component?.default === 0xff383d, "translateModal ColorPicker default alterado");
+  assertCondition(
+    JSON.stringify(enModalJson.components?.[1]?.component?.file_types) === JSON.stringify(["image"]),
+    "translateModal FileUpload file_types alterado"
+  );
+  assertCondition(enModalJson.components?.[2]?.component?.type === 21, "translateModal RadioGroup type != 21");
+  assertCondition(enModalJson.components?.[2]?.component?.options?.[0]?.label === "Solid", `translateModal RadioGroup label: ${enModalJson.components?.[2]?.component?.options?.[0]?.label}`);
+  assertCondition(enModalJson.components?.[3]?.component?.type === 22, "translateModal CheckboxGroup type != 22");
+  assertCondition(enModalJson.components?.[4]?.component?.type === 23, "translateModal Checkbox type != 23");
+
+  const extracted = V2ModalBuilder.extractFields({
+    components: [
+      { type: 18, component: { type: 28, custom_id: "primario", value: 0x23a55a } },
+      { type: 18, component: { type: 19, custom_id: "avatar", values: ["att_1"] } },
+      { type: 18, component: { type: 21, custom_id: "estilo", value: "solid" } },
+      { type: 18, component: { type: 22, custom_id: "scopes", values: ["avatar"] } },
+      { type: 18, component: { type: 23, custom_id: "notify_dm", value: true } },
+    ],
+  });
+  assertCondition(
+    extracted.primario === 0x23a55a &&
+      extracted.estilo === "solid" &&
+      extracted.notify_dm === true &&
+      Array.isArray(extracted.avatar) &&
+      extracted.avatar[0] === "att_1" &&
+      Array.isArray(extracted.scopes) &&
+      extracted.scopes[0] === "avatar",
+    `V2ModalBuilder.extractFields inesperado: ${JSON.stringify(extracted)}`
+  );
+
+  // 7. ThumbnailSize + Collapsible (24) lint + i18n
+  const listCardSmall = buildListCard({
+    title: "Roles",
+    lines: ["1. Admin", "2. Mod"],
+    thumbnail: "https://cdn.discordapp.com/icons/1/a.png",
+    thumbnailSize: "small",
+  });
+  const actionCardSmall = buildActionCard({
+    title: "Rol añadido",
+    fields: [["Rol", "`Admin`"]],
+    thumbnail: "https://cdn.discordapp.com/avatars/1/a.png",
+    thumbnailSize: "small",
+  });
+  const collapsibleCard = new ComponentsV2Builder({ color: "#ff383d" })
+    .addText("### Perfil")
+    .addCollapsible((c) => {
+      c.addItem("Tag de servidor", "Etiqueta: `TEST`", { expanded: false });
+      c.addItem("Decoraciones", "Activa", { expanded: false });
+    });
+
+  for (const [label, target] of [
+    ["ListCard(small)", listCardSmall],
+    ["ActionCard(small)", actionCardSmall],
+    ["Collapsible", collapsibleCard],
+  ]) {
+    const res = lintComponents(target, { strictGameMode: true });
+    assertCondition(
+      res.ok && res.errors.length === 0 && res.warnings.length === 0,
+      `V2 lint (${label}): ${JSON.stringify([...res.errors, ...res.warnings])}`
+    );
+  }
+  assertCondition(lintComponents(collapsibleCard).stats.hasCollapsible === true, "Collapsible stats.hasCollapsible != true");
+  const enCollapsiblePayload = translatePayload(collapsibleCard.toPayload(), "en");
+  const enCollNode = enCollapsiblePayload.components?.[0]?.components?.find((c) => c?.type === 24);
+  assertCondition(
+    enCollNode?.items?.[0]?.label === "Server Tag",
+    `i18n Collapsible label inesperado: ${enCollNode?.items?.[0]?.label}`
+  );
+
+  // 8. setVoiceChannelStatus usa ch.setStatus() nativo cuando está en caché y fallback REST si no
+  const statusCalls = [];
+  const cachedClient = {
+    channels: {
+      cache: new Map([
+        [
+          "vc_1",
+          {
+            setStatus: async (s, r) => statusCalls.push({ via: "native", s, r }),
+          },
+        ],
+      ]),
+    },
+    rest: {
+      put: async (route, opts) => statusCalls.push({ via: "rest", route, opts }),
+    },
+  };
+  await setVoiceChannelStatus(cachedClient, "vc_1", "Jugando", "test");
+  await setVoiceChannelStatus(cachedClient, "vc_uncached", "Chilling", "fallback");
+  assertCondition(
+    statusCalls[0]?.via === "native" && statusCalls[0]?.s === "Jugando" && statusCalls[0]?.r === "test",
+    `setVoiceChannelStatus nativo falló: ${JSON.stringify(statusCalls[0])}`
+  );
+  assertCondition(
+    statusCalls[1]?.via === "rest" && statusCalls[1]?.opts?.body?.status === "Chilling",
+    `setVoiceChannelStatus fallback REST falló: ${JSON.stringify(statusCalls[1])}`
+  );
+
+  // 9. sendWithCollapsibleFallback degrada ante 50035 en type 24
+  resetCollapsibleFallback();
+  const fbAttempts = [];
+  const fbResult = await sendWithCollapsibleFallback(
+    async (flag) => {
+      fbAttempts.push(flag);
+      if (flag) {
+        throw Object.assign(new Error("Invalid Form Body: components[0].components[1].type: Value must be one of (1, 9, 10, 12, 13, 14)"), { code: 50035 });
+      }
+      return "ok_fallback";
+    },
+    ({ useCollapsible }) => useCollapsible
+  );
+  resetCollapsibleFallback();
+  assertCondition(
+    fbResult === "ok_fallback" && fbAttempts.length === 2 && fbAttempts[0] === true && fbAttempts[1] === false,
+    `sendWithCollapsibleFallback inesperado: ${JSON.stringify({ fbResult, fbAttempts })}`
   );
 }
 

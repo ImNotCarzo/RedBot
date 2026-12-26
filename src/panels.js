@@ -1,13 +1,9 @@
 const {
   ChannelType,
-  LabelBuilder,
   MessageFlags,
-  ModalBuilder,
   PermissionFlagsBits,
-  TextInputBuilder,
-  TextInputStyle,
 } = require("discord.js");
-const { ComponentsV2Builder, V2Adaptive, V2Text, V2View } = require("gralonium");
+const { ComponentsV2Builder, V2Adaptive, V2ModalBuilder, V2Text, V2View } = require("gralonium");
 const { applyIncidentActionsFromModal, buildIncidentActionsModal } = require("./automodAi");
 const { JoinRole, Log } = require("./database");
 const { GREEN, RED } = require("./config");
@@ -137,46 +133,38 @@ function buildSetupCard({
 }
 
 function buildPrefixModal(customId, currentPrefix) {
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle("Cambiar prefijo")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Nuevo prefijo (1 a 3 caracteres)")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("prefix")
-            .setStyle(TextInputStyle.Short)
-            .setMinLength(1)
-            .setMaxLength(3)
-            .setRequired(true)
-            .setValue(currentPrefix)
-        )
-    );
+  return new V2ModalBuilder({ customId, title: "Cambiar prefijo" })
+    .addTextInput({
+      label: "Nuevo prefijo (1 a 3 caracteres)",
+      customId: "prefix",
+      style: "short",
+      minLength: 1,
+      maxLength: 3,
+      required: true,
+      value: currentPrefix,
+    })
+    .build();
 }
 
 function buildAiContextModal(customId, currentContext, lang = "es") {
-  const input = new TextInputBuilder()
-    .setCustomId("aicontext")
-    .setStyle(TextInputStyle.Paragraph)
-    .setMinLength(0)
-    .setMaxLength(1000)
-    .setRequired(false)
-    .setPlaceholder(
-      lang === "en"
-        ? "Server rules, FAQ, community theme... (leave empty to clear)"
-        : "Reglas del servidor, FAQ, temática... (déjalo vacío para limpiar)"
-    );
-  if (currentContext) input.setValue(currentContext.slice(0, 1000));
-
-  return new ModalBuilder()
-    .setCustomId(customId)
-    .setTitle(lang === "en" ? "Server AI Context" : "Contexto IA del servidor")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel(lang === "en" ? "Extra context for /ai ask" : "Contexto adicional para /ai ask")
-        .setTextInputComponent(input)
-    );
+  return new V2ModalBuilder({
+    customId,
+    title: lang === "en" ? "Server AI Context" : "Contexto IA del servidor",
+  })
+    .addTextInput({
+      label: lang === "en" ? "Extra context for /ai ask" : "Contexto adicional para /ai ask",
+      customId: "aicontext",
+      style: "paragraph",
+      minLength: 0,
+      maxLength: 1000,
+      required: false,
+      placeholder:
+        lang === "en"
+          ? "Server rules, FAQ, community theme... (leave empty to clear)"
+          : "Reglas del servidor, FAQ, temática... (déjalo vacío para limpiar)",
+      ...(currentContext ? { value: currentContext.slice(0, 1000) } : {}),
+    })
+    .build();
 }
 
 async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
@@ -311,7 +299,8 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
           .catch(() => null);
         if (!submitted) return false;
 
-        const nuevo = submitted.fields.getTextInputValue("prefix")?.trim();
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const nuevo = String(fields.prefix ?? "").trim();
         if (!nuevo || nuevo.length > 3) {
           await submitted.reply({ content: "El prefix no puede tener más de 3 caracteres", flags: MessageFlags.Ephemeral }).catch(() => {});
           return false;
@@ -353,7 +342,8 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
           .catch(() => null);
         if (!submitted) return false;
 
-        const nextContext = submitted.fields.getTextInputValue("aicontext")?.trim() ?? "";
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const nextContext = String(fields.aicontext ?? "").trim();
         const saved = await setAiContext(guild.id, nextContext);
         await submitted.deferUpdate().catch(() => {});
         activeView.setState({ aiContext: saved });

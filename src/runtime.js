@@ -408,8 +408,12 @@ function buildActionCard({
   moderator = null,
   color = RED,
   thumbnail = null,
+  thumbnailSize = "small",
 }) {
   const modLabel = getCurrentLang() === "en" ? "Moderator" : "Moderador";
+  const resolvedThumbnail = thumbnail
+    ? (typeof thumbnail === "string" ? { url: thumbnail, size: thumbnailSize } : thumbnail)
+    : null;
   return ComponentsV2Builder.card({
     title: title ? V2Text.heading(title, 3, 200) : null,
     subtitle: subtitle ? V2Text.subtext(subtitle, 120) : null,
@@ -418,7 +422,7 @@ function buildActionCard({
     sections: Array.isArray(sections) && sections.length ? sections : undefined,
     footer: moderator ? V2Text.subtext(`${modLabel}: ${moderator}`, 200) : null,
     color,
-    thumbnail,
+    thumbnail: resolvedThumbnail,
   });
 }
 

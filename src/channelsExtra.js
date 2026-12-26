@@ -335,6 +335,11 @@ function rememberManagedVoiceStatus(channelId, status) {
 
 async function setVoiceChannelStatus(client, channelId, status, reason = undefined) {
   const clean = status && String(status).trim() ? String(status).trim().slice(0, 500) : null;
+  const cached = client?.channels?.cache?.get?.(channelId);
+  if (cached && typeof cached.setStatus === "function") {
+    await cached.setStatus(clean, reason);
+    return clean;
+  }
   await client.rest.put(Routes.channelVoiceStatus(channelId), {
     body: { status: clean },
     ...(reason ? { reason } : {}),

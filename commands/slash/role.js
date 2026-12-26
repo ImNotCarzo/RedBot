@@ -6,6 +6,7 @@ const {
   Plugins,
   ComponentsV2Builder,
   MessageFlags,
+  V2ModalBuilder,
   V2Text,
   V2View,
 } = require("gralonium");
@@ -23,7 +24,7 @@ const {
   formatRoleColorInfo,
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
-const { buildImageCard, buildListCard, slicePage } = require("../../src/shared/ui");
+const { THIRD_PARTY_MESSAGE, buildImageCard, buildListCard, slicePage } = require("../../src/shared/ui");
 const { checkTargetChannelAccess, fetchBotMember, isInvalidEmojiApiError, isValidMenuEmoji } = require("../../src/shared/utils");
 const { JoinRole, ReactionRolePanel, VoiceLink } = require("../../src/database");
 const { logAction } = require("../../src/guild");
@@ -210,7 +211,7 @@ function buildRoleIconCard(role) {
   });
 }
 
-function buildRoleColorCard(role) {
+function buildRoleColorCard(role, { controls = null } = {}) {
   const info = formatRoleColorInfo(role);
   const fields = [
     ["Estilo", V2Text.code(info.styleLabel)],
@@ -219,13 +220,137 @@ function buildRoleColorCard(role) {
     info.tertiaryHex ? ["Terciario", V2Text.code(info.tertiaryHex)] : null,
   ].filter(Boolean);
 
-  return new ComponentsV2Builder({ color: info.primary || DARK }).addSection(
+  const builder = new ComponentsV2Builder({ color: info.primary || DARK }).addSection(
     [
       V2Text.heading(role.name, 3, 100),
       V2Text.fields(fields),
     ],
     { thumbnail: roleIconUrl(role, 1024), fallbackToText: true }
   );
+
+  if (controls?.length) builder.addSpacer("small").addButtonsRow(controls);
+  return builder;
+}
+
+function buildRoleColorModal(modalId, role, supportsEnhanced) {
+  const info = formatRoleColorInfo(role);
+  const modal = new V2ModalBuilder({ customId: modalId, title: "Editar color del rol" })
+    .addColorPicker({
+      label: "Color primario",
+      customId: "primario",
+      required: false,
+      ...(info.primaryHex ? { defaultColor: info.primaryHex } : {}),
+    });
+
+  if (supportsEnhanced) {
+    modal
+      .addRadioGroup({
+        label: "Estilo de color",
+        customId: "estilo",
+        required: true,
+        options: [
+          { label: "Sólido", value: "solid", default: info.style === "solid" || info.style === "none" },
+          { label: "Degradado", value: "gradient", default: info.style === "gradient" },
+          { label: "Holográfico", value: "holographic", default: info.style === "holographic" },
+          { label: "Quitar color", value: "clear" },
+        ],
+      })
+      .addColorPicker({
+        label: "Color secundario (solo degradado)",
+        customId: "secundario",
+        required: false,
+        ...(info.secondaryHex ? { defaultColor: info.secondaryHex } : {}),
+      });
+  } else {
+    modal.addRadioGroup({
+      label: "Acción",
+      customId: "estilo",
+      required: true,
+      options: [
+        { label: "Aplicar color", value: "solid", default: true },
+        { label: "Quitar color", value: "clear" },
+      ],
+    });
+  }
+
+  return modal.build();
+}
+
+async function canEditRoleColor(ctx, role) {
+  if (!ctx.guild || !role) return false;
+  const userOk =
+    ctx.member?.id === ctx.guild.ownerId ||
+    Boolean(ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageRoles));
+  if (!userOk) return false;
+  const me = await fetchBotMember(ctx.guild);
+  if (!me?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) return false;
+  return !roleHierarchyCheck(ctx, role);
+}
+
+async function applyRoleColorModalSubmit({ submitted, guild, member, role, modTag }) {
+  const userOk =
+    member?.id === guild.ownerId ||
+    Boolean(member?.permissions?.has?.(PermissionFlagsBits.ManageRoles));
+  if (!userOk) {
+    return { error: "Necesitas el permiso **Administrar roles** (`ManageRoles`) para editar colores de rol" };
+  }
+  const me = await fetchBotMember(guild);
+  if (!me?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {
+    return { error: "Necesito el permiso **Administrar roles** (`ManageRoles`) para editar el color del rol" };
+  }
+  const hierr = roleHierarchyCheck({ guild, member, me }, role);
+  if (hierr) return { error: hierr };
+
+  const fields = V2ModalBuilder.extractFields(submitted);
+  const styleMode = fields.estilo || "solid";
+  const supportsEnhanced = Boolean(guild.features?.includes?.(GuildFeature.EnhancedRoleColors));
+
+  let colorsPayload;
+  if (styleMode === "clear") {
+    colorsPayload = { primaryColor: 0 };
+  } else if (styleMode === "holographic") {
+    if (!supportsEnhanced) {
+      return { error: "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos." };
+    }
+    colorsPayload = {
+      primaryColor: Constants.HolographicStyle.Primary,
+      secondaryColor: Constants.HolographicStyle.Secondary,
+      tertiaryColor: Constants.HolographicStyle.Tertiary,
+    };
+  } else if (styleMode === "gradient") {
+    if (!supportsEnhanced) {
+      return { error: "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos." };
+    }
+    const primaryInt = typeof fields.primario === "number" ? fields.primario : (role.colors?.primaryColor ?? role.color ?? null);
+    const secondaryInt = typeof fields.secundario === "number" ? fields.secundario : (role.colors?.secondaryColor ?? null);
+    if (!primaryInt || primaryInt <= 0) {
+      return { error: "Selecciona un color en el selector para aplicarlo." };
+    }
+    if (!secondaryInt || secondaryInt <= 0) {
+      return { error: "Indica también un color secundario para el degradado." };
+    }
+    colorsPayload = { primaryColor: primaryInt, secondaryColor: secondaryInt };
+  } else {
+    const primaryInt = typeof fields.primario === "number" ? fields.primario : null;
+    if (primaryInt === null) {
+      return { error: "Selecciona un color en el selector para aplicarlo." };
+    }
+    colorsPayload = { primaryColor: primaryInt };
+  }
+
+  const updatedRole = await role.setColors(colorsPayload, `${modTag}: role color`);
+  const info = formatRoleColorInfo(updatedRole);
+  await logAction(guild, {
+    title: "Color de rol actualizado",
+    color: info.primary || DARK,
+    fields: [
+      { name: "Rol", value: `${updatedRole.name} (\`${updatedRole.id}\`)`, inline: true },
+      { name: "Moderador", value: modTag, inline: true },
+      { name: "Estilo", value: info.display, inline: true },
+    ],
+  });
+
+  return { role: updatedRole };
 }
 
 function parseHexInt(raw) {
@@ -420,6 +545,8 @@ const data = {
         if (!role) return ctx.ephemeral("No encontré ese rol");
 
         const authorId = ctx.user?.id;
+        const canEditColor = await canEditRoleColor(ctx, role);
+        const supportsEnhanced = Boolean(ctx.guild.features?.includes?.(GuildFeature.EnhancedRoleColors));
         const navOptions = [
           { label: "Color", value: "color", description: "Color del rol" },
           { label: "Permisos", value: "permissions", description: "Permisos del rol" },
@@ -443,11 +570,15 @@ const data = {
         };
 
         const renderView = ({ state, view, isEnded }) => {
+          const activeRole = state.role || role;
           let builder;
           if (state.tab === "color") {
-            builder = buildRoleColorCard(role);
+            const colorControls = !isEnded && canEditColor
+              ? [{ customId: view.id("editcolor"), label: "Cambiar color", style: "danger" }]
+              : null;
+            builder = buildRoleColorCard(activeRole, { controls: colorControls });
           } else if (state.tab === "icon") {
-            builder = buildRoleIconCard(role);
+            builder = buildRoleIconCard(activeRole);
           } else if (state.tab === "permissions" || state.tab === "users") {
             const items = state.tab === "permissions" ? perms : (cachedUsers ?? []);
             const sliced = slicePage(items, state.pageIndex, PAGE_SIZE);
@@ -460,16 +591,16 @@ const data = {
 
             builder = state.tab === "permissions"
               ? buildRoleListCard({
-                  role,
-                  title: `Permisos de ${role.name}`,
+                  role: activeRole,
+                  title: `Permisos de ${activeRole.name}`,
                   lines: sliced.items,
                   pageIndex: sliced.pageIndex,
                   totalPages: sliced.totalPages,
                   controls,
                 })
               : buildRoleListCard({
-                  role,
-                  title: `Usuarios con ${role.name} (${sliced.pageIndex + 1}/${sliced.totalPages})`,
+                  role: activeRole,
+                  title: `Usuarios con ${activeRole.name} (${sliced.pageIndex + 1}/${sliced.totalPages})`,
                   lines: sliced.items,
                   pageIndex: sliced.pageIndex,
                   totalPages: sliced.totalPages,
@@ -477,7 +608,7 @@ const data = {
                   controls,
                 });
           } else {
-            builder = buildRoleInfoCard(role, roleMemberCount);
+            builder = buildRoleInfoCard(activeRole, roleMemberCount);
           }
 
           if (!isEnded) {
@@ -495,19 +626,20 @@ const data = {
           timeout: 5 * 60 * 1000,
           thirdPartyMode: "ephemeral-view",
           onEnd: "static",
-          state: { tab: "info", pageIndex: 0 },
+          state: { tab: "info", pageIndex: 0, role },
           render: renderView,
           renderStatic: (args) => renderView({ ...args, isEnded: true }),
           actions: {
-            select: async ({ values, interaction, setState }) => {
+            select: async ({ values, interaction, state, setState }) => {
               const selected = values[0];
               if (!selected) return false;
+              const activeRole = state.role || role;
 
-              if (selected === "icon" && !role.icon) {
+              if (selected === "icon" && !activeRole.icon) {
                 await interaction.reply({ content: "Este rol no tiene icono", flags: MessageFlags.Ephemeral }).catch(() => {});
                 return false;
               }
-              if (selected === "color" && !formatRoleColorInfo(role).hasColor) {
+              if (selected === "color" && !formatRoleColorInfo(activeRole).hasColor && !canEditColor) {
                 await interaction.reply({ content: "Sin color asignado", flags: MessageFlags.Ephemeral }).catch(() => {});
                 return false;
               }
@@ -524,6 +656,46 @@ const data = {
               }
 
               setState({ tab: selected, pageIndex: 0 });
+            },
+            editcolor: async ({ interaction, state, view: activeView }) => {
+              if (!canEditColor || interaction.user.id !== authorId) {
+                await interaction.reply({ content: THIRD_PARTY_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => {});
+                return false;
+              }
+              const activeRole = state.role || role;
+              const modalId = activeView.id("colormodal", Date.now().toString(36));
+              await interaction.showModal(buildRoleColorModal(modalId, activeRole, supportsEnhanced));
+
+              const submitted = await interaction
+                .awaitModalSubmit({
+                  time: 3 * 60_000,
+                  filter: (i) => i.customId === modalId && i.user.id === authorId,
+                })
+                .catch(() => null);
+              if (!submitted) return false;
+
+              try {
+                const res = await applyRoleColorModalSubmit({
+                  submitted,
+                  guild: ctx.guild,
+                  member: submitted.member ?? ctx.member,
+                  role: activeRole,
+                  modTag: ctx.user?.tag,
+                });
+                if (res.error) {
+                  await submitted.reply({ content: res.error, flags: MessageFlags.Ephemeral }).catch(() => {});
+                  return false;
+                }
+                await submitted.deferUpdate().catch(() => {});
+                activeView.setState({ role: res.role });
+                if (activeView.message?.editable) {
+                  await activeView.message.edit(activeView.toPayload()).catch(() => {});
+                }
+              } catch (err) {
+                log.error("Error en modal role color (info)", { err: err?.message ?? String(err) });
+                await submitted.reply({ content: "No se pudo actualizar el color del rol", flags: MessageFlags.Ephemeral }).catch(() => {});
+              }
+              return false;
             },
             page: ({ parts, state, setState }) => {
               const items = state.tab === "permissions" ? perms : (cachedUsers ?? []);
@@ -578,8 +750,67 @@ const data = {
         const isHolo = ctx.get("holografico") === "true";
 
         if (!rawPrimary && !rawSecondary && !isHolo) {
-          if (!formatRoleColorInfo(role).hasColor) return ctx.ephemeral("Este rol no tiene color asignado");
-          return ctx.send(buildRoleColorCard(role));
+          const canEditColor = await canEditRoleColor(ctx, role);
+          if (!formatRoleColorInfo(role).hasColor && !canEditColor) {
+            return ctx.ephemeral("Este rol no tiene color asignado");
+          }
+          if (!canEditColor) {
+            return ctx.send(buildRoleColorCard(role));
+          }
+
+          const authorId = ctx.user?.id;
+          const supportsEnhanced = Boolean(ctx.guild.features?.includes?.(GuildFeature.EnhancedRoleColors));
+          const colorView = new V2View({
+            authorId,
+            timeout: 3 * 60_000,
+            thirdPartyMode: "reject",
+            thirdPartyMessage: THIRD_PARTY_MESSAGE,
+            onEnd: "static",
+            state: { role },
+            render: ({ state, view, isEnded }) =>
+              buildRoleColorCard(state.role, {
+                controls: isEnded ? null : [{ customId: view.id("editcolor"), label: "Cambiar color", style: "danger" }],
+              }),
+            renderStatic: ({ state }) => buildRoleColorCard(state.role),
+            actions: {
+              editcolor: async ({ interaction, state, view: activeView }) => {
+                const modalId = activeView.id("colormodal", Date.now().toString(36));
+                await interaction.showModal(buildRoleColorModal(modalId, state.role, supportsEnhanced));
+
+                const submitted = await interaction
+                  .awaitModalSubmit({
+                    time: 3 * 60_000,
+                    filter: (i) => i.customId === modalId && i.user.id === authorId,
+                  })
+                  .catch(() => null);
+                if (!submitted) return false;
+
+                try {
+                  const res = await applyRoleColorModalSubmit({
+                    submitted,
+                    guild: ctx.guild,
+                    member: submitted.member ?? ctx.member,
+                    role: state.role,
+                    modTag: ctx.user?.tag,
+                  });
+                  if (res.error) {
+                    await submitted.reply({ content: res.error, flags: MessageFlags.Ephemeral }).catch(() => {});
+                    return false;
+                  }
+                  await submitted.deferUpdate().catch(() => {});
+                  activeView.setState({ role: res.role });
+                  if (activeView.message?.editable) {
+                    await activeView.message.edit(activeView.toPayload()).catch(() => {});
+                  }
+                } catch (err) {
+                  log.error("Error en modal role color", { err: err?.message ?? String(err) });
+                  await submitted.reply({ content: "No se pudo actualizar el color del rol", flags: MessageFlags.Ephemeral }).catch(() => {});
+                }
+                return false;
+              },
+            },
+          });
+          return colorView.send(ctx);
         }
 
         if (ctx.member?.id !== ctx.guild.ownerId && !ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {

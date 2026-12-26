@@ -32,7 +32,7 @@ const { parseDuration } = require("../../src/moderation");
 const { formatLanguageLabel, formatUptime, isValidImageAttachment, num } = require("../../src/shared/utils");
 const { THIRD_PARTY_MESSAGE } = require("../../src/shared/ui");
 
-let graloniumVersion = "0.4.0";
+let graloniumVersion = "0.6.1";
 try {
   graloniumVersion = require(path.resolve(path.dirname(require.resolve("gralonium")), "..", "package.json")).version;
 } catch {}
@@ -45,7 +45,7 @@ const log = new Logger("CMD_UTIL");
 
 const cleanVersion = (v) => `v${String(v ?? "").replace(/^v/i, "")}`;
 
-function buildCompactCard({ title, subtitle = null, body = null, footer = null, color = RED, thumbnailUrl = null, links = [] }) {
+function buildCompactCard({ title, subtitle = null, body = null, footer = null, color = RED, thumbnailUrl = null, thumbnailSize = "small", links = [] }) {
   const builder = new ComponentsV2Builder({ color });
   const header = subtitle
     ? `${V2Text.heading(title, 3, 180)}\n${V2Text.subtext(subtitle, 180)}`
@@ -55,10 +55,11 @@ function buildCompactCard({ title, subtitle = null, body = null, footer = null, 
   if (thumbnailUrl && body) {
     builder.addSection([header, body, footerLine].filter(Boolean), {
       thumbnail: thumbnailUrl,
+      thumbnailSize,
       fallbackToText: true,
     });
   } else {
-    builder.addSection([header], { thumbnail: thumbnailUrl, fallbackToText: true });
+    builder.addSection([header], { thumbnail: thumbnailUrl, thumbnailSize, fallbackToText: true });
     if (body) {
       builder.addSpacer("small");
       builder.addText(body);

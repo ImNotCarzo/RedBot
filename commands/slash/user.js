@@ -17,7 +17,7 @@ const {
   formatRoleColorInfo,
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
-const { buildImageCard, buildListCard, slicePage } = require("../../src/shared/ui");
+const { buildImageCard, buildListCard, canUseCollapsible, sendWithCollapsibleFallback, slicePage } = require("../../src/shared/ui");
 const { checkTargetChannelAccess } = require("../../src/shared/utils");
 const { resolveMemberFlexible: resolveMember } = require("../../src/adapter");
 const { RED, DARK, BADGE_NAMES, USER_APP_CONFIG } = require("../../src/config");
@@ -213,7 +213,7 @@ async function sendMemberListCommand(ctx, { logName, getItems, emptyMessage, ren
   }
 }
 
-function buildUserInfoCard({ user, member = null, color = RED } = {}) {
+function buildUserInfoCard({ user, member = null, color = RED, useCollapsible = canUseCollapsible() } = {}) {
   const createdTs = Math.floor(user.createdTimestamp / 1000);
   const insignias = formatUserBadges(user);
   const roleColorInfo = member?.roles?.color ? formatRoleColorInfo(member.roles.color) : null;
@@ -244,8 +244,17 @@ function buildUserInfoCard({ user, member = null, color = RED } = {}) {
     );
   }
 
-  for (const field of buildExtendedFields(member, user)) {
-    builder.addSeparator("small").addText(`**${field.name}**\n${field.value}`);
+  const extendedFields = buildExtendedFields(member, user);
+  if (extendedFields.length > 0 && useCollapsible) {
+    builder.addCollapsible((c) => {
+      for (const field of extendedFields) {
+        c.addItem(field.name, field.value, { expanded: false });
+      }
+    });
+  } else {
+    for (const field of extendedFields) {
+      builder.addSeparator("small").addText(`**${field.name}**\n${field.value}`);
+    }
   }
 
   return builder;
@@ -386,7 +395,7 @@ const data = {
                 ? buildRolesCard(fullMember, user, sliced.items, sliced.pageIndex, sliced.totalPages, { controls })
                 : buildPermsCard(user, sliced.items, sliced.pageIndex, sliced.totalPages, colorRol, { controls });
             } else {
-              builder = buildUserInfoCard({ user, member: fullMember, color: colorRol });
+              builder = buildUserInfoCard({ user, member: fullMember, color: colorRol, useCollapsible: Boolean(state.useCollapsible) });
             }
 
             if (!isEnded) {
@@ -411,7 +420,7 @@ const data = {
             timeout: 5 * 60_000,
             thirdPartyMode: "ephemeral-view",
             onEnd: "static",
-            state: { tab: "info", avType: "server", pageIndex: 0 },
+            state: { tab: "info", avType: "server", pageIndex: 0, useCollapsible: canUseCollapsible() },
             render: renderView,
             renderStatic: (args) => renderView({ ...args, isEnded: true }),
             actions: {
@@ -448,7 +457,13 @@ const data = {
             },
           });
 
-          await userView.send(ctx);
+          await sendWithCollapsibleFallback(
+            (useCollapsible) => {
+              userView.setState({ useCollapsible });
+              return userView.send(ctx);
+            },
+            ({ useCollapsible }) => useCollapsible
+          );
         } catch (err) {
           log.error("Error en user info", { err: err?.message ?? String(err) });
           return handleCommandError(ctx, err);

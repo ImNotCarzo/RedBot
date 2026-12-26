@@ -49,6 +49,7 @@ const botOptions = {
   guildOnly: false,
   replyOnPrefix: true,
   bindProcessHandlers: false,
+  retryOnRateLimit: true,
 };
 
 const dbOptions = {

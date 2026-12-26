@@ -1,18 +1,10 @@
-const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2Text, V2View } = require("gralonium");
+const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2ModalBuilder, V2Text, V2View } = require("gralonium");
 const {
   AutoModerationActionType,
   AutoModerationRuleTriggerType,
-  ChannelSelectMenuBuilder,
   ChannelType,
-  CheckboxGroupBuilder,
-  CheckboxGroupOptionBuilder,
   EmbedBuilder,
-  LabelBuilder,
   MessageFlags,
-  ModalBuilder,
-  RadioGroupBuilder,
-  RadioGroupOptionBuilder,
-  RoleSelectMenuBuilder,
 } = require("discord.js");
 const { Logger, buildActionCard, createListPaginator, avatarUrl, failWith, noGuildReply, THINKING_TEXT } = require("../../src/runtime");
 const log = new Logger("CMD_MOD");
@@ -1041,69 +1033,53 @@ const data = {
           ? await updateAutomodConfig(ctx.guild.id, patch)
           : null) ?? (await getAutomodConfig(ctx.guild.id));
 
-        const buildAutomodFiltersModal = (modalId, currentCfg) => {
-          const chSelect = new ChannelSelectMenuBuilder()
-            .setCustomId("ignored_channels")
-            .setPlaceholder("Canales exentos del filtro...")
-            .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum)
-            .setMinValues(0)
-            .setMaxValues(10)
-            .setRequired(false);
-          if (currentCfg.ignoredChannels?.length) {
-            chSelect.setDefaultChannels(currentCfg.ignoredChannels.slice(0, 10));
-          }
-
-          const roleSelect = new RoleSelectMenuBuilder()
-            .setCustomId("ignored_roles")
-            .setPlaceholder("Roles exentos del filtro...")
-            .setMinValues(0)
-            .setMaxValues(10)
-            .setRequired(false);
-          if (currentCfg.ignoredRoles?.length) {
-            roleSelect.setDefaultRoles(currentCfg.ignoredRoles.slice(0, 10));
-          }
-
-          return new ModalBuilder()
-            .setCustomId(modalId)
-            .setTitle("Configurar AutoMod")
-            .addLabelComponents(
-              new LabelBuilder()
-                .setLabel("Filtros activos")
-                .setCheckboxGroupComponent(
-                  new CheckboxGroupBuilder()
-                    .setCustomId("filters")
-                    .setRequired(false)
-                    .setMinValues(0)
-                    .setMaxValues(5)
-                    .addOptions(
-                      new CheckboxGroupOptionBuilder().setLabel("AntiSpam").setValue("antiSpam").setDescription("Mensajes repetidos rápidos").setDefault(Boolean(currentCfg.antiSpam)),
-                      new CheckboxGroupOptionBuilder().setLabel("AntiInvites").setValue("antiInvites").setDescription("Invitaciones de Discord").setDefault(Boolean(currentCfg.antiInvites)),
-                      new CheckboxGroupOptionBuilder().setLabel("AntiLinks").setValue("antiLinks").setDescription("Enlaces externos http/https").setDefault(Boolean(currentCfg.antiLinks)),
-                      new CheckboxGroupOptionBuilder().setLabel("AntiCaps").setValue("antiCaps").setDescription("Exceso de mayúsculas").setDefault(Boolean(currentCfg.antiCaps)),
-                      new CheckboxGroupOptionBuilder().setLabel("AntiMentions").setValue("antiMentions").setDescription("Menciones masivas (>=5)").setDefault(Boolean(currentCfg.antiMentions))
-                    )
-                ),
-              new LabelBuilder()
-                .setLabel("Sanción por infracción")
-                .setRadioGroupComponent(
-                  new RadioGroupBuilder()
-                    .setCustomId("action")
-                    .setRequired(true)
-                    .addOptions(
-                      new RadioGroupOptionBuilder().setLabel("Solo borrar mensaje").setValue("delete").setDefault(currentCfg.action === "delete"),
-                      new RadioGroupOptionBuilder().setLabel("Borrar + Warn").setValue("warn").setDefault(!currentCfg.action || currentCfg.action === "warn"),
-                      new RadioGroupOptionBuilder().setLabel("Borrar + Mute 5m").setValue("mute").setDefault(currentCfg.action === "mute"),
-                      new RadioGroupOptionBuilder().setLabel("Borrar + Kick").setValue("kick").setDefault(currentCfg.action === "kick")
-                    )
-                ),
-              new LabelBuilder()
-                .setLabel("Canales ignorados (opcional)")
-                .setChannelSelectMenuComponent(chSelect),
-              new LabelBuilder()
-                .setLabel("Roles ignorados (opcional)")
-                .setRoleSelectMenuComponent(roleSelect)
-            );
-        };
+        const buildAutomodFiltersModal = (modalId, currentCfg) =>
+          new V2ModalBuilder({ customId: modalId, title: "Configurar AutoMod" })
+            .addCheckboxGroup({
+              label: "Filtros activos",
+              customId: "filters",
+              required: false,
+              minValues: 0,
+              maxValues: 5,
+              options: [
+                { label: "AntiSpam", value: "antiSpam", description: "Mensajes repetidos rápidos", default: Boolean(currentCfg.antiSpam) },
+                { label: "AntiInvites", value: "antiInvites", description: "Invitaciones de Discord", default: Boolean(currentCfg.antiInvites) },
+                { label: "AntiLinks", value: "antiLinks", description: "Enlaces externos http/https", default: Boolean(currentCfg.antiLinks) },
+                { label: "AntiCaps", value: "antiCaps", description: "Exceso de mayúsculas", default: Boolean(currentCfg.antiCaps) },
+                { label: "AntiMentions", value: "antiMentions", description: "Menciones masivas (>=5)", default: Boolean(currentCfg.antiMentions) },
+              ],
+            })
+            .addRadioGroup({
+              label: "Sanción por infracción",
+              customId: "action",
+              required: true,
+              options: [
+                { label: "Solo borrar mensaje", value: "delete", default: currentCfg.action === "delete" },
+                { label: "Borrar + Warn", value: "warn", default: !currentCfg.action || currentCfg.action === "warn" },
+                { label: "Borrar + Mute 5m", value: "mute", default: currentCfg.action === "mute" },
+                { label: "Borrar + Kick", value: "kick", default: currentCfg.action === "kick" },
+              ],
+            })
+            .addChannelSelect({
+              label: "Canales ignorados (opcional)",
+              customId: "ignored_channels",
+              placeholder: "Canales exentos del filtro...",
+              channelTypes: [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum],
+              minValues: 0,
+              maxValues: 10,
+              required: false,
+              ...(currentCfg.ignoredChannels?.length ? { defaultChannels: currentCfg.ignoredChannels.slice(0, 10) } : {}),
+            })
+            .addRoleSelect({
+              label: "Roles ignorados (opcional)",
+              customId: "ignored_roles",
+              placeholder: "Roles exentos del filtro...",
+              minValues: 0,
+              maxValues: 10,
+              required: false,
+              ...(currentCfg.ignoredRoles?.length ? { defaultRoles: currentCfg.ignoredRoles.slice(0, 10) } : {}),
+            })
+            .build();
 
         const renderAutomodCard = ({ state, view, isEnded }) => {
           const currentCfg = state.cfg;
@@ -1169,10 +1145,11 @@ const data = {
                 .catch(() => null);
               if (!submitted) return false;
 
-              const selectedFilters = new Set(submitted.fields.getCheckboxGroup("filters") ?? []);
-              const selectedAction = submitted.fields.getRadioGroup("action") || state.cfg.action;
-              const chCol = submitted.fields.getSelectedChannels("ignored_channels", false);
-              const roleCol = submitted.fields.getSelectedRoles("ignored_roles", false);
+              const fields = V2ModalBuilder.extractFields(submitted);
+              const selectedFilters = new Set(Array.isArray(fields.filters) ? fields.filters : []);
+              const selectedAction = fields.action || state.cfg.action;
+              const chIds = Array.isArray(fields.ignored_channels) ? fields.ignored_channels : [];
+              const roleIds = Array.isArray(fields.ignored_roles) ? fields.ignored_roles : [];
 
               const nextPatch = {
                 antiSpam: selectedFilters.has("antiSpam"),
@@ -1181,8 +1158,8 @@ const data = {
                 antiCaps: selectedFilters.has("antiCaps"),
                 antiMentions: selectedFilters.has("antiMentions"),
                 action: selectedAction,
-                ignoredChannels: chCol ? [...chCol.keys()].slice(0, 20) : [],
-                ignoredRoles: roleCol ? [...roleCol.keys()].filter((id) => id !== ctx.guild.id).slice(0, 20) : [],
+                ignoredChannels: chIds.slice(0, 20),
+                ignoredRoles: roleIds.filter((id) => id !== ctx.guild.id).slice(0, 20),
               };
 
               const saved = await updateAutomodConfig(ctx.guild.id, nextPatch);
@@ -1504,11 +1481,12 @@ const data = {
                   .catch(() => null);
                 if (!submitted) return false;
 
-                const nextName = submitted.fields.getTextInputValue("name")?.trim().slice(0, 100) || state.spec.name;
-                const nextMsg = submitted.fields.getTextInputValue("custom_message")?.trim().slice(0, 150) ?? "";
-                const chosenActions = new Set(submitted.fields.getCheckboxGroup("actions") ?? []);
-                const rolesCol = submitted.fields.getSelectedRoles("exempt_roles", false);
-                const chCol = submitted.fields.getSelectedChannels("exempt_channels", false);
+                const fields = V2ModalBuilder.extractFields(submitted);
+                const nextName = String(fields.name ?? "").trim().slice(0, 100) || state.spec.name;
+                const nextMsg = String(fields.custom_message ?? "").trim().slice(0, 150);
+                const chosenActions = new Set(Array.isArray(fields.actions) ? fields.actions : []);
+                const roleIds = Array.isArray(fields.exempt_roles) ? fields.exempt_roles : [];
+                const chIds = Array.isArray(fields.exempt_channels) ? fields.exempt_channels : [];
 
                 const canTimeout =
                   state.spec.triggerType === AutoModerationRuleTriggerType.Keyword ||
@@ -1523,8 +1501,8 @@ const data = {
                   timeoutSeconds: canTimeout && chosenActions.has("timeout")
                     ? (state.spec.timeoutSeconds || 300)
                     : null,
-                  exemptRoleIds: rolesCol ? [...rolesCol.keys()].filter((id) => id !== guild.id).slice(0, 20) : [],
-                  exemptChannelIds: chCol ? [...chCol.keys()].slice(0, 50) : [],
+                  exemptRoleIds: roleIds.filter((id) => id !== guild.id).slice(0, 20),
+                  exemptChannelIds: chIds.slice(0, 50),
                 };
                 if (!nextSpec.blockMessage && !nextSpec.sendAlert && !nextSpec.timeoutSeconds) {
                   nextSpec.blockMessage = true;

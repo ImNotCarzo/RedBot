@@ -2,17 +2,10 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  CheckboxBuilder,
-  LabelBuilder,
   MessageFlags,
-  ModalBuilder,
   PermissionFlagsBits,
-  RadioGroupBuilder,
-  RadioGroupOptionBuilder,
-  TextInputBuilder,
-  TextInputStyle,
 } = require("discord.js");
-const { ComponentsV2Builder, V2Text } = require("gralonium");
+const { ComponentsV2Builder, V2ModalBuilder, V2Text } = require("gralonium");
 const { generateText, generateVision, transcribeMedia } = require("./ai");
 const { getMessageText } = require("./adapter");
 const { GREEN, RED, YELLOW } = require("./config");
@@ -224,45 +217,36 @@ async function handleRemindContext(client, interaction) {
   const preview = V2Text.clip(getMessageText(targetMsg) || "(Mensaje sin texto)", 140);
   const modalId = `ctx_remind:${targetMsg.id}:${Date.now().toString(36)}`;
 
-  const modal = new ModalBuilder()
-    .setCustomId(modalId)
-    .setTitle("Recordar mensaje")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("¿Cuándo quieres el recordatorio?")
-        .setRadioGroupComponent(
-          new RadioGroupBuilder()
-            .setCustomId("preset")
-            .setRequired(true)
-            .addOptions(
-              new RadioGroupOptionBuilder().setLabel("En 15 minutos").setValue("15m").setDefault(true),
-              new RadioGroupOptionBuilder().setLabel("En 1 hora").setValue("1h"),
-              new RadioGroupOptionBuilder().setLabel("Mañana (24 horas)").setValue("24h"),
-              new RadioGroupOptionBuilder().setLabel("Tiempo personalizado (escríbelo abajo)").setValue("custom")
-            )
-        ),
-      new LabelBuilder()
-        .setLabel("Tiempo personalizado")
-        .setDescription("Solo si elegiste la opción personalizada")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("custom_time")
-            .setStyle(TextInputStyle.Short)
-            .setRequired(false)
-            .setMaxLength(16)
-            .setPlaceholder("Ej: 30m, 4h, 2d")
-        ),
-      new LabelBuilder()
-        .setLabel("Nota adicional (opcional)")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("note")
-            .setStyle(TextInputStyle.Paragraph)
-            .setRequired(false)
-            .setMaxLength(250)
-            .setPlaceholder("Ej: Responder a este mensaje")
-        )
-    );
+  const modal = new V2ModalBuilder({ customId: modalId, title: "Recordar mensaje" })
+    .addRadioGroup({
+      label: "¿Cuándo quieres el recordatorio?",
+      customId: "preset",
+      required: true,
+      options: [
+        { label: "En 15 minutos", value: "15m", default: true },
+        { label: "En 1 hora", value: "1h" },
+        { label: "Mañana (24 horas)", value: "24h" },
+        { label: "Tiempo personalizado (escríbelo abajo)", value: "custom" },
+      ],
+    })
+    .addTextInput({
+      label: "Tiempo personalizado",
+      description: "Solo si elegiste la opción personalizada",
+      customId: "custom_time",
+      style: "short",
+      required: false,
+      maxLength: 16,
+      placeholder: "Ej: 30m, 4h, 2d",
+    })
+    .addTextInput({
+      label: "Nota adicional (opcional)",
+      customId: "note",
+      style: "paragraph",
+      required: false,
+      maxLength: 250,
+      placeholder: "Ej: Responder a este mensaje",
+    })
+    .build();
 
   await interaction.showModal(modal);
 
@@ -276,9 +260,10 @@ async function handleRemindContext(client, interaction) {
 
   await submitted.deferReply({ flags: MessageFlags.Ephemeral });
 
-  const preset = submitted.fields.getRadioGroup("preset");
-  const customTime = submitted.fields.getTextInputValue("custom_time")?.trim() ?? "";
-  const note = submitted.fields.getTextInputValue("note")?.trim() ?? "";
+  const fields = V2ModalBuilder.extractFields(submitted);
+  const preset = fields.preset;
+  const customTime = String(fields.custom_time ?? "").trim();
+  const note = String(fields.note ?? "").trim();
 
   const durationStr = preset === "custom" ? customTime : preset;
   const duration = parseDuration(durationStr);
@@ -479,24 +464,26 @@ async function handleModDossierContext(interaction) {
 
           const isKick = btn.customId === ids.kick;
           const modalId = `modctx_modal:${isKick ? "kick" : "warn"}:${btn.id}`;
-          const modal = new ModalBuilder()
-            .setCustomId(modalId)
-            .setTitle(isKick ? `Expulsar a ${V2Text.clip(targetUser.username, 25)}` : `Advertir a ${V2Text.clip(targetUser.username, 25)}`)
-            .addLabelComponents(
-              new LabelBuilder()
-                .setLabel("Razón")
-                .setTextInputComponent(
-                  new TextInputBuilder()
-                    .setCustomId("razon")
-                    .setStyle(TextInputStyle.Paragraph)
-                    .setRequired(true)
-                    .setMaxLength(300)
-                    .setPlaceholder("Escribe el motivo...")
-                ),
-              new LabelBuilder()
-                .setLabel("Notificar al usuario por DM")
-                .setCheckboxComponent(new CheckboxBuilder().setCustomId("notify_dm").setDefault(true))
-            );
+          const modal = new V2ModalBuilder({
+            customId: modalId,
+            title: isKick
+              ? `Expulsar a ${V2Text.clip(targetUser.username, 25)}`
+              : `Advertir a ${V2Text.clip(targetUser.username, 25)}`,
+          })
+            .addTextInput({
+              label: "Razón",
+              customId: "razon",
+              style: "paragraph",
+              required: true,
+              maxLength: 300,
+              placeholder: "Escribe el motivo...",
+            })
+            .addCheckbox({
+              label: "Notificar al usuario por DM",
+              customId: "notify_dm",
+              default: true,
+            })
+            .build();
 
           await btn.showModal(modal);
           const sub = await btn
@@ -507,8 +494,9 @@ async function handleModDossierContext(interaction) {
             .catch(() => null);
           if (!sub) return;
 
-          const reason = sub.fields.getTextInputValue("razon")?.trim() || "Sin razón";
-          const notifyDm = sub.fields.getCheckbox("notify_dm");
+          const fields = V2ModalBuilder.extractFields(sub);
+          const reason = String(fields.razon ?? "").trim() || "Sin razón";
+          const notifyDm = Boolean(fields.notify_dm);
           const currentPerms = sub.memberPermissions ?? btn.memberPermissions ?? interaction.member.permissions;
 
           if (isKick) {

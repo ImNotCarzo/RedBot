@@ -1,12 +1,5 @@
 const {
-  CheckboxGroupBuilder,
-  CheckboxGroupOptionBuilder,
   PermissionFlagsBits,
-  ModalBuilder,
-  LabelBuilder,
-  TextInputBuilder,
-  TextInputStyle,
-  FileUploadBuilder,
   Routes,
 } = require("discord.js");
 const {
@@ -16,6 +9,7 @@ const {
   Plugins,
   ComponentsV2Builder,
   MessageFlags,
+  V2ModalBuilder,
   V2Text,
   V2View,
 } = require("gralonium");
@@ -197,58 +191,55 @@ function buildCustomBotStatusCard(me, guild, { isEnded = false, controls = null,
   return builder;
 }
 
-function buildCustomBotModal(modalId) {
-  return new ModalBuilder()
-    .setCustomId(modalId)
-    .setTitle("Perfil en el servidor")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("Apodo")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("apodo")
-            .setStyle(TextInputStyle.Short)
-            .setMaxLength(32)
-            .setRequired(false)
-            .setPlaceholder("Dejar vacío para no cambiar")
-        ),
-      new LabelBuilder()
-        .setLabel("Biografía")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("biografia")
-            .setStyle(TextInputStyle.Paragraph)
-            .setMaxLength(190)
-            .setRequired(false)
-            .setPlaceholder("Dejar vacío para no cambiar")
-        ),
-      new LabelBuilder()
-        .setLabel("Avatar")
-        .setFileUploadComponent(
-          new FileUploadBuilder()
-            .setCustomId("avatar")
-            .setMaxValues(1)
-            .setRequired(false)
-        ),
-      new LabelBuilder()
-        .setLabel("Banner")
-        .setFileUploadComponent(
-          new FileUploadBuilder()
-            .setCustomId("banner")
-            .setMaxValues(1)
-            .setRequired(false)
-        ),
-      new LabelBuilder()
-        .setLabel("Color")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("color")
-            .setStyle(TextInputStyle.Short)
-            .setMaxLength(16)
-            .setRequired(false)
-            .setPlaceholder("Ej: #5865f2 (vacío para no cambiar)")
-        )
-    );
+function resolvePickedBotColor(pickedColorInt, currentBotColor = null) {
+  if (typeof pickedColorInt !== "number" || !Number.isInteger(pickedColorInt)) return undefined;
+  if (pickedColorInt < 0 || pickedColorInt > 0xffffff) return undefined;
+  const hex = `#${pickedColorInt.toString(16).padStart(6, "0")}`;
+  if (currentBotColor && hex.toLowerCase() === String(currentBotColor).toLowerCase()) {
+    return undefined;
+  }
+  return hex;
+}
+
+function buildCustomBotModal(modalId, currentBotColor = null) {
+  return new V2ModalBuilder({ customId: modalId, title: "Perfil en el servidor" })
+    .addTextInput({
+      label: "Apodo",
+      customId: "apodo",
+      style: "short",
+      maxLength: 32,
+      required: false,
+      placeholder: "Dejar vacío para no cambiar",
+    })
+    .addTextInput({
+      label: "Biografía",
+      customId: "biografia",
+      style: "paragraph",
+      maxLength: 190,
+      required: false,
+      placeholder: "Dejar vacío para no cambiar",
+    })
+    .addFileUpload({
+      label: "Avatar",
+      customId: "avatar",
+      maxValues: 1,
+      required: false,
+      fileTypes: ["image"],
+    })
+    .addFileUpload({
+      label: "Banner",
+      customId: "banner",
+      maxValues: 1,
+      required: false,
+      fileTypes: ["image"],
+    })
+    .addColorPicker({
+      label: "Color",
+      customId: "color",
+      required: false,
+      ...(currentBotColor ? { defaultColor: currentBotColor } : {}),
+    })
+    .build();
 }
 
 async function applyCustomBotChanges({ guild, moderator, avatarAttachment, bannerAttachment, apodo, biografia, color }) {
@@ -338,27 +329,22 @@ async function applyCustomBotChanges({ guild, moderator, avatarAttachment, banne
 }
 
 function buildCustomBotResetModal(modalId) {
-  return new ModalBuilder()
-    .setCustomId(modalId)
-    .setTitle("Restablecer perfil del bot")
-    .addLabelComponents(
-      new LabelBuilder()
-        .setLabel("¿Qué campos deseas restablecer?")
-        .setCheckboxGroupComponent(
-          new CheckboxGroupBuilder()
-            .setCustomId("scopes")
-            .setRequired(true)
-            .setMinValues(1)
-            .setMaxValues(5)
-            .addOptions(
-              new CheckboxGroupOptionBuilder().setLabel("Avatar del servidor").setValue("avatar").setDefault(true),
-              new CheckboxGroupOptionBuilder().setLabel("Banner del servidor").setValue("banner").setDefault(true),
-              new CheckboxGroupOptionBuilder().setLabel("Biografía del servidor").setValue("biografia").setDefault(true),
-              new CheckboxGroupOptionBuilder().setLabel("Apodo del servidor").setValue("apodo").setDefault(true),
-              new CheckboxGroupOptionBuilder().setLabel("Color del bot").setValue("color").setDefault(true)
-            )
-        )
-    );
+  return new V2ModalBuilder({ customId: modalId, title: "Restablecer perfil del bot" })
+    .addCheckboxGroup({
+      label: "¿Qué campos deseas restablecer?",
+      customId: "scopes",
+      required: true,
+      minValues: 1,
+      maxValues: 5,
+      options: [
+        { label: "Avatar del servidor", value: "avatar", default: true },
+        { label: "Banner del servidor", value: "banner", default: true },
+        { label: "Biografía del servidor", value: "biografia", default: true },
+        { label: "Apodo del servidor", value: "apodo", default: true },
+        { label: "Color del bot", value: "color", default: true },
+      ],
+    })
+    .build();
 }
 
 async function applyCustomBotResetScopes({ guild, moderator, scopes = ["avatar", "banner", "biografia", "apodo", "color"] }) {
@@ -501,9 +487,9 @@ async function sendCustomBotPanel(ctx) {
     },
     renderStatic: ({ state }) => buildCustomBotStatusCard(state.me, guild, { isEnded: true, botColor: state.botColor }),
     actions: {
-      editar: async ({ interaction, view: activeView }) => {
+      editar: async ({ interaction, state, view: activeView }) => {
         const modalId = activeView.id("modal", Date.now().toString(36));
-        await interaction.showModal(buildCustomBotModal(modalId));
+        await interaction.showModal(buildCustomBotModal(modalId, state.botColor));
 
         const submitted = await interaction
           .awaitModalSubmit({
@@ -513,13 +499,14 @@ async function sendCustomBotPanel(ctx) {
           .catch(() => null);
         if (!submitted) return false;
 
-        const rawNick = submitted.fields.getTextInputValue("apodo")?.trim?.() ?? "";
-        const rawBio = submitted.fields.getTextInputValue("biografia")?.trim?.() ?? "";
-        const rawColor = submitted.fields.getTextInputValue("color")?.trim?.() ?? "";
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const rawNick = String(fields.apodo ?? "").trim();
+        const rawBio = String(fields.biografia ?? "").trim();
+        const resolvedColor = resolvePickedBotColor(fields.color, state.botColor);
         const avatarAttachment = submitted.fields.getUploadedFiles("avatar")?.first?.() ?? null;
         const bannerAttachment = submitted.fields.getUploadedFiles("banner")?.first?.() ?? null;
 
-        if (!rawNick && !rawBio && !rawColor && !avatarAttachment && !bannerAttachment) {
+        if (!rawNick && !rawBio && !resolvedColor && !avatarAttachment && !bannerAttachment) {
           await submitted.reply({ content: "No modificaste ningún campo.", flags: MessageFlags.Ephemeral }).catch(() => {});
           return false;
         }
@@ -537,7 +524,7 @@ async function sendCustomBotPanel(ctx) {
               bannerAttachment,
               apodo: rawNick || undefined,
               biografia: rawBio || undefined,
-              color: rawColor || undefined,
+              color: resolvedColor,
             }),
           logLabel: "Error en modal custombot",
           fallbackError: "No se pudo actualizar el perfil del bot",
@@ -555,7 +542,8 @@ async function sendCustomBotPanel(ctx) {
           .catch(() => null);
         if (!submitted) return false;
 
-        const scopes = submitted.fields.getCheckboxGroup("scopes") ?? [];
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const scopes = Array.isArray(fields.scopes) ? fields.scopes : [];
         return handleCustomBotModalAction({
           submitted,
           ctx,
