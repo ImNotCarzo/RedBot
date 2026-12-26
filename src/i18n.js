@@ -1077,6 +1077,9 @@ const EXACT_ES_TO_EN = {
   "Mención": "Mention",
   "No hay recompensas por invitaciones configuradas.": "No invite rewards configured.",
   "Recompensas por invitaciones": "Invite rewards",
+  // Phase 2A API parity
+  "Invalid panel color (use #RRGGBB hex or null).": "Invalid panel color (use #RRGGBB hex or null).",
+  "Invalid mentionRoleId": "Invalid mentionRoleId",
 };
 
 const LANG_NAME_ES_TO_EN = {

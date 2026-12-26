@@ -155,6 +155,15 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
     if (typeof body.panelPlaceholder === "string" && body.panelPlaceholder.trim()) {
       patch.panelPlaceholder = body.panelPlaceholder.trim().slice(0, 100);
     }
+    if (typeof body.formEnabled === "boolean") {
+      patch.formEnabled = body.formEnabled;
+    }
+    if (Array.isArray(body.formQuestions)) {
+      patch.formQuestions = body.formQuestions
+        .map((q) => String(q ?? "").trim().slice(0, 45))
+        .filter(Boolean)
+        .slice(0, 3);
+    }
     if (body.categories !== undefined) {
       patch.categories = parseTicketMenuOptions(body.categories, guild);
     }

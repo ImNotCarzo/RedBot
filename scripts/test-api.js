@@ -1221,6 +1221,140 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
   return { baselineDemotedStatus };
 }
 
+async function verifyDashboardV050Parity(currentApi, envCtrl) {
+  const { mockClient, silentLogger, resetStores, setTestEnv } = envCtrl;
+  setTestEnv({});
+  const bearerHeader = { Authorization: `Bearer ${TEST_API_KEY}` };
+  const configBase = {
+    API_HOST: "127.0.0.1",
+    TRUST_PROXY: true,
+    API_KEY: TEST_API_KEY,
+    CLIENT_ID: TEST_CLIENT_ID,
+    CLIENT_SECRET: TEST_CLIENT_SECRET,
+    SESSION_SECRET: TEST_SESSION_SECRET,
+    OAUTH_REDIRECT_URI: "http://127.0.0.1/api/oauth/callback",
+    DASHBOARD_URL: "https://redbot.me/dashboard/tickets",
+  };
+  const { ReactionRolePanel, SocialFeed } = require(path.join(ROOT, "src/database"));
+  const feedsMod = require(path.join(ROOT, "src/feeds"));
+  const origRrFindOne = ReactionRolePanel.findOne;
+  const origRrCount = ReactionRolePanel.countDocuments;
+  const origRrFind = ReactionRolePanel.find;
+  const origRrUpdate = ReactionRolePanel.findOneAndUpdate;
+  const origFeedFindOne = SocialFeed.findOne;
+  const origFeedCount = SocialFeed.countDocuments;
+  const origFeedUpdate = SocialFeed.findOneAndUpdate;
+  const origFetchLatest = feedsMod.fetchLatestForFeed;
+
+  const makeQ = (val) => ({
+    select() { return this; },
+    sort() { return this; },
+    lean: async () => val,
+    then(res, rej) { return Promise.resolve(val).then(res, rej); },
+  });
+
+  resetStores();
+  const rrSaved = [];
+  const feedSaved = [];
+  ReactionRolePanel.findOne = () => makeQ(null);
+  ReactionRolePanel.countDocuments = async () => 0;
+  ReactionRolePanel.find = () => makeQ([]);
+  ReactionRolePanel.findOneAndUpdate = (_filter, update) => {
+    const doc = { panelId: "juegos", channelId: TEXT_CH_ID, ...update.$set };
+    rrSaved.push(doc);
+    return makeQ(doc);
+  };
+  SocialFeed.findOne = () => makeQ(null);
+  SocialFeed.countDocuments = async () => 0;
+  SocialFeed.findOneAndUpdate = (filter, update) => {
+    const doc = { _id: "656565656565656565656565", platform: filter.platform, account: filter.account, ...update.$set };
+    feedSaved.push(doc);
+    return makeQ(doc);
+  };
+  feedsMod.fetchLatestForFeed = async () => null;
+
+  const port = await getFreePort();
+  await currentApi.startApi(mockClient, { ...configBase, API_PORT: port }, silentLogger);
+  try {
+    const tHeaders = { ...bearerHeader, "X-Forwarded-For": "10.2.0.1" };
+    // 1. Tickets formEnabled + formQuestions sanitization (max 3, trim, <=45 chars)
+    const rTktForm = await httpRequest(port, {
+      method: "PUT",
+      path: `/api/tickets/${GUILD_ALLOWED}/config`,
+      headers: tHeaders,
+      body: {
+        formEnabled: true,
+        formQuestions: ["Motivo", "   ", "Una pregunta muy larga que supera los cuarenta y cinco caracteres permitidos", "Prioridad", "Extra ignorada"],
+      },
+    });
+    assertCondition(rTktForm.status === 200, `Tickets form config esperado 200, obtuvo ${rTktForm.status}`);
+    assertCondition(
+      rTktForm.json?.ticketConfig?.formEnabled === true &&
+      Array.isArray(rTktForm.json?.ticketConfig?.formQuestions) &&
+      rTktForm.json.ticketConfig.formQuestions.length === 3 &&
+      rTktForm.json.ticketConfig.formQuestions[1].length <= 45,
+      `Tickets form sanitization incorrecta: ${JSON.stringify(rTktForm.json?.ticketConfig)}`
+    );
+
+    // 2. Reaction Roles displayType=select + color hex validation
+    const rRrBadColor = await httpRequest(port, {
+      method: "POST",
+      path: `/api/dashboard/${GUILD_ALLOWED}/reaction-roles`,
+      headers: tHeaders,
+      body: { panelId: "juegos", color: "not-a-hex", displayType: "select", entries: [] },
+    });
+    assertCondition(rRrBadColor.status === 400, `RR color inválido esperado 400, obtuvo ${rRrBadColor.status}`);
+
+    const rRrOk = await httpRequest(port, {
+      method: "POST",
+      path: `/api/dashboard/${GUILD_ALLOWED}/reaction-roles`,
+      headers: tHeaders,
+      body: { panelId: "juegos", color: "#23A55A", displayType: "select", title: "Roles", entries: [] },
+    });
+    assertCondition(
+      rRrOk.status === 200 &&
+      rRrOk.json?.panel?.displayType === "select" &&
+      rRrOk.json?.panel?.color === "#23a55a" &&
+      rrSaved[0]?.displayType === "select" &&
+      rrSaved[0]?.color === "#23a55a",
+      `RR select/color respuesta inválida: ${JSON.stringify(rRrOk.json)}`
+    );
+
+    // 3. Feeds mentionRoleId validation (reject @everyone, accept ROLE_ID)
+    const rFeedBad = await httpRequest(port, {
+      method: "POST",
+      path: `/api/dashboard/${GUILD_ALLOWED}/feeds`,
+      headers: tHeaders,
+      body: { platform: "youtube", account: "@redbot", channelId: TEXT_CH_ID, mentionRoleId: GUILD_ALLOWED },
+    });
+    assertCondition(rFeedBad.status === 400, `Feed mentionRoleId @everyone esperado 400, obtuvo ${rFeedBad.status}`);
+
+    const rFeedOk = await httpRequest(port, {
+      method: "POST",
+      path: `/api/dashboard/${GUILD_ALLOWED}/feeds`,
+      headers: tHeaders,
+      body: { platform: "youtube", account: "@redbot", channelId: TEXT_CH_ID, mentionRoleId: ROLE_ID },
+    });
+    assertCondition(
+      rFeedOk.status === 200 &&
+      rFeedOk.json?.feed?.mentionRoleId === ROLE_ID &&
+      feedSaved[0]?.mentionRoleId === ROLE_ID,
+      `Feed mentionRoleId respuesta inválida: ${JSON.stringify(rFeedOk.json)}`
+    );
+  } finally {
+    await currentApi.stopApi();
+    ReactionRolePanel.findOne = origRrFindOne;
+    ReactionRolePanel.countDocuments = origRrCount;
+    ReactionRolePanel.find = origRrFind;
+    ReactionRolePanel.findOneAndUpdate = origRrUpdate;
+    SocialFeed.findOne = origFeedFindOne;
+    SocialFeed.countDocuments = origFeedCount;
+    SocialFeed.findOneAndUpdate = origFeedUpdate;
+    feedsMod.fetchLatestForFeed = origFetchLatest;
+    resetStores();
+  }
+}
+
 async function runApiTests({ verbose = false } = {}) {
   const envCtrl = installApiMocks();
   try {
@@ -1247,6 +1381,7 @@ async function runApiTests({ verbose = false } = {}) {
     const splitChecks = await verifySplitModuleSingletons(envCtrl);
     const b3LogoutCheck = await verifyB3LogoutPostOnly(currentApi, baselineApi, envCtrl);
     const b3PermCheck = await verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl);
+    await verifyDashboardV050Parity(currentApi, envCtrl);
 
     const modeLabel = singletonInfo.isSplit ? "modular (src/api/)" : "monolito (src/api.js)";
     const vsLabel = baselineRun ? `vs ${BASELINE_COMMIT}: 0 diffs` : "sin historial git";

@@ -318,6 +318,8 @@ function serializePanel(doc) {
     messageId: doc.messageId ?? null,
     title: doc.title || "Roles",
     description: doc.description || "",
+    color: doc.color || null,
+    displayType: doc.displayType === "select" ? "select" : "buttons",
     mode: doc.mode || "normal",
     durationMs: doc.durationMs ?? null,
     entries: Array.isArray(doc.entries)
@@ -360,6 +362,7 @@ function serializeSocialFeed(doc) {
     platform: doc.platform,
     account: doc.account,
     channelId: doc.channelId,
+    mentionRoleId: doc.mentionRoleId || null,
     customMessage: doc.customMessage || "",
     isLive: Boolean(doc.isLive),
     lastItemId: doc.lastItemId ?? null,
@@ -510,6 +513,8 @@ async function handleGetSnapshot(res, guild) {
       automodConfig: { ...AUTOMOD_DEFAULTS, ...(cfgDoc?.automodConfig || {}) },
       ticketConfig: {
         enabled: Boolean(cfgDoc?.ticketConfig?.enabled),
+        formEnabled: Boolean(cfgDoc?.ticketConfig?.formEnabled),
+        formQuestions: Array.isArray(cfgDoc?.ticketConfig?.formQuestions) ? cfgDoc.ticketConfig.formQuestions : [],
         categoriesCount: Array.isArray(cfgDoc?.ticketConfig?.categories) ? cfgDoc.ticketConfig.categories.length : 0,
       },
       ticketStats: { open: openTickets, closed: closedTickets },
@@ -891,6 +896,15 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
     }
 
     const mode = VALID_RR_MODES.has(body.mode) ? body.mode : "normal";
+    const displayType = body.displayType === "select" ? "select" : "buttons";
+    let color = null;
+    if (body.color !== undefined && body.color !== null && String(body.color).trim() !== "") {
+      const normalized = sanitizeHexColor(body.color, null);
+      if (!normalized) {
+        return json(res, 400, { error: "Invalid panel color (use #RRGGBB hex or null)." });
+      }
+      color = normalized;
+    }
     let durationMs = null;
     if (mode === "temp") {
       const parsedMs = Number(body.durationMs) || 3_600_000;
@@ -959,6 +973,8 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
           channelId,
           title: String(body.title || `Roles: ${panelId}`).trim().slice(0, 200) || `Roles: ${panelId}`,
           description: String(body.description ?? "").trim().slice(0, 2000),
+          color,
+          displayType,
           mode,
           durationMs,
           entries: cleanEntries,
@@ -1469,6 +1485,15 @@ async function handleFeedsRoute(req, res, guild, itemId, action) {
     const targetCh = await getTextChannel(guild, body.channelId);
     if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
 
+    let mentionRoleId = null;
+    if (body.mentionRoleId !== undefined && body.mentionRoleId !== null && String(body.mentionRoleId).trim() !== "") {
+      const role = guild.roles?.cache?.get(String(body.mentionRoleId).trim()) ?? null;
+      if (!role || role.id === guild.id) {
+        return json(res, 400, { error: "Invalid mentionRoleId" });
+      }
+      mentionRoleId = role.id;
+    }
+
     const existing = await SocialFeed.findOne({ guildId, platform, account }).lean();
     if (!existing) {
       const count = await SocialFeed.countDocuments({ guildId, platform });
@@ -1484,6 +1509,7 @@ async function handleFeedsRoute(req, res, guild, itemId, action) {
       {
         $set: {
           channelId: targetCh.id,
+          mentionRoleId,
           customMessage: String(body.customMessage ?? "").trim().slice(0, 1000),
           lastItemId: latest?.itemId ?? existing?.lastItemId ?? null,
           isLive: Boolean(latest?.isLive),
