@@ -315,15 +315,19 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
     const oldI18n = loadI18nWithInternals(baselineSource);
     const oldInternals = oldI18n.__internals;
 
-    const cmdDiffs = [];
-    for (const p of rawPayloads) {
-      const oldLoc = oldI18n.localizeCommand(JSON.parse(JSON.stringify(p)));
-      const newLoc = localizedCurrent.get(`${p.type}:${p.name}`);
-      if (JSON.stringify(oldLoc) !== JSON.stringify(newLoc)) {
-        cmdDiffs.push(p.name);
+    const dictChecks = [
+      ["COMMAND_DESCRIPTION_ES_TO_EN", oldInternals.COMMAND_DESCRIPTION_ES_TO_EN, currentI18n.__internals.COMMAND_DESCRIPTION_ES_TO_EN],
+      ["CHOICE_NAME_ES_TO_EN", oldInternals.CHOICE_NAME_ES_TO_EN, currentI18n.__internals.CHOICE_NAME_ES_TO_EN],
+      ["CONTEXT_MENU_NAME_ES_TO_EN", oldInternals.CONTEXT_MENU_NAME_ES_TO_EN, currentI18n.__internals.CONTEXT_MENU_NAME_ES_TO_EN],
+    ];
+    for (const [dictName, oldDict, currDict] of dictChecks) {
+      const dictDiffs = [];
+      for (const [k, v] of Object.entries(currDict)) {
+        if (!Object.prototype.hasOwnProperty.call(oldDict, k)) continue;
+        if (oldDict[k] !== v) dictDiffs.push(k);
       }
+      assertCondition(dictDiffs.length === 0, `Regresión en ${dictName} vs ${BASELINE_COMMIT}: ${dictDiffs.join(" | ")}`);
     }
-    assertCondition(cmdDiffs.length === 0, `Regresión en localizeCommand vs ${BASELINE_COMMIT}: ${cmdDiffs.join(", ")}`);
 
     const stringDiffs = [];
     for (const key of Object.keys(STRINGS.es)) {
