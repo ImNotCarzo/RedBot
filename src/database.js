@@ -247,6 +247,8 @@ const reactionRolePanelSchema = new Schema({
   messageId:  { type: String, default: null },
   title:      { type: String, default: "Roles", maxlength: 200 },
   description:{ type: String, default: "", maxlength: 2000 },
+  color:      { type: String, default: null, maxlength: 16 },
+  displayType:{ type: String, enum: ["buttons", "select"], default: "buttons" },
   mode:       { type: String, enum: ["normal", "unique", "verify", "temp"], default: "normal" },
   durationMs: { type: Number, default: null },
   entries: [{

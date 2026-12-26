@@ -3,7 +3,7 @@ const { ComponentsV2Builder, V2Adaptive, V2ModalBuilder, V2Text, V2View } = requ
 const { RED } = require("./config");
 const { ReactionRolePanel, TempRole } = require("./database");
 const { getLang, logAction } = require("./guild");
-const { getCurrentLang } = require("./i18n");
+const { getCurrentLang, parseHexColorInt } = require("./i18n");
 const { Logger } = require("./runtime");
 const {
   canBotManageRole,
@@ -82,12 +82,36 @@ async function restoreTempRoles(client) {
   }
 }
 
+async function revokeTempRole({ guild, userId, roleId }) {
+  let removedFromMember = false;
+  const member = await guild.members.fetch(userId).catch(() => null);
+  if (member?.roles?.cache?.has(roleId)) {
+    await member.roles.remove(roleId, "Rol temporal revocado");
+    removedFromMember = true;
+  }
+  const key = tempRoleKey(guild.id, userId, roleId);
+  clearTimerMap(tempRoleTimers, key);
+  if (isDbReady()) {
+    await TempRole.deleteOne({ guildId: guild.id, userId, roleId }).catch(() => {});
+  }
+  return { ok: true, removedFromMember };
+}
+
 function stopTempRoleTimers() {
   clearTimerMap(tempRoleTimers);
 }
 
+function resolvePanelColor(panel) {
+  if (panel?.color) {
+    const parsed = parseHexColorInt(panel.color);
+    if (parsed !== null) return `#${parsed.toString(16).padStart(6, "0")}`;
+  }
+  return RED;
+}
+
 function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {}) {
-  const builder = new ComponentsV2Builder({ color: RED })
+  const panelColor = resolvePanelColor(panel);
+  const builder = new ComponentsV2Builder({ color: panelColor })
     .addText(`${V2Text.heading(panel.title || "Roles", 3, 200)}${panel.description ? `\n${panel.description}` : ""}`);
 
   if (panel.entries?.length) {
@@ -95,21 +119,38 @@ function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {})
     const lines = panel.entries.map((e) => `${e.emoji || "•"} **${e.label || `<@&${e.roleId}>`}** → <@&${e.roleId}>`);
     builder.addText(lines.join("\n"));
 
-    for (let i = 0; i < panel.entries.length; i += 5) {
-      const chunk = panel.entries.slice(i, i + 5);
-      builder.addSpacer("small").addButtonsRow(
-        chunk.map((entry) => {
+    if (panel.displayType === "select") {
+      builder.addSpacer("small").addSelectMenu({
+        customId: `rr_sel:${panel.panelId}`,
+        placeholder: "Selecciona un rol...",
+        options: panel.entries.slice(0, 25).map((entry) => {
           const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji)
             ? entry.emoji
             : null;
           return {
-            customId: `rr:${panel.panelId}:${entry.key}`,
+            label: V2Text.clip(entry.label || "Rol", 100),
+            value: entry.key,
             ...(safeEmoji ? { emoji: safeEmoji } : {}),
-            label: String(entry.label || "Rol").slice(0, 80),
-            style: "secondary",
           };
-        })
-      );
+        }),
+      });
+    } else {
+      for (let i = 0; i < panel.entries.length; i += 5) {
+        const chunk = panel.entries.slice(i, i + 5);
+        builder.addSpacer("small").addButtonsRow(
+          chunk.map((entry) => {
+            const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji)
+              ? entry.emoji
+              : null;
+            return {
+              customId: `rr:${panel.panelId}:${entry.key}`,
+              ...(safeEmoji ? { emoji: safeEmoji } : {}),
+              label: String(entry.label || "Rol").slice(0, 80),
+              style: "secondary",
+            };
+          })
+        );
+      }
     }
   }
 
@@ -273,15 +314,18 @@ function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, 
   const entries = Array.isArray(panel?.entries) ? panel.entries : [];
   const channelLabel = panel?.channelId ? `<#${panel.channelId}>` : V2Text.code("-");
   const modeLabel = panel?.mode || "normal";
+  const displayType = panel?.displayType === "select" ? "select" : "buttons";
+  const styleLabel = displayType === "select" ? (isEn ? "Menu" : "Menú") : (isEn ? "Buttons" : "Botones");
+  const colorLabel = resolvePanelColor(panel).toUpperCase();
 
-  const builder = new ComponentsV2Builder({ color: RED })
+  const builder = new ComponentsV2Builder({ color: resolvePanelColor(panel) })
     .addSection(
       [
         V2Text.heading(isEn ? `Role panel · ${panel.panelId}` : `Panel de roles · ${panel.panelId}`, 3, 200),
         V2Text.subtext(
           isEn
-            ? `Mode: ${modeLabel} · Channel: ${channelLabel} · Roles: ${entries.length}/25`
-            : `Modo: ${modeLabel} · Canal: ${channelLabel} · Roles: ${entries.length}/25`,
+            ? `Mode: ${modeLabel} · Style: ${styleLabel} · Color: ${colorLabel} · Channel: ${channelLabel} · Roles: ${entries.length}/25`
+            : `Modo: ${modeLabel} · Estilo: ${styleLabel} · Color: ${colorLabel} · Canal: ${channelLabel} · Roles: ${entries.length}/25`,
           180
         ),
       ],
@@ -317,6 +361,12 @@ function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, 
       .addButtonsRow([
         { customId: view.id("bulk"), label: isEn ? "Bulk add" : "Carga rápida", style: "primary" },
         {
+          customId: view.id("toggledisplay"),
+          label: displayType === "select" ? (isEn ? "Style: Menu" : "Estilo: Menú") : (isEn ? "Style: Buttons" : "Estilo: Botones"),
+          style: "secondary",
+        },
+        { customId: view.id("panelcolor"), label: isEn ? "Color" : "Color", style: "secondary" },
+        {
           customId: view.id("publish"),
           label: isEn ? "Publish panel" : "Publicar panel",
           style: "success",
@@ -333,7 +383,7 @@ function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, 
           style: "link",
           url: `https://redbot.me/dashboard?tab=reaction-roles&guild=${guild.id}&panel=${encodeURIComponent(panel.panelId)}`,
         },
-      ]);
+      ], { autoWrap: true });
   }
 
   builder._i18nLang = lang;
@@ -378,6 +428,8 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
     messageId: doc.messageId ?? null,
     title: doc.title,
     description: doc.description ?? "",
+    color: doc.color ?? null,
+    displayType: doc.displayType === "select" ? "select" : "buttons",
     mode: doc.mode ?? "normal",
     durationMs: doc.durationMs ?? null,
     entries: Array.isArray(doc.entries) ? doc.entries.map((e) => ({ ...e })) : [],
@@ -538,6 +590,56 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
         }
         return false;
       },
+      toggledisplay: async ({ setState }) => {
+        const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
+        if (!doc) return false;
+        doc.displayType = doc.displayType === "select" ? "buttons" : "select";
+        await doc.save();
+        const nextNotice = doc.displayType === "select"
+          ? (isEn ? "Panel style changed to dropdown menu." : "Estilo del panel cambiado a menú desplegable.")
+          : (isEn ? "Panel style changed to buttons." : "Estilo del panel cambiado a botones.");
+        setState({ panel: snapshotPanel(doc), notice: nextNotice });
+      },
+      panelcolor: async ({ interaction, state, view: activeView }) => {
+        const modalId = activeView.id("rrcolor", Date.now().toString(36));
+        const currentColorInt = state.panel?.color ? parseHexColorInt(state.panel.color) : null;
+        const modal = new V2ModalBuilder({
+          customId: modalId,
+          title: isEn ? "Panel color" : "Color del panel",
+        })
+          .addColorPicker({
+            label: isEn ? "Panel color" : "Color del panel",
+            customId: "color",
+            required: false,
+            ...(currentColorInt !== null ? { defaultColor: currentColorInt } : {}),
+          })
+          .build();
+        await interaction.showModal(modal);
+
+        const submitted = await interaction
+          .awaitModalSubmit({
+            time: 3 * 60_000,
+            filter: (i) => i.customId === modalId && i.user.id === authorId,
+          })
+          .catch(() => null);
+        if (!submitted) return false;
+
+        await submitted.deferUpdate().catch(() => {});
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
+        if (!doc) return false;
+        doc.color = typeof fields.color === "number" ? `#${fields.color.toString(16).padStart(6, "0")}` : null;
+        await doc.save();
+
+        const nextNotice = doc.color
+          ? (isEn ? `Panel color set to ${doc.color.toUpperCase()}.` : `Color del panel actualizado a ${doc.color.toUpperCase()}.`)
+          : (isEn ? "Panel color reset to default." : "Color del panel restablecido al predeterminado.");
+        activeView.setState({ panel: snapshotPanel(doc), notice: nextNotice });
+        if (activeView.message?.editable) {
+          await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
+        }
+        return false;
+      },
       clear: async ({ setState }) => {
         const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
         if (!doc) return false;
@@ -666,6 +768,7 @@ module.exports = {
   MAX_PANELS_PER_GUILD,
   MAX_ROLES_PER_GUILD,
   grantTempRole,
+  revokeTempRole,
   restoreTempRoles,
   stopTempRoleTimers,
   buildReactionRolePanelPayload,

@@ -1,4 +1,5 @@
-const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2Text } = require("gralonium");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags } = require("discord.js");
+const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2ModalBuilder, V2Text } = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const {
   MAX_CUSTOM_COMMANDS,
@@ -11,6 +12,7 @@ const {
 } = require("../../src/automation");
 const { AutoRule, AutoTimer, CustomCommand, EmbedTemplate } = require("../../src/database");
 const { parseDuration, formatDuration } = require("../../src/moderation");
+const { getCurrentLang } = require("../../src/i18n");
 const { noGuildReply } = require("../../src/runtime");
 const { createStandardListPaginator } = require("../../src/shared/ui");
 const { extractSnowflake, validateRoleHierarchy } = require("../../src/shared/utils");
@@ -60,7 +62,7 @@ const data = {
             { name: "Regex", value: "regex" },
           ],
         })
-        .addString({ name: "embed", description: "Nombre de plantilla embed a adjuntar (opcional)", required: false }),
+        .addString({ name: "embed", description: "Nombre de plantilla embed a adjuntar (opcional)", required: false, autocomplete: true }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -116,7 +118,7 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "cmdremove", description: "Elimina un comando personalizado" }),
-      params: new ParamsBuilder().addString({ name: "disparador", description: "Nombre/activador a eliminar", required: true }),
+      params: new ParamsBuilder().addString({ name: "disparador", description: "Nombre/activador a eliminar", required: true, autocomplete: true }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -201,7 +203,7 @@ const data = {
     .addCommand({
       data: new CommandBuilder({ name: "embedview", description: "Previsualiza o envía una plantilla de Embed guardada" }),
       params: new ParamsBuilder()
-        .addString({ name: "nombre", description: "Nombre de la plantilla", required: true })
+        .addString({ name: "nombre", description: "Nombre de la plantilla", required: true, autocomplete: true })
         .addChannel({ name: "canal", description: "Canal donde enviarla (opcional)", required: false }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
@@ -209,18 +211,141 @@ const data = {
         const name = String(ctx.get("nombre") ?? "").trim().toLowerCase();
         const doc = await EmbedTemplate.findOne({ guildId: ctx.guild.id, name }).lean();
         if (!doc) return ctx.ephemeral("No encontré esa plantilla embed");
-        const embed = renderEmbedTemplate(doc, { user: ctx.user, member: ctx.member, guild: ctx.guild, channel: ctx.channel });
+        const renderCtx = { user: ctx.user, member: ctx.member, guild: ctx.guild, channel: ctx.channel };
+        let currentDoc = doc;
+        const embed = renderEmbedTemplate(currentDoc, renderCtx);
         const ch = ctx.get("canal");
         if (ch?.isTextBased?.()) {
           await ch.send({ embeds: [embed], allowedMentions: { parse: [] } });
           return ctx.ephemeral(`Embed \`${name}\` enviado en ${ch}`);
         }
-        await ctx.send({ embeds: [embed] });
+
+        const isEn = getCurrentLang() === "en";
+        const editBtnId = `embed_edit:${Date.now().toString(36)}`;
+        const makeRow = (disabled = false) =>
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+              .setCustomId(editBtnId)
+              .setLabel(isEn ? "Edit embed" : "Editar embed")
+              .setStyle(ButtonStyle.Secondary)
+              .setDisabled(disabled)
+          );
+
+        const sent = await ctx.send({ embeds: [embed], components: [makeRow(false)] });
+        if (!sent?.createMessageComponentCollector) return;
+
+        const collector = sent.createMessageComponentCollector({
+          componentType: ComponentType.Button,
+          time: 2 * 60_000,
+        });
+
+        collector.on("collect", async (interaction) => {
+          if (interaction.customId !== editBtnId) return;
+          if (interaction.user.id !== ctx.user.id) {
+            await interaction.reply({
+              content: isEn
+                ? "Only whoever opened this preview can edit this template."
+                : "Solo quien abrió la vista previa puede editar esta plantilla.",
+              flags: MessageFlags.Ephemeral,
+            }).catch(() => {});
+            return;
+          }
+
+          const modalId = `embed_edit_modal:${Date.now().toString(36)}`;
+          const currentColorInt = currentDoc.color
+            ? Number.parseInt(String(currentDoc.color).replace("#", ""), 16)
+            : NaN;
+          const modal = new V2ModalBuilder({
+            customId: modalId,
+            title: isEn ? "Edit embed template" : "Editar plantilla embed",
+          })
+            .addTextInput({
+              label: isEn ? "Title" : "Título",
+              customId: "titulo",
+              style: "short",
+              required: false,
+              maxLength: 256,
+              ...(currentDoc.title ? { value: String(currentDoc.title).slice(0, 256) } : {}),
+            })
+            .addTextInput({
+              label: isEn ? "Description" : "Descripción",
+              customId: "descripcion",
+              style: "paragraph",
+              required: false,
+              maxLength: 2000,
+              ...(currentDoc.description ? { value: String(currentDoc.description).slice(0, 2000) } : {}),
+            })
+            .addColorPicker({
+              label: isEn ? "Color" : "Color",
+              customId: "color",
+              required: false,
+              ...(Number.isFinite(currentColorInt) ? { defaultColor: currentColorInt } : {}),
+            })
+            .addTextInput({
+              label: isEn ? "Footer" : "Pie de página",
+              customId: "footer",
+              style: "short",
+              required: false,
+              maxLength: 256,
+              ...(currentDoc.footer ? { value: String(currentDoc.footer).slice(0, 256) } : {}),
+            })
+            .build();
+
+          await interaction.showModal(modal);
+          const submitted = await interaction
+            .awaitModalSubmit({
+              time: 3 * 60_000,
+              filter: (i) => i.customId === modalId && i.user.id === ctx.user.id,
+            })
+            .catch(() => null);
+          if (!submitted) return;
+
+          const fields = V2ModalBuilder.extractFields(submitted);
+          const nextTitle = String(fields.titulo ?? "").slice(0, 256);
+          const nextDesc = String(fields.descripcion ?? "").slice(0, 4000);
+          const nextFooter = String(fields.footer ?? "").slice(0, 2048);
+          const nextColor = typeof fields.color === "number"
+            ? `#${fields.color.toString(16).padStart(6, "0")}`
+            : currentDoc.color || RED;
+
+          const updated = await EmbedTemplate.findOneAndUpdate(
+            { guildId: ctx.guild.id, name },
+            {
+              $set: {
+                title: nextTitle,
+                description: nextDesc,
+                color: nextColor,
+                footer: nextFooter,
+              },
+            },
+            { returnDocument: "after" }
+          ).lean().catch(() => null);
+
+          if (!updated) {
+            await submitted.reply({
+              content: isEn ? "Template not found." : "No encontré esa plantilla embed",
+              flags: MessageFlags.Ephemeral,
+            }).catch(() => {});
+            return;
+          }
+
+          currentDoc = updated;
+          const nextEmbed = renderEmbedTemplate(currentDoc, renderCtx);
+          await sent.edit({ embeds: [nextEmbed], components: [makeRow(false)] }).catch(() => {});
+          await submitted.reply({
+            content: isEn ? "Embed template updated." : "Plantilla embed actualizada.",
+            flags: MessageFlags.Ephemeral,
+          }).catch(() => {});
+        });
+
+        collector.on("end", () => {
+          sent.edit({ components: [makeRow(true)] }).catch(() => {});
+        });
       },
     })
     .addCommand({
       data: new CommandBuilder({ name: "embedremove", description: "Elimina una plantilla de Embed" }),
-      params: new ParamsBuilder().addString({ name: "nombre", description: "Nombre de la plantilla", required: true }),
+      params: new ParamsBuilder().addString({ name: "nombre", description: "Nombre de la plantilla", required: true, autocomplete: true }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -253,7 +378,7 @@ const data = {
         .addChannel({ name: "canal", description: "Canal destino", required: true })
         .addString({ name: "intervalo", description: "Cada cuánto enviar (ej: 15m, 1h, 6h, 1d)", required: true })
         .addString({ name: "mensaje", description: "Texto del mensaje (opcional si indicas embed)", required: false })
-        .addString({ name: "embed", description: "Nombre de plantilla embed (opcional)", required: false }),
+        .addString({ name: "embed", description: "Nombre de plantilla embed (opcional)", required: false, autocomplete: true }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -295,7 +420,7 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "timerremove", description: "Elimina un mensaje automático recurrente por su ID" }),
-      params: new ParamsBuilder().addString({ name: "id", description: "ID del temporizador", required: true }),
+      params: new ParamsBuilder().addString({ name: "id", description: "ID del temporizador", required: true, autocomplete: true }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -432,7 +557,7 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "ruleremove", description: "Elimina una regla lógica de automatización" }),
-      params: new ParamsBuilder().addString({ name: "nombre", description: "Nombre de la regla", required: true }),
+      params: new ParamsBuilder().addString({ name: "nombre", description: "Nombre de la regla", required: true, autocomplete: true }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);

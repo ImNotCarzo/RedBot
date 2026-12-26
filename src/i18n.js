@@ -1034,6 +1034,34 @@ const EXACT_ES_TO_EN = {
   "Selecciona usuario(s) para añadir...": "Select user(s) to add...",
   "Selección expirada.": "Selection expired.",
   "No pude añadir a los usuarios seleccionados.": "Could not add the selected users.",
+  // Phase 5: /auto editor, /role info edit & temprole, RR select & color
+  "Editar embed": "Edit embed",
+  "Editar plantilla embed": "Edit embed template",
+  "Solo quien abrió la vista previa puede editar esta plantilla.": "Only whoever opened this preview can edit this template.",
+  "Plantilla embed actualizada.": "Embed template updated.",
+  "Título": "Title",
+  "Descripción": "Description",
+  "Pie de página": "Footer",
+  "Selecciona un rol...": "Select a role...",
+  "Estilo: Menú": "Style: Menu",
+  "Estilo: Botones": "Style: Buttons",
+  "Estilo del panel cambiado a menú desplegable.": "Panel style changed to dropdown menu.",
+  "Estilo del panel cambiado a botones.": "Panel style changed to buttons.",
+  "Color del panel": "Panel color",
+  "Color del panel restablecido al predeterminado.": "Panel color reset to default.",
+  "Editar rol": "Edit role",
+  "Nombre del rol": "Role name",
+  "Mostrar separado en la lista de miembros": "Display separately in member list",
+  "Permitir mencionar este rol": "Allow anyone to mention this role",
+  "Nombre de rol inválido.": "Invalid role name.",
+  "No se pudo actualizar el rol.": "Could not update the role.",
+  "Rol editado": "Role edited",
+  "No hay roles temporales activos.": "No active temporary roles.",
+  "Roles temporales activos": "Active temporary roles",
+  "Indica `usuario` y `rol` para revocar un rol temporal.": "Provide `usuario` and `rol` to revoke a temporary role.",
+  "Rol temporal revocado": "Temporary role revoked",
+  "Para asignar un rol temporal indica `usuario`, `rol` y `duracion`.": "To assign a temporary role provide `usuario`, `rol`, and `duracion`.",
+  "Gestiona menú desplegable de roles por reacción": "Handles reaction role dropdown menu",
 };
 
 const LANG_NAME_ES_TO_EN = {
@@ -1972,6 +2000,9 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Canal específico para ver permisos efectivos (opcional)": "Specific channel to inspect effective permissions (optional)",
   "Lista de permisos de un usuario (en el servidor o en un canal)": "List a user's permissions (server-wide or in a channel)",
   "Opciones separadas por / (de 2 a 10, soporta emoji al inicio)": "Options separated by / (2 to 10, supports leading emoji)",
+  // Phase 5: /role temprole
+  "Asigna, lista o revoca roles temporales en el servidor": "Assign, list, or revoke temporary roles in the server",
+  "Acción a realizar (por defecto asignar)": "Action to perform (defaults to assign)",
 };
 
 const CHOICE_NAME_ES_TO_EN = {
@@ -2050,6 +2081,10 @@ const CHOICE_NAME_ES_TO_EN = {
   "Baneo": "Ban",
   "Baneo temporal": "Tempban",
   "Softban": "Softban",
+  // Phase 5: /role temprole
+  "Asignar": "Assign",
+  "Listar activos": "List active",
+  "Revocar": "Revoke",
 };
 
 const CONTEXT_MENU_NAME_ES_TO_EN = {

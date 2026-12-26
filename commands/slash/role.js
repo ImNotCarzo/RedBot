@@ -24,9 +24,9 @@ const {
   formatRoleColorInfo,
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
-const { THIRD_PARTY_MESSAGE, buildImageCard, buildListCard, slicePage } = require("../../src/shared/ui");
+const { THIRD_PARTY_MESSAGE, buildImageCard, buildListCard, createStandardListPaginator, slicePage } = require("../../src/shared/ui");
 const { checkTargetChannelAccess, fetchBotMember, isValidMenuEmoji } = require("../../src/shared/utils");
-const { JoinRole, ReactionRolePanel, VoiceLink } = require("../../src/database");
+const { JoinRole, ReactionRolePanel, TempRole, VoiceLink } = require("../../src/database");
 const { logAction } = require("../../src/guild");
 const { getCurrentLang, parseHexColorInt } = require("../../src/i18n");
 const { formatDuration, parseDuration } = require("../../src/moderation");
@@ -34,6 +34,7 @@ const {
   MAX_PANELS_PER_GUILD,
   MAX_ROLES_PER_GUILD,
   grantTempRole,
+  revokeTempRole,
   parseBulkReactionRolesText,
   publishReactionRolePanel,
   sendReactionRoleBuilderView,
@@ -602,6 +603,11 @@ const data = {
                 });
           } else {
             builder = buildRoleInfoCard(activeRole, roleMemberCount);
+            if (!isEnded && canEditColor) {
+              builder.addSpacer("small").addButtonsRow([
+                { customId: view.id("editrole"), label: "Editar rol", style: "secondary" },
+              ], { autoWrap: true });
+            }
           }
 
           if (!isEnded) {
@@ -649,6 +655,95 @@ const data = {
               }
 
               setState({ tab: selected, pageIndex: 0 });
+            },
+            editrole: async ({ interaction, state, view: activeView }) => {
+              if (!canEditColor || interaction.user.id !== authorId) {
+                await interaction.reply({ content: THIRD_PARTY_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => {});
+                return false;
+              }
+              const activeRole = state.role || role;
+              const modalId = activeView.id("editrolemodal", Date.now().toString(36));
+              const isEn = getCurrentLang() === "en";
+              const modal = new V2ModalBuilder({
+                customId: modalId,
+                title: isEn ? "Edit role" : "Editar rol",
+              })
+                .addTextInput({
+                  label: isEn ? "Role name" : "Nombre del rol",
+                  customId: "nombre",
+                  style: "short",
+                  required: true,
+                  maxLength: 100,
+                  value: String(activeRole.name || "").slice(0, 100),
+                })
+                .addColorPicker({
+                  label: isEn ? "Color" : "Color",
+                  customId: "color",
+                  required: false,
+                  ...(activeRole.color ? { defaultColor: activeRole.color } : {}),
+                })
+                .addCheckbox({
+                  label: isEn ? "Display separately in member list" : "Mostrar separado en la lista de miembros",
+                  customId: "hoist",
+                  default: Boolean(activeRole.hoist),
+                })
+                .addCheckbox({
+                  label: isEn ? "Allow anyone to mention this role" : "Permitir mencionar este rol",
+                  customId: "mentionable",
+                  default: Boolean(activeRole.mentionable),
+                })
+                .build();
+
+              await interaction.showModal(modal);
+              const submitted = await interaction
+                .awaitModalSubmit({
+                  time: 3 * 60_000,
+                  filter: (i) => i.customId === modalId && i.user.id === authorId,
+                })
+                .catch(() => null);
+              if (!submitted) return false;
+
+              try {
+                const hierr = roleHierarchyCheck({ guild: ctx.guild, member: submitted.member ?? ctx.member, me: await fetchBotMember(ctx.guild) }, activeRole);
+                if (hierr) {
+                  await submitted.reply({ content: hierr, flags: MessageFlags.Ephemeral }).catch(() => {});
+                  return false;
+                }
+                const fields = V2ModalBuilder.extractFields(submitted);
+                const nextName = String(fields.nombre ?? "").trim().slice(0, 100);
+                if (!nextName) {
+                  await submitted.reply({ content: isEn ? "Invalid role name." : "Nombre de rol inválido.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  return false;
+                }
+                const editPayload = {
+                  name: nextName,
+                  hoist: Boolean(fields.hoist),
+                  mentionable: Boolean(fields.mentionable),
+                  reason: `${ctx.user?.tag}: role info edit`,
+                };
+                if (typeof fields.color === "number") {
+                  editPayload.color = fields.color;
+                }
+                const updatedRole = await activeRole.edit(editPayload);
+                await logAction(ctx.guild, {
+                  title: "Rol editado",
+                  color: updatedRole.color || GREEN,
+                  fields: [
+                    { name: "Rol", value: `${updatedRole.name} (\`${updatedRole.id}\`)`, inline: true },
+                    { name: "Moderador", value: ctx.user?.tag ?? "N/A", inline: true },
+                  ],
+                }).catch(() => {});
+
+                await submitted.deferUpdate().catch(() => {});
+                activeView.setState({ role: updatedRole });
+                if (activeView.message?.editable) {
+                  await activeView.message.edit(activeView.toPayload()).catch(() => {});
+                }
+              } catch (err) {
+                log.error("Error en modal editar rol (info)", { err: err?.message ?? String(err) });
+                await submitted.reply({ content: isEn ? "Could not update the role." : "No se pudo actualizar el rol.", flags: MessageFlags.Ephemeral }).catch(() => {});
+              }
+              return false;
             },
             editcolor: async ({ interaction, state, view: activeView }) => {
               if (!canEditColor || interaction.user.id !== authorId) {
@@ -1597,22 +1692,81 @@ const data = {
     .addCommand({
       data: new CommandBuilder({
         name: "temprole",
-        description: "Asigna un rol temporal a un usuario que se quita solo al expirar",
+        description: "Asigna, lista o revoca roles temporales en el servidor",
       }),
       params: new ParamsBuilder()
-        .addMember({ name: "usuario", description: "Usuario objetivo", required: true })
-        .addRole({ name: "rol", description: "Rol temporal", required: true })
-        .addString({ name: "duracion", description: "Duración (ej: 30m, 2h, 7d)", required: true }),
+        .addMember({ name: "usuario", description: "Usuario objetivo", required: false })
+        .addRole({ name: "rol", description: "Rol temporal", required: false })
+        .addString({ name: "duracion", description: "Duración (ej: 30m, 2h, 7d)", required: false })
+        .addString({
+          name: "accion",
+          description: "Acción a realizar (por defecto asignar)",
+          required: false,
+          choices: [
+            { name: "Asignar", value: "assign" },
+            { name: "Listar activos", value: "list" },
+            { name: "Revocar", value: "revoke" },
+          ],
+        }),
       plugins: MANAGE_ROLES_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
         const member = ctx.get("usuario");
         const role = ctx.get("rol");
-        if (!member?.roles?.cache) return ctx.ephemeral("No pude obtener al miembro en el servidor");
+        const durRaw = ctx.get("duracion");
+        const action = ctx.get("accion") || ((!member && !role && !durRaw) ? "list" : "assign");
+
+        if (action === "list") {
+          const filter = { guildId: ctx.guild.id, ...(member?.id ? { userId: member.id } : {}) };
+          const list = await TempRole.find(filter).sort({ expiresAt: 1 }).lean();
+          if (!list.length) return ctx.ephemeral("No hay roles temporales activos.");
+          const rows = list.map((entry) => {
+            const ts = Math.floor(new Date(entry.expiresAt).getTime() / 1000);
+            return `• <@${entry.userId}> → <@&${entry.roleId}> (expira <t:${ts}:R>)`;
+          });
+          const paginator = createStandardListPaginator({
+            items: rows,
+            ownerId: ctx.user?.id,
+            perPage: 12,
+            title: "Roles temporales activos",
+          });
+          return paginator.send(ctx);
+        }
+
+        if (action === "revoke") {
+          if (!member?.id || !role) {
+            return ctx.ephemeral("Indica `usuario` y `rol` para revocar un rol temporal.");
+          }
+          const hierr = roleHierarchyCheck(ctx, role);
+          if (hierr) return ctx.ephemeral(hierr);
+          await revokeTempRole({ guild: ctx.guild, userId: member.id, roleId: role.id });
+          await logAction(ctx.guild, {
+            title: "Rol temporal revocado",
+            color: RED,
+            fields: [
+              { name: "Usuario", value: `${member} (\`${member.id}\`)`, inline: true },
+              { name: "Rol", value: `${role.name} (\`${role.id}\`)`, inline: true },
+              { name: "Moderador", value: ctx.user?.tag ?? "N/A", inline: true },
+            ],
+          }).catch(() => {});
+          return ctx.send(buildActionCard({
+            title: "Rol temporal revocado",
+            fields: [
+              ["Usuario", `${member}`],
+              ["Rol", `${role}`],
+            ],
+            moderator: ctx.user.tag,
+            color: RED,
+          }));
+        }
+
+        if (!member?.roles?.cache || !role || !durRaw) {
+          return ctx.ephemeral("Para asignar un rol temporal indica `usuario`, `rol` y `duracion`.");
+        }
         const hierr = roleHierarchyCheck(ctx, role);
         if (hierr) return ctx.ephemeral(hierr);
 
-        const ms = parseDuration(ctx.get("duracion"));
+        const ms = parseDuration(durRaw);
         if (!ms || ms < 60_000 || ms > 365 * 86_400_000) {
           return ctx.ephemeral("Indica una duración válida entre `1m` y `365d`");
         }

@@ -25,7 +25,7 @@ const EXPECTED = {
   prefixed: 131,
   helpEntries: 131,
   contextMenus: 6,
-  interactions: 14,
+  interactions: 16,
   eventFiles: 13,
   eventListeners: 24,
 };
@@ -1153,6 +1153,7 @@ async function checkV2AndHotfixes() {
   const { buildDramaWatcherCard } = require(path.join(ROOT, "src/moderationExtra"));
   const { buildSetupCard } = require(path.join(ROOT, "src/panels"));
   const { buildTicketControlCard, buildTicketSetupCard, buildTicketPanelPayload } = require(path.join(ROOT, "src/tickets"));
+  const { buildReactionRolePanelPayload } = require(path.join(ROOT, "src/reactionRoles"));
   const { buildDossierPayload } = require(path.join(ROOT, "src/contextMenus"));
   const { translatePayload } = require(path.join(ROOT, "src/i18n"));
   const { ReactionRolePanel, GuildConfig } = require(path.join(ROOT, "src/database"));
@@ -1180,6 +1181,8 @@ async function checkV2AndHotfixes() {
     ["TicketSetup", buildTicketSetupCard({ guild: mockGuild, cfg: { enabled: true, categoryId: "cat1", logChannelId: "c1", supportRoleId: "r1", welcomeMessage: "Hola" }, lang: "es", view: mockView, isEnded: false })],
     ["TicketPanel(button)", buildTicketPanelPayload({ title: "Soporte", category: "General", buttonLabel: "Abrir", lang: "es" })],
     ["TicketPanel(menu)", buildTicketPanelPayload({ title: "Soporte", options: "🎫 | General | Ayuda\n🛡️ | Reportes | Moderación", lang: "es" })],
+    ["ReactionRole(buttons)", buildReactionRolePanelPayload({ panelId: "p1", title: "Roles", color: "#23a55a", displayType: "buttons", entries: [{ key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" }] })],
+    ["ReactionRole(select)", buildReactionRolePanelPayload({ panelId: "p2", title: "Roles", color: "#3498db", displayType: "select", entries: [{ key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" }, { key: "k2", emoji: null, label: "Music", roleId: "r2" }] })],
     ["ModDossier", buildDossierPayload({ targetUser: mockUser, member: { joinedTimestamp: Date.now(), roles: { highest: { position: 1 } } }, cases: [], modMember: { id: "m1", permissions: { has: () => true }, roles: { highest: { position: 10 } } }, guild: { ownerId: "o1" }, ids: { warn: "w1", mute: "m1", kick: "k1" } })],
   ];
   for (const [label, target] of lintTargets) {
