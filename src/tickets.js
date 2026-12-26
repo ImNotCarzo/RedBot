@@ -25,6 +25,8 @@ async function getTicketConfig(guildId) {
     supportRoleId: null,
     welcomeMessage: "Describe tu consulta y un miembro del equipo te atenderá pronto.",
     panelPlaceholder: "Abrir Tickets",
+    formEnabled: false,
+    formQuestions: [],
     categories: [],
     counter: 0,
   };
@@ -304,6 +306,7 @@ function buildTicketControlCard({
   category = "General",
   welcomeMsg,
   claimedById = null,
+  formAnswers = null,
   lang = "es",
 }) {
   const isEn = lang === "en";
@@ -333,7 +336,17 @@ function buildTicketControlCard({
       }
     )
     .addSeparator("small")
-    .addText(resolvedWelcome)
+    .addText(resolvedWelcome);
+
+  if (Array.isArray(formAnswers) && formAnswers.length > 0) {
+    builder.addSectionBlock(
+      isEn ? "Form" : "Formulario",
+      formAnswers.map(([q, a]) => [V2Text.clip(q, 45), V2Text.clip(a || "-", 350)]),
+      { separator: true }
+    );
+  }
+
+  builder
     .addSeparator("small")
     .addFields([
       [isEn ? "User" : "Usuario", `<@${resolvedOpenerId}>`],
@@ -349,6 +362,11 @@ function buildTicketControlCard({
         disabled: Boolean(resolvedClaimedId),
       },
       {
+        customId: "tkt:adduser",
+        label: isEn ? "Add user" : "Añadir usuario",
+        style: "secondary",
+      },
+      {
         customId: "tkt:close",
         label: isEn ? "Close" : "Cerrar",
         style: "danger",
@@ -356,6 +374,66 @@ function buildTicketControlCard({
     ]);
   builder._i18nLang = lang;
   return builder;
+}
+
+function buildTicketOpenFormModal(customId, cfg = null, category = "General", lang = "es") {
+  const isEn = lang === "en";
+  const rawQuestions = Array.isArray(cfg?.formQuestions)
+    ? cfg.formQuestions.map((q) => String(q ?? "").trim().slice(0, 45)).filter(Boolean).slice(0, 3)
+    : [];
+  const questions = rawQuestions.length
+    ? rawQuestions
+    : [isEn ? "Describe your request or issue" : "Describe tu consulta o problema"];
+
+  const modal = new V2ModalBuilder({
+    customId,
+    title: V2Text.clip(isEn ? `Open ticket · ${category}` : `Abrir ticket · ${category}`, 45),
+  });
+
+  questions.forEach((q, idx) => {
+    modal.addTextInput({
+      label: q,
+      customId: `q_${idx}`,
+      style: "paragraph",
+      required: idx === 0,
+      maxLength: 500,
+    });
+  });
+
+  modal.addRadioGroup({
+    label: isEn ? "Priority" : "Prioridad",
+    customId: "priority",
+    required: true,
+    options: [
+      { label: "Normal", value: "normal", default: true },
+      { label: isEn ? "High" : "Alta", value: "high" },
+      { label: isEn ? "Urgent" : "Urgente", value: "urgent" },
+    ],
+  });
+
+  return modal.build();
+}
+
+function buildTicketFormConfigModal(customId, cfg = null, lang = "es") {
+  const isEn = lang === "en";
+  const current = Array.isArray(cfg?.formQuestions) ? cfg.formQuestions.join("\n") : "";
+  return new V2ModalBuilder({
+    customId,
+    title: isEn ? "Ticket form questions" : "Preguntas del formulario",
+  })
+    .addTextInput({
+      label: isEn ? "Questions (one per line, max 3)" : "Preguntas (una por línea, máx 3)",
+      description: isEn ? "Max 45 characters per question" : "Máximo 45 caracteres por pregunta",
+      customId: "questions",
+      style: "paragraph",
+      required: false,
+      maxLength: 300,
+      placeholder: isEn
+        ? "What is your issue?\nOrder or ID (optional)"
+        : "¿Cuál es tu problema?\nID o detalle adicional",
+      ...(current ? { value: current.slice(0, 300) } : {}),
+    })
+    .build();
 }
 
 function buildTicketSetupCard({ guild, cfg, lang = "es", view = null, isEnded = false }) {
@@ -378,6 +456,7 @@ function buildTicketSetupCard({ guild, cfg, lang = "es", view = null, isEnded = 
         ? [isEn ? "Menu options" : "Opciones del menú", V2Text.code(`${cfg.categories.length}`)]
         : null,
       [isEn ? "Welcome message" : "Mensaje inicial", V2Text.clip(cfg.welcomeMessage, 140)],
+      [isEn ? "Pre-open form" : "Formulario previo", V2Text.code(cfg.formEnabled ? (isEn ? "Enabled" : "Activado") : (isEn ? "Disabled" : "Desactivado"))],
     ].filter(Boolean));
 
   if (!isEnded && view) {
@@ -426,18 +505,33 @@ function buildTicketSetupCard({ guild, cfg, lang = "es", view = null, isEnded = 
         }
       )
       .addSpacer("small")
-      .addButtonsRow([
-        {
-          customId: view.id("welcome"),
-          label: isEn ? "Welcome message" : "Mensaje inicial",
-          style: "danger",
-        },
-        {
-          customId: view.id("panel"),
-          label: isEn ? "Publish panel" : "Publicar panel",
-          style: "secondary",
-        },
-      ]);
+      .addButtonsRow(
+        [
+          {
+            customId: view.id("welcome"),
+            label: isEn ? "Welcome message" : "Mensaje inicial",
+            style: "danger",
+          },
+          {
+            customId: view.id("panel"),
+            label: isEn ? "Publish panel" : "Publicar panel",
+            style: "secondary",
+          },
+          {
+            customId: view.id("form_toggle"),
+            label: cfg.formEnabled
+              ? (isEn ? "Form: ON" : "Formulario: ON")
+              : (isEn ? "Form: OFF" : "Formulario: OFF"),
+            style: cfg.formEnabled ? "success" : "secondary",
+          },
+          {
+            customId: view.id("form_edit"),
+            label: isEn ? "Edit form" : "Editar formulario",
+            style: "secondary",
+          },
+        ],
+        { autoWrap: true }
+      );
   }
 
   builder._i18nLang = lang;
@@ -690,13 +784,47 @@ async function sendTicketSetupPanel(ctx, { initialCfg = null } = {}) {
         }).catch(() => {});
         return false;
       },
+      form_toggle: async ({ state, setState }) => {
+        const nextCfg = await updateTicketConfig(guild.id, { formEnabled: !state.cfg.formEnabled });
+        if (nextCfg) setState({ cfg: nextCfg });
+      },
+      form_edit: async ({ interaction, state, view: activeView }) => {
+        const modalId = activeView.id("tkt_form", Date.now().toString(36));
+        await interaction.showModal(buildTicketFormConfigModal(modalId, state.cfg, state.lang));
+
+        const submitted = await interaction.awaitModalSubmit({
+          time: 3 * 60_000,
+          filter: (i) => i.customId === modalId && i.user.id === author.id,
+        }).catch(() => null);
+        if (!submitted) return false;
+
+        const fields = V2ModalBuilder.extractFields(submitted);
+        const questions = String(fields.questions ?? "")
+          .split(/\r?\n/)
+          .map((q) => q.trim().slice(0, 45))
+          .filter(Boolean)
+          .slice(0, 3);
+
+        await submitted.deferUpdate().catch(() => {});
+        const nextCfg = await updateTicketConfig(guild.id, {
+          formQuestions: questions,
+          ...(questions.length ? { formEnabled: true } : { formEnabled: false }),
+        });
+        if (nextCfg) {
+          activeView.setState({ cfg: nextCfg });
+          if (activeView.message?.editable) {
+            await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
+          }
+        }
+        return false;
+      },
     },
   });
 
   await view.send(ctx);
 }
 
-async function openTicket({ guild, user, category = "General", categoryChannelId = null, supportRoleId = null }) {
+async function openTicket({ guild, user, category = "General", categoryChannelId = null, supportRoleId = null, formAnswers = null }) {
   if (!guild?.id || !user?.id || !isDbReady()) return { error: "unavailable" };
 
   const lockKey = `${guild.id}:${user.id}`;
@@ -817,6 +945,7 @@ async function openTicket({ guild, user, category = "General", categoryChannelId
       openerUser: user,
       category: ticket.category,
       welcomeMsg: cfg.welcomeMessage || "Describe tu consulta y un miembro del equipo te atenderá pronto.",
+      formAnswers,
       lang,
     });
 
@@ -972,6 +1101,7 @@ module.exports = {
   buildTicketPanelPayload,
   sendTicketPanelMessage,
   buildTicketControlCard,
+  buildTicketOpenFormModal,
   buildTicketSetupCard,
   sendTicketSetupPanel,
   openTicket,

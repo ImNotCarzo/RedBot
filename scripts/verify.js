@@ -1176,7 +1176,7 @@ async function checkV2AndHotfixes() {
     ["DramaWatcher(ES)", buildDramaWatcherCard({ targetUser: mockUser, channelId: "c1", reason: "Spam", ruleName: "AutoMod", excerpt: "hola", lang: "es" })],
     ["DramaWatcher(EN)", buildDramaWatcherCard({ targetUser: mockUser, channelId: "c1", reason: "Spam", ruleName: "AutoMod", excerpt: "hi", lang: "en" })],
     ["ServerSetup", buildSetupCard({ guild: mockGuild, prefix: ".", logChannelId: "c1", joinRoleDoc: { roleId: "r1", ignoreBots: false }, lang: "es", view: mockView, isEnded: false, hasCustomBot: true })],
-    ["TicketControl", buildTicketControlCard({ ticket: { number: 1, openerId: "u1", category: "Soporte" }, openerUser: mockUser, lang: "es" })],
+    ["TicketControl", buildTicketControlCard({ ticket: { number: 1, openerId: "u1", category: "Soporte" }, openerUser: mockUser, formAnswers: [["Motivo", "Ayuda con permisos"], ["Prioridad", "Alta"]], lang: "es" })],
     ["TicketSetup", buildTicketSetupCard({ guild: mockGuild, cfg: { enabled: true, categoryId: "cat1", logChannelId: "c1", supportRoleId: "r1", welcomeMessage: "Hola" }, lang: "es", view: mockView, isEnded: false })],
     ["TicketPanel(button)", buildTicketPanelPayload({ title: "Soporte", category: "General", buttonLabel: "Abrir", lang: "es" })],
     ["TicketPanel(menu)", buildTicketPanelPayload({ title: "Soporte", options: "🎫 | General | Ayuda\n🛡️ | Reportes | Moderación", lang: "es" })],

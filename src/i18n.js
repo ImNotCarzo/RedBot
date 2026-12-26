@@ -1015,6 +1015,25 @@ const EXACT_ES_TO_EN = {
   "Envío masivo cancelado.": "Mass DM cancelled.",
   "Iniciando envío masivo...": "Starting mass DM...",
   "Dashboard": "Dashboard",
+  // Phase 4: Tickets pre-open form & adduser
+  "Añadir usuario": "Add user",
+  "Formulario": "Form",
+  "Formulario previo": "Pre-open form",
+  "Formulario: ON": "Form: ON",
+  "Formulario: OFF": "Form: OFF",
+  "Editar formulario": "Edit form",
+  "Describe tu consulta o problema": "Describe your request or issue",
+  "Prioridad": "Priority",
+  "Alta": "High",
+  "Urgente": "Urgent",
+  "Preguntas del formulario": "Ticket form questions",
+  "Preguntas (una por línea, máx 3)": "Questions (one per line, max 3)",
+  "Máximo 45 caracteres por pregunta": "Max 45 characters per question",
+  "Solo el equipo de soporte puede añadir usuarios a tickets.": "Only support staff can add users to tickets.",
+  "Añadir usuario al ticket": "Add user to ticket",
+  "Selecciona usuario(s) para añadir...": "Select user(s) to add...",
+  "Selección expirada.": "Selection expired.",
+  "No pude añadir a los usuarios seleccionados.": "Could not add the selected users.",
 };
 
 const LANG_NAME_ES_TO_EN = {

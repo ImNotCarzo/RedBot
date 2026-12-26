@@ -77,6 +77,8 @@ const guildSchema = new Schema({
     supportRoleId:    { type: String, default: null },
     welcomeMessage:   { type: String, default: "Describe tu consulta y un miembro del equipo te atenderá pronto.", maxlength: 1500 },
     panelPlaceholder: { type: String, default: "Abrir Tickets", maxlength: 100 },
+    formEnabled:      { type: Boolean, default: false },
+    formQuestions:    { type: [String], default: [] },
     categories: [{
       id:            { type: String, required: true },
       label:         { type: String, required: true, maxlength: 80 },

@@ -1,26 +1,28 @@
 const { MessageFlags, PermissionFlagsBits } = require("discord.js");
-const { ComponentsV2Builder, InteractionBuilder, Interactions, createPersistentRouter } = require("gralonium");
+const { ComponentsV2Builder, InteractionBuilder, Interactions, V2ModalBuilder, V2Text, V2View, createPersistentRouter } = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { Ticket } = require("../../src/database");
 const { getLang, getBotColorInt } = require("../../src/guild");
 const { runWithGuildContext } = require("../../src/i18n");
-const { replyInteractionEphemeral } = require("../../src/shared/ui");
+const { THIRD_PARTY_MESSAGE, replyInteractionEphemeral } = require("../../src/shared/ui");
 const { memberHasRole } = require("../../src/shared/utils");
 const {
   buildTicketControlCard,
+  buildTicketOpenFormModal,
   closeTicketChannel,
   generateTicketTranscript,
   getTicketConfig,
   openTicket,
 } = require("../../src/tickets");
 
-async function handleOpenTicketInteraction(interaction, categoryKey, lang) {
+async function handleOpenTicketInteraction(interaction, categoryKey, lang, formAnswers = null) {
   const isEn = lang === "en";
   await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
   const res = await openTicket({
     guild: interaction.guild,
     user: interaction.user,
     category: categoryKey || "General",
+    formAnswers,
   }).catch(() => ({ error: "perm" }));
 
   if (res.error === "disabled") {
@@ -80,6 +82,44 @@ async function withTicketContext(ctx, handler) {
   });
 }
 
+async function openTicketWithOptionalForm(interaction, categoryKey, lang) {
+  const cfg = await getTicketConfig(interaction.guild.id);
+  if (!cfg?.formEnabled) {
+    return handleOpenTicketInteraction(interaction, categoryKey, lang);
+  }
+
+  const isEn = lang === "en";
+  const modalId = `tkt_openform:${Date.now().toString(36)}:${interaction.user.id}`;
+  await interaction.showModal(buildTicketOpenFormModal(modalId, cfg, categoryKey || "General", lang));
+
+  const submitted = await interaction
+    .awaitModalSubmit({
+      time: 3 * 60_000,
+      filter: (i) => i.customId === modalId && i.user.id === interaction.user.id,
+    })
+    .catch(() => null);
+  if (!submitted) return null;
+
+  const fields = V2ModalBuilder.extractFields(submitted);
+  const rawQuestions = Array.isArray(cfg.formQuestions)
+    ? cfg.formQuestions.map((q) => String(q ?? "").trim().slice(0, 45)).filter(Boolean).slice(0, 3)
+    : [];
+  const questions = rawQuestions.length
+    ? rawQuestions
+    : [isEn ? "Describe your request or issue" : "Describe tu consulta o problema"];
+
+  const formAnswers = questions.map((q, idx) => [q, String(fields[`q_${idx}`] ?? "").trim() || "-"]);
+  const priorityMap = {
+    normal: "Normal",
+    high: isEn ? "High" : "Alta",
+    urgent: isEn ? "Urgent" : "Urgente",
+  };
+  if (fields.priority) {
+    formAnswers.push([isEn ? "Priority" : "Prioridad", priorityMap[fields.priority] ?? fields.priority]);
+  }
+  return handleOpenTicketInteraction(submitted, categoryKey, lang, formAnswers);
+}
+
 const ticketRouter = createPersistentRouter("tkt", {
   guildOnly: true,
   inFlight: "action",
@@ -92,9 +132,83 @@ ticketRouter.on("open", { schema: ["category:rest?"] }, async ({ interaction, gu
     getBotColorInt(guild.id).catch(() => null),
   ]);
   return runWithGuildContext({ lang, accentColor }, () =>
-    handleOpenTicketInteraction(interaction, args?.category || "General", lang)
+    openTicketWithOptionalForm(interaction, args?.category || "General", lang)
   );
 });
+
+ticketRouter.on("adduser", async (ctx) =>
+  withTicketContext(ctx, async ({ interaction, isStaff, lang, isEn }) => {
+    if (!isStaff) {
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "Only support staff can add users to tickets." : "Solo el equipo de soporte puede añadir usuarios a tickets."
+      );
+    }
+
+    const addView = new V2View({
+      authorId: interaction.user.id,
+      timeout: 60_000,
+      isEphemeral: true,
+      thirdPartyMode: "reject",
+      thirdPartyMessage: THIRD_PARTY_MESSAGE,
+      onEnd: "static",
+      state: { done: null },
+      render: ({ view }) => {
+        const b = new ComponentsV2Builder({ color: RED })
+          .addText(V2Text.heading(isEn ? "Add user to ticket" : "Añadir usuario al ticket", 3))
+          .addSpacer("small")
+          .addUserSelectMenu({
+            customId: view.id("pick"),
+            placeholder: isEn ? "Select user(s) to add..." : "Selecciona usuario(s) para añadir...",
+            minValues: 1,
+            maxValues: 5,
+          });
+        b._i18nLang = lang;
+        return b;
+      },
+      renderStatic: ({ state }) => {
+        const b = ComponentsV2Builder.card({
+          description: state.done || (isEn ? "Selection expired." : "Selección expirada."),
+          color: state.done ? GREEN : RED,
+        });
+        b._i18nLang = lang;
+        return b;
+      },
+      actions: {
+        pick: async ({ values, setState, view }) => {
+          const added = [];
+          for (const uid of values.slice(0, 5)) {
+            const ok = await interaction.channel?.permissionOverwrites
+              ?.edit(
+                uid,
+                { ViewChannel: true, SendMessages: true, ReadMessageHistory: true },
+                { reason: `Ticket adduser by ${interaction.user.tag}` }
+              )
+              .then(() => true)
+              .catch(() => false);
+            if (ok) added.push(`<@${uid}>`);
+          }
+          const summary = added.length
+            ? (isEn ? `Added to ticket: ${added.join(", ")}` : `Añadidos al ticket: ${added.join(", ")}`)
+            : (isEn ? "Could not add the selected users." : "No pude añadir a los usuarios seleccionados.");
+          setState({ done: summary });
+          view.stop("done");
+          if (added.length) {
+            await interaction.channel?.send({
+              content: summary,
+              allowedMentions: { users: values.slice(0, 5) },
+            }).catch(() => {});
+          }
+        },
+      },
+    });
+    return interaction.reply(addView.toPayload({ ephemeral: true })).then((res) => {
+      const msg = res?.resource?.message ?? res;
+      if (msg && typeof msg.createMessageComponentCollector === "function") addView.attach(msg);
+      return res;
+    }).catch(() => {});
+  })
+);
 
 ticketRouter.on("claim", async (ctx) =>
   withTicketContext(ctx, async ({ interaction, ticket, cfg, isStaff, lang, isEn }) => {
@@ -216,7 +330,7 @@ const selectData = {
     ]);
 
     return runWithGuildContext({ lang, accentColor }, async () => {
-      const res = await handleOpenTicketInteraction(interaction, selectedCategory, lang);
+      const res = await openTicketWithOptionalForm(interaction, selectedCategory, lang);
       await interaction.message?.edit?.({ components: interaction.message.components }).catch(() => {});
       return res;
     });
