@@ -560,6 +560,18 @@ const data = {
         logTitle: "Canal ocultado",
         errorMsg: "No se pudo ocultar el canal",
       })
+    )
+    .addCommand(
+      createEveryoneOverwriteCommand({
+        name: "unhide",
+        description: "Vuelve visible un canal oculto para @everyone",
+        paramDesc: "Canal a mostrar (opcional, por defecto el actual)",
+        overwrite: { ViewChannel: null },
+        publicText: (channel) => `${channel} ahora es visible para todos`,
+        color: GREEN,
+        logTitle: "Canal visible",
+        errorMsg: "No se pudo mostrar el canal",
+      })
     ),
 };
 

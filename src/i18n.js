@@ -999,6 +999,16 @@ const EXACT_ES_TO_EN = {
   "Necesito el permiso **Administrar roles** (`ManageRoles`) para editar el color del rol": "I need the **Manage Roles** (`ManageRoles`) permission to edit the role color",
   "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos.": "This server does not have **Enhanced Role Styles** enabled for gradient or holographic colors.",
   "La IA está saturada o temporalmente no disponible. Intenta de nuevo en unos segundos.": "AI is currently overloaded or temporarily unavailable. Please try again in a few seconds.",
+  // Phase 2: /mod history, /mod case, /mod purge filters, /channel unhide
+  "No pude obtener al usuario": "Could not fetch the user",
+  "Este usuario no tiene sanciones de ese tipo.": "This user has no sanctions of that type.",
+  "Este usuario no tiene historial de moderación.": "This user has no moderation history.",
+  "Indica un ID de caso válido": "Please provide a valid case ID",
+  "No encontré ningún caso con ese ID.": "No case found with that ID.",
+  "Caso de moderación actualizado": "Moderation case updated",
+  "Canal visible": "Channel visible",
+  "No se pudo mostrar el canal": "Could not unhide the channel",
+  "Contiene": "Contains",
 };
 
 const LANG_NAME_ES_TO_EN = {
@@ -1749,6 +1759,17 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Lista o cancela tus recordatorios activos": "List or cancel your active reminders",
   "Configura o consulta el idioma del servidor o tu idioma personal": "Configure or check the server or personal language",
   "Idioma del servidor o personal (es / en)": "Server or personal language (es / en)",
+  // Phase 2: /mod purge, /mod history, /mod case, /channel unhide
+  "Filtrar tipo de mensajes (opcional)": "Filter message type (optional)",
+  "Solo mensajes que contengan este texto (opcional)": "Only messages containing this text (optional)",
+  "Consulta el historial unificado de moderación de un usuario": "View a user's unified moderation history",
+  "Usuario a consultar": "User to check",
+  "Filtrar por tipo de sanción (opcional)": "Filter by sanction type (optional)",
+  "Consulta o edita la razón de un caso de moderación": "View or edit the reason of a moderation case",
+  "ID del caso o advertencia": "Case or warning ID",
+  "Nueva razón para actualizar el caso (opcional)": "New reason to update the case (optional)",
+  "Vuelve visible un canal oculto para @everyone": "Unhide a hidden channel for @everyone",
+  "Canal a mostrar (opcional, por defecto el actual)": "Channel to unhide (optional, defaults to current)",
   "Comandos personalizados, TagScript, embeds, temporizadores y reglas": "Custom commands, TagScript, embeds, timers, and rules",
   "Crea un comando personalizado o auto-respuesta con TagScript (hasta 500)": "Create a custom command or auto-response with TagScript (up to 500)",
   "Nombre del comando o texto activador": "Command name or trigger text",
@@ -1990,6 +2011,18 @@ const CHOICE_NAME_ES_TO_EN = {
   "Crear con IA": "Create with AI",
   "Listar / Gestionar reglas": "List / Manage rules",
   "Sí (estilo holográfico)": "Yes (holographic style)",
+  // Phase 2: /mod purge, /mod history
+  "Solo bots": "Bots only",
+  "Solo humanos": "Humans only",
+  "Con enlaces": "With links",
+  "Con adjuntos": "With attachments",
+  "Con embeds": "With embeds",
+  "Advertencia": "Warning",
+  "Silencio": "Mute",
+  "Expulsión": "Kick",
+  "Baneo": "Ban",
+  "Baneo temporal": "Tempban",
+  "Softban": "Softban",
 };
 
 const CONTEXT_MENU_NAME_ES_TO_EN = {

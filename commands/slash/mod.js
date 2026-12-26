@@ -28,6 +28,8 @@ const {
   removeWarnById,
   clearWarnsForUser,
   listUnifiedHistoryForUser,
+  findModCaseById,
+  updateModCaseReason,
   upsertTempBan,
   scheduleTempUnban,
   cancelTempBan,
@@ -587,7 +589,25 @@ const data = {
       data: new CommandBuilder({ name: "purge", description: "Elimina múltiples mensajes recientes del canal" }),
       params: new ParamsBuilder()
         .addString({ name: "cantidad", description: "Cantidad de mensajes a eliminar (1-100)", required: true })
-        .addMember({ name: "usuario", description: "Filtrar por usuario (opcional)", required: false }),
+        .addMember({ name: "usuario", description: "Filtrar por usuario (opcional)", required: false })
+        .addString({
+          name: "filtro",
+          description: "Filtrar tipo de mensajes (opcional)",
+          required: false,
+          choices: [
+            { name: "Solo bots", value: "bots" },
+            { name: "Solo humanos", value: "humans" },
+            { name: "Con enlaces", value: "links" },
+            { name: "Con adjuntos", value: "attachments" },
+            { name: "Con embeds", value: "embeds" },
+          ],
+        })
+        .addString({
+          name: "contiene",
+          description: "Solo mensajes que contengan este texto (opcional)",
+          required: false,
+          max_length: 100,
+        }),
       plugins: [Plugins.hasPerms("ManageMessages"), Plugins.hasBotPerms("ManageMessages")],
 
       async code(ctx) {
@@ -595,6 +615,8 @@ const data = {
 
         const parsedAmount = Number.parseInt(ctx.get("cantidad"), 10);
         const target = ctx.get("usuario") ?? null;
+        const msgFilter = ctx.get("filtro") ?? null;
+        const containsText = String(ctx.get("contiene") ?? "").trim().toLowerCase();
         const tag = modTag(ctx);
 
         if (!Number.isInteger(parsedAmount) || parsedAmount < 1) {
@@ -602,6 +624,7 @@ const data = {
         }
 
         const amount = Math.min(100, parsedAmount);
+        const urlRe = /https?:\/\/[^\s]+/i;
 
         try {
           const twoWeeksAgo = Date.now() - 14 * 24 * 60 * 60 * 1000;
@@ -609,12 +632,19 @@ const data = {
           const cmdMessage = ctx.message ?? null;
           const botReplyId = ctx.interaction?.id ?? null;
           const toDelete = fetched
-            .filter((m) =>
-              m.id !== cmdMessage?.id &&
-              !(botReplyId && (m.interaction?.id === botReplyId || m.interactionMetadata?.id === botReplyId)) &&
-              m.createdTimestamp > twoWeeksAgo &&
-              (!target || m.author.id === target.id)
-            )
+            .filter((m) => {
+              if (m.id === cmdMessage?.id) return false;
+              if (botReplyId && (m.interaction?.id === botReplyId || m.interactionMetadata?.id === botReplyId)) return false;
+              if (m.createdTimestamp <= twoWeeksAgo) return false;
+              if (target && m.author.id !== target.id) return false;
+              if (msgFilter === "bots" && !m.author?.bot) return false;
+              if (msgFilter === "humans" && m.author?.bot) return false;
+              if (msgFilter === "links" && !urlRe.test(m.content || "")) return false;
+              if (msgFilter === "attachments" && !(m.attachments?.size > 0)) return false;
+              if (msgFilter === "embeds" && !(m.embeds?.length > 0)) return false;
+              if (containsText && !(m.content || "").toLowerCase().includes(containsText)) return false;
+              return true;
+            })
             .first(amount);
           if (!toDelete.length) {
             return ctx.ephemeral("No hay mensajes recientes para borrar");
@@ -626,6 +656,11 @@ const data = {
           const cantidad = Math.max(0, deleted.size - (cmdMessage && deleted.has(cmdMessage.id) ? 1 : 0));
 
           const targetUser = target?.user ?? target;
+          const activeFilterParts = [
+            targetUser ? `${targetUser.tag} (\`${targetUser.id}\`)` : null,
+            msgFilter ? `filtro:${msgFilter}` : null,
+            containsText ? `contiene:"${V2Text.clip(containsText, 40)}"` : null,
+          ].filter(Boolean);
           const reply = await ctx.send(
             buildActionCard({
               title: "Mensajes eliminados",
@@ -633,6 +668,8 @@ const data = {
                 ["Canal", `${ctx.channel}`],
                 ["Cantidad", V2Text.code(cantidad)],
                 targetUser ? ["Usuario", userValue(targetUser)] : null,
+                msgFilter ? ["Filtro", V2Text.code(msgFilter)] : null,
+                containsText ? ["Contiene", V2Text.code(V2Text.clip(containsText, 40))] : null,
               ].filter(Boolean),
               moderator: tag,
               color: GREEN,
@@ -646,13 +683,126 @@ const data = {
               { name: "Canal", value: `${ctx.channel}`, inline: true },
               { name: "Mensajes eliminados", value: `${cantidad}`, inline: true },
               { name: "Moderador", value: tag, inline: true },
-              { name: "Filtro", value: targetUser ? `${targetUser.tag} (\`${targetUser.id}\`)` : "Ninguno", inline: false },
+              { name: "Filtro", value: activeFilterParts.length ? activeFilterParts.join(" · ") : "Ninguno", inline: false },
             ],
           });
 
           setTimeout(() => reply?.delete?.().catch(() => {}), 5000).unref();
         } catch (err) {
           return failWith(ctx, err, "No pude eliminar los mensajes — pueden ser demasiado antiguos");
+        }
+      },
+    })
+    .addCommand({
+      data: new CommandBuilder({ name: "history", description: "Consulta el historial unificado de moderación de un usuario" }),
+      params: new ParamsBuilder()
+        .addMember({ name: "usuario", description: "Usuario a consultar", required: true })
+        .addString({
+          name: "tipo",
+          description: "Filtrar por tipo de sanción (opcional)",
+          required: false,
+          choices: [
+            { name: "Advertencia", value: "warn" },
+            { name: "Silencio", value: "mute" },
+            { name: "Expulsión", value: "kick" },
+            { name: "Baneo", value: "ban" },
+            { name: "Baneo temporal", value: "tempban" },
+            { name: "Softban", value: "softban" },
+          ],
+        }),
+      plugins: [Plugins.hasPerms("ModerateMembers")],
+
+      async code(ctx) {
+        await ctx.defer();
+        const target = ctx.get("usuario");
+        const targetUser = target?.user ?? target;
+        const filterType = ctx.get("tipo") ?? null;
+        if (!targetUser?.id) return ctx.ephemeral("No pude obtener al usuario");
+
+        const allCases = await listUnifiedHistoryForUser({ guildId: ctx.guild.id, userId: targetUser.id });
+        const filtered = filterType ? allCases.filter((c) => c.type === filterType) : allCases;
+        if (!filtered.length) {
+          return ctx.ephemeral(
+            filterType
+              ? "Este usuario no tiene sanciones de ese tipo."
+              : "Este usuario no tiene historial de moderación."
+          );
+        }
+
+        const items = filtered.map((c) => {
+          const ts = Math.floor(new Date(c.createdAt ?? Date.now()).getTime() / 1000);
+          const typeLabel = CASE_TYPE_LABELS[c.type] ?? c.type;
+          const durPart = c.durationMs ? ` (${formatDuration(c.durationMs)})` : "";
+          return `• **[${typeLabel}] \`${c.caseId}\`**${durPart} · <t:${ts}:R> · <@${c.moderator}> — ${V2Text.clip(c.reason || "Sin razón", 120)}`;
+        });
+
+        const paginator = createListPaginator({
+          items,
+          ownerId: ctx.user?.id,
+          perPage: 10,
+          render: ({ items: pageItems, pageIndex, totalPages, controls }) => {
+            const b = new ComponentsV2Builder({ color: RED })
+              .addSection(
+                [
+                  V2Text.heading(`Historial de ${targetUser.username}`, 3, 200),
+                  V2Text.subtext(`${filtered.length} caso(s)${filterType ? ` · ${CASE_TYPE_LABELS[filterType] ?? filterType}` : ""} · Página ${pageIndex + 1}/${totalPages}`),
+                ],
+                { thumbnail: avatarUrl(targetUser), thumbnailSize: "small", fallbackToText: true }
+              )
+              .addSeparator("small")
+              .addText(pageItems.join("\n"));
+            if (controls?.length) b.addSpacer("small").addButtonsRow(controls);
+            return b;
+          },
+        });
+        await paginator.send(ctx);
+      },
+    })
+    .addCommand({
+      data: new CommandBuilder({ name: "case", description: "Consulta o edita la razón de un caso de moderación" }),
+      params: new ParamsBuilder()
+        .addString({ name: "case_id", description: "ID del caso o advertencia", required: true })
+        .addString({ name: "nueva_razon", description: "Nueva razón para actualizar el caso (opcional)", required: false, max_length: 500 }),
+      plugins: [Plugins.hasPerms("ModerateMembers")],
+
+      async code(ctx) {
+        await ctx.defer();
+        const rawId = String(ctx.get("case_id") ?? "").trim().toUpperCase();
+        const newReason = ctx.get("nueva_razon");
+        if (!rawId) return ctx.ephemeral("Indica un ID de caso válido");
+
+        const entry = newReason
+          ? await updateModCaseReason({ guildId: ctx.guild.id, caseId: rawId, reason: newReason })
+          : await findModCaseById({ guildId: ctx.guild.id, caseId: rawId });
+
+        if (!entry) return ctx.ephemeral("No encontré ningún caso con ese ID.");
+
+        const ts = Math.floor(new Date(entry.createdAt ?? Date.now()).getTime() / 1000);
+        const typeLabel = CASE_TYPE_LABELS[entry.type] ?? entry.type;
+        const card = buildActionCard({
+          title: newReason ? `Caso ${entry.caseId} actualizado` : `Caso ${entry.caseId}`,
+          fields: [
+            ["Tipo", V2Text.code(typeLabel)],
+            ["Usuario", `<@${entry.userId}> (\`${entry.userId}\`)`],
+            ["Moderador", `<@${entry.moderator}>`],
+            entry.durationMs ? ["Duración", V2Text.code(formatDuration(entry.durationMs))] : null,
+            ["Fecha", `<t:${ts}:F> (<t:${ts}:R>)`],
+            ["Razón", V2Text.clip(entry.reason || "Sin razón", 500)],
+          ].filter(Boolean),
+          color: newReason ? GREEN : RED,
+        });
+
+        await ctx.send(card);
+        if (newReason) {
+          await logAction(ctx.guild, {
+            title: "Caso de moderación actualizado",
+            color: GREEN,
+            fields: [
+              { name: "Caso", value: `\`${entry.caseId}\``, inline: true },
+              { name: "Moderador", value: modTag(ctx), inline: true },
+              { name: "Nueva razón", value: V2Text.clip(entry.reason, 500), inline: false },
+            ],
+          }).catch(() => {});
         }
       },
     })

@@ -21,9 +21,9 @@ const BASELINE_COMMIT = "397385c";
 const IGNORE_DIRS = new Set(["node_modules", ".git"]);
 const EXPECTED = {
   slashRoots: 12,
-  slashSubcommands: 128,
-  prefixed: 128,
-  helpEntries: 128,
+  slashSubcommands: 131,
+  prefixed: 131,
+  helpEntries: 131,
   contextMenus: 6,
   interactions: 12,
   eventFiles: 13,

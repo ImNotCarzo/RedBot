@@ -481,7 +481,7 @@ async function runHttpContractSuite(apiMod, envCtrl) {
     snapshots.getStatsPublic = snapshotResponse(rStats);
 
     const rCommands = await httpRequest(port1, { path: "/api/commands" });
-    assertCondition(rCommands.status === 200 && rCommands.json?.total === 128, "/api/commands esperado 128");
+    assertCondition(rCommands.status === 200 && rCommands.json?.total === 131, "/api/commands esperado 131");
     snapshots.getCommandsPublic = snapshotResponse(rCommands);
 
     const rRoot = await httpRequest(port1, { path: "/", headers: bearerHeader });

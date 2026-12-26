@@ -175,6 +175,92 @@ async function clearWarnsForUser({ guildId, userId }) {
   return Math.max(result?.deletedCount || 0, caseDeleted);
 }
 
+async function findModCaseById({ guildId, caseId }) {
+  const norm = String(caseId ?? "").trim().toUpperCase();
+  if (!guildId || !norm) return null;
+
+  if (isDbReady(ModCase)) {
+    const found = await ModCase.findOne({ guildId, caseId: norm }).lean().catch(() => null);
+    if (found) {
+      return {
+        caseId: found.caseId,
+        type: found.type,
+        userId: found.userId,
+        moderator: found.moderator,
+        reason: found.reason || "Sin razón",
+        durationMs: found.durationMs ?? null,
+        createdAt: found.createdAt,
+        source: "case",
+      };
+    }
+  }
+
+  const warn = await Warn.findOne({ guildId, warnId: norm }).lean().catch(() => null);
+  if (warn) {
+    return {
+      caseId: warn.warnId,
+      type: "warn",
+      userId: warn.userId,
+      moderator: warn.moderator,
+      reason: warn.reason || "Sin razón",
+      durationMs: null,
+      createdAt: warn.createdAt,
+      source: "warn",
+    };
+  }
+  return null;
+}
+
+async function updateModCaseReason({ guildId, caseId, reason }) {
+  const norm = String(caseId ?? "").trim().toUpperCase();
+  const cleanReason = String(reason ?? "").trim().slice(0, 500) || "Sin razón";
+  if (!guildId || !norm) return null;
+
+  let updatedCase = null;
+  if (isDbReady(ModCase)) {
+    updatedCase = await ModCase.findOneAndUpdate(
+      { guildId, caseId: norm },
+      { $set: { reason: cleanReason } },
+      { returnDocument: "after" }
+    ).lean().catch(() => null);
+  }
+
+  let updatedWarn = null;
+  if (!updatedCase || updatedCase.type === "warn") {
+    updatedWarn = await Warn.findOneAndUpdate(
+      { guildId, warnId: norm },
+      { $set: { reason: cleanReason } },
+      { returnDocument: "after" }
+    ).lean().catch(() => null);
+  }
+
+  if (updatedCase) {
+    return {
+      caseId: updatedCase.caseId,
+      type: updatedCase.type,
+      userId: updatedCase.userId,
+      moderator: updatedCase.moderator,
+      reason: updatedCase.reason || "Sin razón",
+      durationMs: updatedCase.durationMs ?? null,
+      createdAt: updatedCase.createdAt,
+      source: "case",
+    };
+  }
+  if (updatedWarn) {
+    return {
+      caseId: updatedWarn.warnId,
+      type: "warn",
+      userId: updatedWarn.userId,
+      moderator: updatedWarn.moderator,
+      reason: updatedWarn.reason || "Sin razón",
+      durationMs: null,
+      createdAt: updatedWarn.createdAt,
+      source: "warn",
+    };
+  }
+  return null;
+}
+
 async function upsertTempBan({ guildId, userId, unbanAt }) {
   const when = unbanAt instanceof Date ? unbanAt : new Date(unbanAt);
   await TempBan.findOneAndUpdate(
@@ -324,6 +410,8 @@ module.exports = {
   formatDuration,
   addModCase,
   listUnifiedHistoryForUser,
+  findModCaseById,
+  updateModCaseReason,
   addWarn,
   applyWarnEscalation,
   removeWarnById,
