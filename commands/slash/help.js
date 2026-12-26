@@ -2,6 +2,7 @@ const {
   CommandBuilder,
   ComponentsV2Builder,
   MessageFlags,
+  ParamsBuilder,
   V2Text,
   V2View,
 } = require("gralonium");
@@ -231,6 +232,12 @@ const data = {
     as_slash: true,
     ...USER_APP_CONFIG,
   }),
+  params: new ParamsBuilder().addString({
+    name: "comando",
+    description: "Buscar detalle de un comando específico (opcional)",
+    required: false,
+    autocomplete: true,
+  }),
 
   async code(ctx) {
     try {
@@ -239,6 +246,48 @@ const data = {
       const authorId = ctx.user?.id;
       const prefix   = ctx.guild?.id ? await getPrefix(ctx.guild.id) : ".";
       const COMMANDS = getCommands();
+
+      const buildDetailCard = (cmd) => {
+        const prefixedUsage = cmd.usage?.startsWith(".") ? `${prefix}${cmd.usage.slice(1)}` : cmd.usage;
+        const usoValue = isSlash
+          ? `</${cmd.slash}:${cmd.id}>`
+          : cmd.short ? V2Text.code(prefixedUsage) : `</${cmd.slash}:${cmd.id}>`;
+
+        return ComponentsV2Builder.card({
+          title: formatSelectLabel(cmd),
+          fields: [
+            ["Uso", usoValue],
+            ["Descripción", cmd.description],
+            cmd.aliases.length
+              ? ["Alias", cmd.aliases.map((a) => V2Text.code(`${prefix}${a}`)).join(", ")]
+              : null,
+          ],
+          fieldsSeparator: false,
+          color: RED,
+        });
+      };
+
+      const rawQuery = String(ctx.get?.("comando") ?? "").trim().toLowerCase().replace(/^[./]/, "");
+      if (rawQuery) {
+        let matched = null;
+        for (const group of Object.values(COMMANDS)) {
+          for (const cmd of Object.values(group)) {
+            if (
+              cmd.slash.toLowerCase() === rawQuery ||
+              cmd.short.toLowerCase() === rawQuery ||
+              (cmd.aliases || []).some((a) => a.toLowerCase() === rawQuery)
+            ) {
+              matched = cmd;
+              break;
+            }
+          }
+          if (matched) break;
+        }
+        if (!matched) {
+          return ctx.ephemeral("No encontré ese comando");
+        }
+        return ctx.send(buildDetailCard(matched));
+      }
 
       const formatCommand = (cmd) => {
         if (isSlash) return `</${cmd.slash}:${cmd.id}>`;
@@ -288,6 +337,7 @@ const data = {
             .addButtonsRow([
               { label: "Invitar", style: "link", url: INVITE_URL },
               { label: "Soporte", style: "link", url: SUPPORT_URL },
+              { label: "Dashboard", style: "link", url: "https://redbot.me/dashboard" },
             ])
             .outside()
             .addButton({ label: "✖", customId: view.id("del"), style: "secondary" })
@@ -324,24 +374,7 @@ const data = {
               return false;
             }
 
-            const prefixedUsage = cmd.usage?.startsWith(".") ? `${prefix}${cmd.usage.slice(1)}` : cmd.usage;
-            const usoValue = isSlash
-              ? `</${cmd.slash}:${cmd.id}>`
-              : cmd.short ? V2Text.code(prefixedUsage) : `</${cmd.slash}:${cmd.id}>`;
-
-            const detailCard = ComponentsV2Builder.card({
-              title: formatSelectLabel(cmd),
-              fields: [
-                ["Uso", usoValue],
-                ["Descripción", cmd.description],
-                cmd.aliases.length
-                  ? ["Alias", cmd.aliases.map((a) => V2Text.code(`${prefix}${a}`)).join(", ")]
-                  : null,
-              ],
-              fieldsSeparator: false,
-              color: RED,
-            });
-
+            const detailCard = buildDetailCard(cmd);
             await interaction.reply(detailCard.toPayload({ ephemeral: true })).catch(() => {});
             return false;
           },

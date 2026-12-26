@@ -1009,6 +1009,12 @@ const EXACT_ES_TO_EN = {
   "Canal visible": "Channel visible",
   "No se pudo mostrar el canal": "Could not unhide the channel",
   "Contiene": "Contains",
+  // Phase 3: pollControls, /util dm confirm, /help
+  "¿Enviar DM masivo?": "Send mass DM?",
+  "Se enviará un mensaje privado a los miembros que coincidan.": "A direct message will be sent to all matching members.",
+  "Envío masivo cancelado.": "Mass DM cancelled.",
+  "Iniciando envío masivo...": "Starting mass DM...",
+  "Dashboard": "Dashboard",
 };
 
 const LANG_NAME_ES_TO_EN = {
@@ -1770,6 +1776,8 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Nueva razón para actualizar el caso (opcional)": "New reason to update the case (optional)",
   "Vuelve visible un canal oculto para @everyone": "Unhide a hidden channel for @everyone",
   "Canal a mostrar (opcional, por defecto el actual)": "Channel to unhide (optional, defaults to current)",
+  // Phase 3: /help autocomplete
+  "Buscar detalle de un comando específico (opcional)": "Look up details for a specific command (optional)",
   "Comandos personalizados, TagScript, embeds, temporizadores y reglas": "Custom commands, TagScript, embeds, timers, and rules",
   "Crea un comando personalizado o auto-respuesta con TagScript (hasta 500)": "Create a custom command or auto-response with TagScript (up to 500)",
   "Nombre del comando o texto activador": "Command name or trigger text",

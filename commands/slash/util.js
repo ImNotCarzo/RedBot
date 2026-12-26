@@ -31,6 +31,7 @@ const { createReminder, listUserReminders, cancelReminder } = require("../../src
 const { parseDuration } = require("../../src/moderation");
 const { formatLanguageLabel, formatUptime, isValidImageAttachment, num } = require("../../src/shared/utils");
 const { THIRD_PARTY_MESSAGE } = require("../../src/shared/ui");
+const { buildPollControlCard } = require("../interactions/pollControls");
 
 let graloniumVersion = "0.6.1";
 try {
@@ -600,62 +601,113 @@ const data = {
         excludedUser ? ["Usuario excluido", `${excludedUser.tag}`] : null,
       ].filter(Boolean);
 
-      const result = await broadcastDm({
-        guild: ctx.guild,
-        embed,
-        soloRolId: soloRol?.id,
-        excluirRolId: rolExcluido?.id,
-        excluirUserId: excludedUser?.id,
-        onProgress: (done, total) => {
-          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      const executeBroadcast = async () => {
+        const result = await broadcastDm({
+          guild: ctx.guild,
+          embed,
+          soloRolId: soloRol?.id,
+          excluirRolId: rolExcluido?.id,
+          excluirUserId: excludedUser?.id,
+          onProgress: (done, total) => {
+            const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+            return sendStatus(
+              buildDmStatusCard({
+                title: "Enviando DM masivo",
+                guildName: ctx.guild.name,
+                iconUrl: guildIcon,
+                rows: [["Progreso", `${V2Text.code(`${num(done)} / ${num(total)}`)} (${pct}%)`]],
+                filters: displayFilters,
+                color: RED,
+              })
+            ).catch(() => null);
+          },
+        });
+
+        if (!result) {
           return sendStatus(
-            buildDmStatusCard({
-              title: "Enviando DM masivo",
-              guildName: ctx.guild.name,
-              iconUrl: guildIcon,
-              rows: [["Progreso", `${V2Text.code(`${num(done)} / ${num(total)}`)} (${pct}%)`]],
-              filters: displayFilters,
-              color: RED,
+            buildCompactCard({
+              title: "DM masivo en curso",
+              subtitle: ctx.guild.name,
+              body: "Ya hay un envío activo en este servidor, espera a que termine.",
+              thumbnailUrl: guildIcon,
+              color: YELLOW,
             })
           ).catch(() => null);
-        },
-      });
+        }
 
-      if (!result) {
-        return sendStatus(
-          buildCompactCard({
-            title: "DM masivo en curso",
-            subtitle: ctx.guild.name,
-            body: "Ya hay un envío activo en este servidor, espera a que termine.",
-            thumbnailUrl: guildIcon,
-            color: YELLOW,
+        const { enviados, fallidos, total } = result;
+        const filtrosLog = [
+          soloRol ? `Solo rol: ${soloRol} (\`${soloRol.id}\`)` : null,
+          rolExcluido ? `Rol excluido: ${rolExcluido} (\`${rolExcluido.id}\`)` : null,
+          excludedUser ? `Usuario excluido: ${excludedUser.tag} (\`${excludedUser.id}\`)` : null,
+        ].filter(Boolean);
+
+        await sendLog(ctx.guild, buildDmAllLogEmbed({ author, enviados, fallidos, titulo, texto, filtros: filtrosLog })).catch(() => null);
+
+        await sendStatus(
+          buildDmStatusCard({
+            title: "DM masivo completado",
+            guildName: ctx.guild.name,
+            iconUrl: guildIcon,
+            rows: [
+              ["Enviados", V2Text.code(num(enviados))],
+              ["Fallidos", V2Text.code(num(fallidos))],
+              ["Total", V2Text.code(num(total))],
+            ],
+            filters: displayFilters,
+            color: enviados === 0 && fallidos > 0 ? YELLOW : GREEN,
           })
         ).catch(() => null);
-      }
+      };
 
-      const { enviados, fallidos, total } = result;
-      const filtrosLog = [
-        soloRol ? `Solo rol: ${soloRol} (\`${soloRol.id}\`)` : null,
-        rolExcluido ? `Rol excluido: ${rolExcluido} (\`${rolExcluido.id}\`)` : null,
-        excludedUser ? `Usuario excluido: ${excludedUser.tag} (\`${excludedUser.id}\`)` : null,
-      ].filter(Boolean);
-
-      await sendLog(ctx.guild, buildDmAllLogEmbed({ author, enviados, fallidos, titulo, texto, filtros: filtrosLog })).catch(() => null);
-
-      await sendStatus(
-        buildDmStatusCard({
-          title: "DM masivo completado",
-          guildName: ctx.guild.name,
-          iconUrl: guildIcon,
-          rows: [
-            ["Enviados", V2Text.code(num(enviados))],
-            ["Fallidos", V2Text.code(num(fallidos))],
-            ["Total", V2Text.code(num(total))],
-          ],
-          filters: displayFilters,
-          color: enviados === 0 && fallidos > 0 ? YELLOW : GREEN,
-        })
-      ).catch(() => null);
+      const filterSummary = displayFilters.length
+        ? `\n${displayFilters.map(([k, v]) => `• **${k}:** ${v}`).join("\n")}`
+        : "";
+      const confirmView = new V2View({
+        authorId: author?.id,
+        timeout: 2 * 60_000,
+        isEphemeral: true,
+        thirdPartyMode: "reject",
+        thirdPartyMessage: THIRD_PARTY_MESSAGE,
+        onEnd: "static",
+        state: { status: "pending" },
+        render: ({ view }) =>
+          ComponentsV2Builder.confirm({
+            title: "¿Enviar DM masivo?",
+            message: `Título: **${V2Text.clip(titulo, 80)}**${filterSummary}`,
+            warning: "Se enviará un mensaje privado a los miembros que coincidan.",
+            confirmId: view.id("confirm"),
+            cancelId: view.id("cancel"),
+            confirmLabel: "Confirmar",
+            cancelLabel: "Cancelar",
+            cancelStyle: "secondary",
+            color: YELLOW,
+          }),
+        renderStatic: ({ state }) =>
+          ComponentsV2Builder.card({
+            description: state.status === "cancelled"
+              ? "Envío masivo cancelado."
+              : state.status === "confirmed"
+                ? "Iniciando envío masivo..."
+                : "Confirmación expirada.",
+            color: state.status === "confirmed" ? GREEN : RED,
+          }),
+        actions: {
+          cancel: ({ setState, view }) => {
+            setState({ status: "cancelled" });
+            view.stop("cancelled");
+            return false;
+          },
+          confirm: async ({ interaction, setState, view }) => {
+            setState({ status: "confirmed" });
+            view.stop("confirmed");
+            await interaction.deferUpdate().catch(() => {});
+            await executeBroadcast();
+            return false;
+          },
+        },
+      });
+      await confirmView.send(ctx, { ephemeral: true });
     },
   }),
 };
@@ -745,73 +797,23 @@ const pollCommand = {
         allowedMentions: { parse: [], repliedUser: false },
       });
 
-      if (ctx.interaction?.followUp && sent?.id) {
-        const sessionId = ctx.interaction.id;
-        const btnVotersId = `pollctl:voters:${sessionId}`;
-        const btnEndId = `pollctl:end:${sessionId}`;
+      if (ctx.interaction?.followUp && sent?.id && sent?.channelId && ctx.user?.id) {
         const lang = ctx.guild?.id ? (await resolveContextLang({ guildId: ctx.guild.id, userId: ctx.user?.id })) : "es";
-
-        const buildControlCard = (extraBody = null, ended = false) => {
-          const b = new ComponentsV2Builder({ color: ended ? GREEN : RED });
-          b._i18nLang = lang;
-          b.addText(`${V2Text.heading("Control de encuesta", 3)}\n${V2Text.subtext(V2Text.clip(pregunta, 90))}`);
-          if (extraBody) b.addSeparator("small").addText(V2Text.clip(extraBody, 2500));
-          if (!ended) {
-            b.addSpacer("small").addButtonsRow([
-              { customId: btnVotersId, emoji: "📊", label: "Ver votantes", style: "secondary" },
-              { customId: btnEndId, emoji: "⏹️", label: "Finalizar encuesta", style: "danger" },
-            ]);
-          }
-          return b;
-        };
-
-        const ctrlMsg = await ctx.interaction
-          .followUp(buildControlCard("Usa estos controles privados para revisar votantes o cerrar la encuesta antes de tiempo.").toPayload({ ephemeral: true }))
+        const isEn = lang === "en";
+        const controlCard = buildPollControlCard({
+          question: pregunta,
+          channelId: sent.channelId,
+          messageId: sent.id,
+          ownerId: ctx.user.id,
+          body: isEn
+            ? "Use these private controls to view voters or end the poll early."
+            : "Usa estos controles privados para revisar votantes o cerrar la encuesta antes de tiempo.",
+          ended: false,
+          lang,
+        });
+        await ctx.interaction
+          .followUp(controlCard.toPayload({ ephemeral: true }))
           .catch(() => null);
-
-        if (ctrlMsg && typeof ctrlMsg.createMessageComponentCollector === "function") {
-          const collector = ctrlMsg.createMessageComponentCollector({
-            time: 15 * 60_000,
-            filter: (i) => i.user.id === ctx.user?.id && (i.customId === btnVotersId || i.customId === btnEndId),
-          });
-
-          collector.on("collect", async (btn) => {
-            try {
-              const fresh = await sent.fetch().catch(() => null);
-              if (!fresh?.poll) {
-                await btn.reply({ content: "No pude consultar esta encuesta (puede haber sido borrada).", flags: MessageFlags.Ephemeral }).catch(() => {});
-                return;
-              }
-
-              if (btn.customId === btnVotersId) {
-                const answers = [...fresh.poll.answers.values()];
-                const summaryLines = await Promise.all(
-                  answers.map(async (ans) => {
-                    const votersCol = await ans.voters.fetch({ limit: 25 }).catch(() => null);
-                    const votersList = votersCol?.size
-                      ? [...votersCol.values()].slice(0, 12).map((u) => `<@${u.id}>`).join(", ") + (votersCol.size > 12 ? ` +${votersCol.size - 12}` : "")
-                      : "*Sin votos*";
-                    return `• **${V2Text.clip(ans.text, 55)}** (\`${ans.voteCount ?? 0}\`): ${votersList}`;
-                  })
-                );
-                await btn.update(buildControlCard(summaryLines.join("\n"), Boolean(fresh.poll.resultsFinalized)).toPayload({ ephemeral: true })).catch(() => {});
-                return;
-              }
-
-              if (btn.customId === btnEndId) {
-                if (!fresh.poll.resultsFinalized) {
-                  await fresh.poll.end();
-                }
-                await btn.update(buildControlCard("Encuesta finalizada manualmente.", true).toPayload({ ephemeral: true })).catch(() => {});
-                collector.stop("ended");
-              }
-            } catch {
-              if (!btn.replied && !btn.deferred) {
-                await btn.reply({ content: "No se pudo actualizar la encuesta.", flags: MessageFlags.Ephemeral }).catch(() => {});
-              }
-            }
-          });
-        }
       }
     } catch (err) {
       log.error("[util poll]", { err: err?.message ?? String(err) });
