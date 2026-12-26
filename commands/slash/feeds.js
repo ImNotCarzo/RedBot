@@ -54,7 +54,8 @@ const data = {
         })
         .addString({ name: "cuenta", description: "Usuario, @handle, channel_id o subreddit (ej: r/memes)", required: true })
         .addChannel({ name: "canal", description: "Canal de Discord donde publicar alertas", required: true })
-        .addString({ name: "mensaje", description: "Mensaje personalizado ({author}, {url}, {title})", required: false }),
+        .addString({ name: "mensaje", description: "Mensaje personalizado ({author}, {url}, {title})", required: false })
+        .addRole({ name: "rol", description: "Rol a mencionar en la alerta (opcional)", required: false }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -75,12 +76,15 @@ const data = {
 
         await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
         const latest = await fetchLatestForFeed(platform, rawAccount).catch(() => null);
+        const roleArg = ctx.get("rol");
+        const mentionRoleId = roleArg?.id && roleArg.id !== ctx.guild.id ? roleArg.id : null;
 
         await SocialFeed.findOneAndUpdate(
           { guildId: ctx.guild.id, platform, account: storedAccount },
           {
             $set: {
               channelId: channel.id,
+              mentionRoleId,
               customMessage: String(ctx.get("mensaje") ?? "").slice(0, 1000),
               lastItemId: latest?.itemId ?? null,
               isLive: Boolean(latest?.isLive),
@@ -95,8 +99,9 @@ const data = {
             ["Plataforma", V2Text.code(platform)],
             ["Cuenta", V2Text.code(rawAccount)],
             ["Canal", `${channel}`],
+            mentionRoleId ? ["Mención", `<@&${mentionRoleId}>`] : null,
             ["Estado inicial", latest ? V2Text.code(latest.isLive ? "En directo" : "Sincronizado") : V2Text.code("Pendiente")],
-          ],
+          ].filter(Boolean),
           color: GREEN,
         }));
       },
@@ -134,7 +139,7 @@ const data = {
         if (!list.length) return ctx.ephemeral("No hay alertas sociales configuradas");
         await ctx.send(ComponentsV2Builder.card({
           title: "Alertas sociales activas",
-          description: list.map((f) => `• **${f.platform}** \`${f.account}\` → <#${f.channelId}>`).join("\n"),
+          description: list.map((f) => `• **${f.platform}** \`${f.account}\` → <#${f.channelId}>${f.mentionRoleId ? ` (<@&${f.mentionRoleId}>)` : ""}`).join("\n"),
           color: RED,
         }));
       },

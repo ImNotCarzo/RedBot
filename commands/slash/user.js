@@ -233,11 +233,26 @@ function buildUserInfoCard({ user, member = null, color = RED, useCollapsible = 
   if (member) {
     const joinedTs = member.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null;
     const isMuted = Boolean(member.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now());
+    const clientStatus = member.presence?.clientStatus;
+    const deviceLabels = [];
+    if (clientStatus?.desktop) deviceLabels.push("Escritorio");
+    if (clientStatus?.mobile) deviceLabels.push("Móvil");
+    if (clientStatus?.web) deviceLabels.push("Web");
+    if (clientStatus?.vr) deviceLabels.push("VR");
+    let voiceValue = null;
+    if (member.voice?.channelId) {
+      const voiceFlags = [];
+      if (member.voice.serverMute) voiceFlags.push("Muteado por servidor");
+      if (member.voice.serverDeaf) voiceFlags.push("Ensordecido por servidor");
+      voiceValue = `<#${member.voice.channelId}>${voiceFlags.length ? ` (${voiceFlags.join(", ")})` : ""}`;
+    }
     builder.addSectionBlock(
       "Servidor",
       [
         ["Apodo", member.nickname ?? "Sin apodo"],
         ["Ingreso", joinedTs ? `<t:${joinedTs}:F> (<t:${joinedTs}:R>)` : "No disponible"],
+        deviceLabels.length ? ["Dispositivos", deviceLabels.join(", ")] : null,
+        voiceValue ? ["Voz", voiceValue] : null,
         isMuted ? ["Silenciado hasta", `<t:${Math.floor(member.communicationDisabledUntilTimestamp / 1000)}:R>`] : null,
       ],
       { separator: true }
@@ -347,6 +362,15 @@ const data = {
           const globalAvatar = user.displayAvatarURL(avatarOpts);
           const hasDistinctAvatar = Boolean(fullMember?.avatar && fullMember.avatar !== user.avatar);
 
+          if (user.avatar) recordImageIfNew("avatar", user.id, globalAvatar).catch(() => {});
+          if (hasDistinctAvatar && guild?.id) {
+            recordImageIfNew("server_avatar", `${guild.id}:${user.id}`, serverAvatar).catch(() => {});
+          }
+          if (user.banner) {
+            const globalBannerUrl = user.bannerURL({ size: 4096 });
+            if (globalBannerUrl) recordImageIfNew("banner", user.id, globalBannerUrl).catch(() => {});
+          }
+
           const sortedRoles = fullMember
             ? Array.from(
                 fullMember.roles.cache
@@ -379,9 +403,19 @@ const data = {
                   : "Avatar global"
                 : "Avatar";
               const imageUrl = state.avType === "server" ? serverAvatar : globalAvatar;
-              builder = buildUserImageCard(user, { title, imageUrl, color: colorRol });
+              builder = buildUserImageCard(user, {
+                title,
+                imageUrl,
+                color: colorRol,
+                historyButtonId: !isEnded ? view.id("history") : null,
+              });
             } else if (state.tab === "banner") {
-              builder = buildUserImageCard(user, { title: "Banner", imageUrl: getBannerUrl(), color: colorRol });
+              builder = buildUserImageCard(user, {
+                title: "Banner",
+                imageUrl: getBannerUrl(),
+                color: colorRol,
+                historyButtonId: !isEnded ? view.id("history") : null,
+              });
             } else if (state.tab === "roles" || state.tab === "permissions") {
               const items = getTabItems(state.tab);
               const sliced = slicePage(items, state.pageIndex, PAGE_SIZE);
@@ -446,6 +480,26 @@ const data = {
               avtype: ({ values, setState }) => {
                 if (!values[0]) return false;
                 setState({ avType: values[0] });
+              },
+              history: async ({ interaction, state }) => {
+                if (state.tab === "avatar") {
+                  const target =
+                    state.avType === "server" && hasDistinctAvatar && guild?.id
+                      ? { targetType: "server_avatar", targetId: `${guild.id}:${user.id}`, title: `Historial de avatar (${user.username})` }
+                      : { targetType: "avatar", targetId: user.id, title: `Historial de avatar (${user.username})` };
+                  await replyWithImageHistory(interaction, { ...target, color: colorRol });
+                  return false;
+                }
+                if (state.tab === "banner") {
+                  await replyWithImageHistory(interaction, {
+                    targetType: "banner",
+                    targetId: user.id,
+                    title: `Historial de banner (${user.username})`,
+                    color: colorRol,
+                  });
+                  return false;
+                }
+                return false;
               },
               page: ({ parts, state, setState }) => {
                 const items = getTabItems(state.tab);

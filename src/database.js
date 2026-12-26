@@ -336,6 +336,7 @@ const socialFeedSchema = new Schema({
   platform:      { type: String, enum: ["youtube", "twitch", "tiktok", "reddit", "kick"], required: true },
   account:       { type: String, required: true, maxlength: 128 },
   channelId:     { type: String, required: true },
+  mentionRoleId: { type: String, default: null },
   customMessage: { type: String, default: "", maxlength: 1000 },
   lastItemId:    { type: String, default: null },
   isLive:        { type: Boolean, default: false },

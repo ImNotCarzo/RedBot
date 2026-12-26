@@ -1,5 +1,15 @@
 const { GroupBuilder, CommandBuilder, ParamsBuilder, ComponentsV2Builder, V2Text, V2View, MessageFlags } = require("gralonium");
-const { EmbedBuilder, ErrorCodes, MessageSearchSortMode, PermissionFlagsBits } = require("discord.js");
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ComponentType,
+  EmbedBuilder,
+  ErrorCodes,
+  MessageSearchSortMode,
+  PermissionFlagsBits,
+  SnowflakeUtil,
+} = require("discord.js");
 const {
   generateChatReply,
   setConversacion,
@@ -14,6 +24,7 @@ const {
 const { RED, GREEN, BADGE_NAMES, USER_APP_CONFIG } = require("../../src/config");
 const { resolveContextLang, getAiContext } = require("../../src/guild");
 const { getCurrentLang } = require("../../src/i18n");
+const { parseDuration } = require("../../src/moderation");
 const { Logger, THINKING_TEXT, noGuildReply, handleCommandError, wait } = require("../../src/runtime");
 const { canUseCollapsible, sendWithCollapsibleFallback } = require("../../src/shared/ui");
 const { checkTargetChannelAccess, fetchBotMember, num, validateImageAttachment } = require("../../src/shared/utils");
@@ -135,6 +146,7 @@ const data = {
           name: "imagen",
           description: "Imagen opcional para analizar junto a tu pregunta",
           required: false,
+          file_types: ["image"],
         }),
       async code(ctx) {
         const lang = await resolveCtxLang(ctx);
@@ -191,10 +203,54 @@ const data = {
             .setColor(RED);
           if (imagen?.url) embed.setThumbnail(imagen.url);
 
-          const sent = await ctx.send({ embeds: [embed], allowedMentions: { parse: [], repliedUser: false } });
+          const resetBtnId = `ai_ask_reset:${Date.now().toString(36)}`;
+          const makeResetRow = (disabled = false) =>
+            new ActionRowBuilder().addComponents(
+              new ButtonBuilder()
+                .setCustomId(resetBtnId)
+                .setLabel(isEn ? "Reset memory" : "Reiniciar memoria")
+                .setStyle(ButtonStyle.Secondary)
+                .setDisabled(disabled)
+            );
+
+          const sent = await ctx.send({
+            embeds: [embed],
+            components: [makeResetRow(false)],
+            allowedMentions: { parse: [], repliedUser: false },
+          });
           setConversacion(userId, historial, sent?.id ?? null, scope, {
             lastImageUrl: imagen?.url ?? prev?.lastImageUrl ?? null,
           });
+
+          if (sent?.createMessageComponentCollector) {
+            const collector = sent.createMessageComponentCollector({
+              componentType: ComponentType.Button,
+              time: 3 * 60_000,
+            });
+            collector.on("collect", async (interaction) => {
+              if (interaction.customId !== resetBtnId) return;
+              if (interaction.user.id !== userId) {
+                await interaction.reply({
+                  content: isEn
+                    ? "Only the user who ran this command can reset their memory."
+                    : "Solo quien ejecutó el comando puede reiniciar su memoria.",
+                  flags: MessageFlags.Ephemeral,
+                }).catch(() => {});
+                return;
+              }
+              deleteConversacion(userId);
+              await interaction.reply({
+                content: isEn
+                  ? "AI conversation memory cleared."
+                  : "Se limpió tu memoria de conversación con la IA.",
+                flags: MessageFlags.Ephemeral,
+              }).catch(() => {});
+              collector.stop("reset");
+            });
+            collector.on("end", () => {
+              sent.edit({ components: [makeResetRow(true)] }).catch(() => {});
+            });
+          }
         } catch (err) {
           await handleAiCommandError(ctx, err, "[ai ask]");
         }
@@ -237,6 +293,7 @@ const data = {
         name: "archivo",
         description: "Audio o video a transcribir (mp3, wav, ogg, webm, mp4, mov — máx 25MB)",
         required: true,
+        file_types: ["audio", "video"],
       }),
       async code(ctx) {
         await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
@@ -288,6 +345,7 @@ const data = {
         name: "imagen",
         description: "Imagen a analizar (jpg, png, gif, webp)",
         required: true,
+        file_types: ["image"],
       }),
       async code(ctx) {
         await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
@@ -372,6 +430,7 @@ const data = {
         name: "imagen",
         description: "Imagen con texto (jpg, png, gif, webp)",
         required: true,
+        file_types: ["image"],
       }),
       async code(ctx) {
         await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
@@ -677,6 +736,20 @@ ${datosUsuario}`;
             { name: "Embeds", value: "embed" },
             { name: "Videos", value: "video" },
           ],
+        })
+        .addString({
+          name: "orden",
+          description: "Orden de los resultados (opcional)",
+          required: false,
+          choices: [
+            { name: "Relevancia", value: "relevance" },
+            { name: "Más recientes", value: "timestamp" },
+          ],
+        })
+        .addString({
+          name: "desde",
+          description: "Limitar antigüedad (ej: 24h, 7d, 30d)",
+          required: false,
         }),
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -685,6 +758,20 @@ ${datosUsuario}`;
         if (!queryText) {
           return ctx.ephemeral("Escribe una pregunta o tema para buscar en el servidor");
         }
+
+        const rawSince = String(ctx.get("desde") ?? "").trim();
+        let minId;
+        if (rawSince) {
+          const sinceMs = parseDuration(rawSince);
+          if (!sinceMs || sinceMs <= 0) {
+            return ctx.ephemeral("Duración inválida para `desde`. Usa ejemplos como `24h`, `7d` o `30d`.");
+          }
+          const DISCORD_EPOCH = 1420070400000;
+          minId = SnowflakeUtil.generate({ timestamp: Math.max(DISCORD_EPOCH, Date.now() - sinceMs) }).toString();
+        }
+        const sortOrder = ctx.get("orden") === "timestamp"
+          ? MessageSearchSortMode.Timestamp
+          : MessageSearchSortMode.Relevance;
 
         const filterChannel = ctx.get("canal") ?? null;
         const filterUser = ctx.get("usuario") ?? null;
@@ -750,7 +837,8 @@ ${datosUsuario}`;
             const opts = {
               content: contentQuery ? contentQuery.slice(0, 200) : undefined,
               limit: 25,
-              sortBy: MessageSearchSortMode.Relevance,
+              sortBy: sortOrder,
+              minId,
               authorIds: targetUserId ? [targetUserId] : undefined,
               has: hasType ? [hasType] : undefined,
               channelIds: filterChannel

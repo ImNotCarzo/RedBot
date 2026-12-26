@@ -58,7 +58,7 @@ async function runGreetingConfig(ctx, { configKey, kind, title, allowDm = false,
   }
 
   const cfg = doc?.[configKey] ?? {};
-  await ctx.send(ComponentsV2Builder.card({
+  const card = ComponentsV2Builder.card({
     title,
     fields: [
       ["Estado", V2Text.code(cfg.enabled ? "Activado" : "Desactivado")],
@@ -67,7 +67,10 @@ async function runGreetingConfig(ctx, { configKey, kind, title, allowDm = false,
       ["Mensaje", V2Text.clip(cfg.message || "-", 300)],
     ].filter(Boolean),
     color: cfg.enabled ? GREEN : RED,
-  }));
+  })
+    .addSpacer("small")
+    .addButtonsRow([{ label: "Dashboard Web", style: "link", url: "https://redbot.me/dashboard" }]);
+  await ctx.send(card);
 }
 
 const data = {
@@ -312,15 +315,25 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "invitereward", description: "Configura o quita un rol de recompensa por invitaciones" }),
+      data: new CommandBuilder({ name: "invitereward", description: "Configura, lista o quita roles de recompensa por invitaciones" }),
       params: new ParamsBuilder()
-        .addString({ name: "invitaciones", description: "Cantidad de invitaciones requeridas", required: true })
+        .addString({ name: "invitaciones", description: "Cantidad de invitaciones requeridas (omitir para listar)", required: false })
         .addRole({ name: "rol", description: "Rol recompensa (omitir para eliminar)", required: false }),
       plugins: [...ADMIN_PLUGINS, Plugins.hasBotPerms("ManageRoles")],
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const reqInv = Number.parseInt(ctx.get("invitaciones"), 10);
+        const rawInv = ctx.get("invitaciones");
         const role = ctx.get("rol");
+        if (!rawInv && !role) {
+          const list = await InviteReward.find({ guildId: ctx.guild.id }).sort({ invitesRequired: 1 }).lean();
+          if (!list.length) return ctx.ephemeral("No hay recompensas por invitaciones configuradas.");
+          return ctx.send(ComponentsV2Builder.card({
+            title: "Recompensas por invitaciones",
+            description: list.map((r) => `• **${r.invitesRequired} invitaciones** → <@&${r.roleId}>`).join("\n"),
+            color: RED,
+          }));
+        }
+        const reqInv = Number.parseInt(rawInv, 10);
         if (!Number.isFinite(reqInv) || reqInv < 1) return ctx.ephemeral("Indica un número >= 1");
 
         if (!role) {

@@ -1062,6 +1062,21 @@ const EXACT_ES_TO_EN = {
   "Rol temporal revocado": "Temporary role revoked",
   "Para asignar un rol temporal indica `usuario`, `rol` y `duracion`.": "To assign a temporary role provide `usuario`, `rol`, and `duracion`.",
   "Gestiona menú desplegable de roles por reacción": "Handles reaction role dropdown menu",
+  // Phase 6: /ai search filters & ask reset, /user devices & history, /server/community dashboard, /feeds mention role, /community rewards list
+  "Reiniciar memoria": "Reset memory",
+  "Solo quien ejecutó el comando puede reiniciar su memoria.": "Only the user who ran this command can reset their memory.",
+  "Se limpió tu memoria de conversación con la IA.": "AI conversation memory cleared.",
+  "Duración inválida para `desde`. Usa ejemplos como `24h`, `7d` o `30d`.": "Invalid duration for `desde`. Use examples like `24h`, `7d`, or `30d`.",
+  "Escritorio": "Desktop",
+  "Móvil": "Mobile",
+  "Dispositivos": "Devices",
+  "Voz": "Voice",
+  "Muteado por servidor": "Server muted",
+  "Ensordecido por servidor": "Server deafened",
+  "Dashboard Web": "Web Dashboard",
+  "Mención": "Mention",
+  "No hay recompensas por invitaciones configuradas.": "No invite rewards configured.",
+  "Recompensas por invitaciones": "Invite rewards",
 };
 
 const LANG_NAME_ES_TO_EN = {
@@ -2003,6 +2018,12 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   // Phase 5: /role temprole
   "Asigna, lista o revoca roles temporales en el servidor": "Assign, list, or revoke temporary roles in the server",
   "Acción a realizar (por defecto asignar)": "Action to perform (defaults to assign)",
+  // Phase 6: /ai search, /feeds add, /community invitereward
+  "Orden de los resultados (opcional)": "Sort order for results (optional)",
+  "Limitar antigüedad (ej: 24h, 7d, 30d)": "Limit message age (e.g. 24h, 7d, 30d)",
+  "Rol a mencionar en la alerta (opcional)": "Role to mention in the alert (optional)",
+  "Configura, lista o quita roles de recompensa por invitaciones": "Configure, list, or remove invite reward roles",
+  "Cantidad de invitaciones requeridas (omitir para listar)": "Required number of invites (omit to list)",
 };
 
 const CHOICE_NAME_ES_TO_EN = {
@@ -2085,6 +2106,9 @@ const CHOICE_NAME_ES_TO_EN = {
   "Asignar": "Assign",
   "Listar activos": "List active",
   "Revocar": "Revoke",
+  // Phase 6: /ai search
+  "Relevancia": "Relevance",
+  "Más recientes": "Most recent",
 };
 
 const CONTEXT_MENU_NAME_ES_TO_EN = {

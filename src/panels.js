@@ -126,7 +126,8 @@ function buildSetupCard({
         { customId: view.id("lang"), label: t(lang, "setup.btn_lang", { lang: lang.toUpperCase() }), style: "danger" },
         { customId: view.id("warnauto"), label: t(lang, "setup.btn_warn_auto"), style: "secondary" },
         { customId: view.id("aicontext"), label: lang === "en" ? "AI Context" : "Contexto IA", style: "secondary" },
-      ]);
+        { label: "Dashboard Web", style: "link", url: "https://redbot.me/dashboard" },
+      ], { autoWrap: true });
   }
 
   return builder;

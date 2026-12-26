@@ -219,11 +219,21 @@ async function dispatchFeedNotification(client, feed, item) {
     .replace(/\{title\}/g, () => safeTitle)
     .replace(/\{platform\}/g, () => safePlatform);
 
-  const content = (customMsg || item.url).slice(0, 2000);
+  const roleMention = feed.mentionRoleId ? `<@&${feed.mentionRoleId}>` : "";
+  const baseBody = customMsg || item.url;
+  const fullContent = roleMention && !baseBody.includes(roleMention)
+    ? `${roleMention} ${baseBody}`
+    : baseBody;
+  const content = fullContent.slice(0, 2000);
+  const allowedMentions = feed.mentionRoleId
+    ? { roles: [feed.mentionRoleId] }
+    : (customMsg && /<@&\d+>|@(?:everyone|here)/.test(customMsg)
+        ? { parse: ["roles", "everyone"] }
+        : { parse: [] });
   const sent = await ch.send({
     content,
     embeds: [embed],
-    allowedMentions: { parse: ["roles", "everyone"] },
+    allowedMentions,
   }).catch(() => null);
   return Boolean(sent);
 }
