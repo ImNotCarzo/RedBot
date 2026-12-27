@@ -86,13 +86,25 @@ function countResourceTypes() {
   return counts;
 }
 
+let baselineOriginLabel = "sin historial git";
+
 function loadBaselineApi() {
   try {
-    const source = execFileSync("git", ["show", `${BASELINE_COMMIT}:src/api.js`], {
-      cwd: ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    let source = null;
+    let origin = null;
+    const fixtureFile = path.join(ROOT, "test/fixtures/baselines", BASELINE_COMMIT, "src-api.js");
+    if (fs.existsSync(fixtureFile)) {
+      source = fs.readFileSync(fixtureFile, "utf8");
+      origin = "fixture";
+    } else {
+      source = execFileSync("git", ["show", `${BASELINE_COMMIT}:src/api.js`], {
+        cwd: ROOT,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      origin = "git";
+    }
+    baselineOriginLabel = `vs ${origin} ${BASELINE_COMMIT}`;
     const mod = { exports: {} };
     const filename = path.join(ROOT, "src/api.js");
     const localRequire = createRequire(filename);
@@ -1384,7 +1396,7 @@ async function runApiTests({ verbose = false } = {}) {
     await verifyDashboardV050Parity(currentApi, envCtrl);
 
     const modeLabel = singletonInfo.isSplit ? "modular (src/api/)" : "monolito (src/api.js)";
-    const vsLabel = baselineRun ? `vs ${BASELINE_COMMIT}: 0 diffs` : "sin historial git";
+    const vsLabel = baselineRun ? `${baselineOriginLabel}: 0 diffs` : "sin historial git";
     const summary =
       `${snapshotKeys.length} escenarios HTTP (${modeLabel}, ${vsLabel}), ` +
       `B3 #2 (logout solo POST, GET->405), B3 #1 (permisos en vivo: degradado/10007->403, 5xx/timeout->503, owner/Admin->200, bot ausente->403), ` +

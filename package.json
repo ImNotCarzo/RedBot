@@ -3,9 +3,22 @@
   "version": "0.5.0",
   "description": "gralonium bot",
   "main": "src/index.js",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node scripts/dev.js",
+    "test": "npm run test:unit && npm run verify",
+    "verify": "node scripts/verify.js",
+    "test:unit": "node --test test/",
+    "test:b2": "node scripts/test-b2.js",
+    "test:adapter": "node scripts/test-adapter.js",
+    "test:api": "node scripts/test-api.js",
+    "test:coverage": "c8 --reporter=text --reporter=lcov node --test test/",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "audit": "npm audit",
     "audit:fix": "npm audit fix"
   },
@@ -21,5 +34,12 @@
     "undici": "^6.29.1"
   },
   "author": "carzo.",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "c8": "^12.0.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3"
+  }
 }

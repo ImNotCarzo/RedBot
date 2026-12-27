@@ -300,15 +300,28 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
 
   let baselineStatus = "omitida";
   let baselineSource = null;
+  let baselineOrigin = null;
+  const fixtureFile = path.join(ROOT, "test/fixtures/baselines", BASELINE_COMMIT, "src-i18n.js");
   try {
-    baselineSource = execFileSync("git", ["show", `${BASELINE_COMMIT}:src/i18n.js`], {
-      cwd: ROOT,
-      encoding: "utf8",
-      maxBuffer: 10 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    if (fs.existsSync(fixtureFile)) {
+      baselineSource = fs.readFileSync(fixtureFile, "utf8");
+      baselineOrigin = "fixture";
+    }
   } catch {
     baselineSource = null;
+  }
+  if (!baselineSource) {
+    try {
+      baselineSource = execFileSync("git", ["show", `${BASELINE_COMMIT}:src/i18n.js`], {
+        cwd: ROOT,
+        encoding: "utf8",
+        maxBuffer: 10 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      baselineOrigin = "git";
+    } catch {
+      baselineSource = null;
+    }
   }
 
   if (baselineSource) {
@@ -502,7 +515,7 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
     }
 
     baselineStatus =
-      `0 regresiones vs ${BASELINE_COMMIT} (${Object.keys(EXACT_ES_TO_EN).length} exact, ` +
+      `0 regresiones vs ${baselineOrigin} ${BASELINE_COMMIT} (${Object.keys(EXACT_ES_TO_EN).length} exact, ` +
       `${PATTERN_ES_TO_EN.length}/${oldInternals.PATTERN_ES_TO_EN.length} pattern, ` +
       `${modifiedMsgs.length} msg nuevos + ${verifiedInlinePairs} pares inline verificados, ${localizedCurrent.size} payloads)`;
   }

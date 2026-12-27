@@ -85,15 +85,34 @@ function checkSuffixAmbiguities(prefixedNames, slashKeys, map) {
 }
 
 function loadBaselineMap() {
+  const fs = require("fs");
+  let src = null;
+  let origin = null;
+  const fixtureFile = path.join(ROOT, "test/fixtures/baselines", BASELINE_COMMIT, "src-adapter.js");
   try {
-    const src = execFileSync("git", ["show", `${BASELINE_COMMIT}:src/adapter.js`], {
-      cwd: ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    if (fs.existsSync(fixtureFile)) {
+      src = fs.readFileSync(fixtureFile, "utf8");
+      origin = "fixture";
+    }
+  } catch {
+    src = null;
+  }
+  if (!src) {
+    try {
+      src = execFileSync("git", ["show", `${BASELINE_COMMIT}:src/adapter.js`], {
+        cwd: ROOT,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      origin = "git";
+    } catch {
+      return { map: null, baselineStatus: "sin historial git" };
+    }
+  }
+  try {
     const match = src.match(/const PREFIXED_TO_SLASH_MAP = \{([\s\S]*?)\};/);
     assertCondition(Boolean(match), `No se pudo extraer PREFIXED_TO_SLASH_MAP de ${BASELINE_COMMIT}`);
-    return { map: Function(`return {${match[1]}}`)(), baselineStatus: `vs ${BASELINE_COMMIT}` };
+    return { map: Function(`return {${match[1]}}`)(), baselineStatus: `vs ${origin} ${BASELINE_COMMIT}` };
   } catch {
     return { map: null, baselineStatus: "sin historial git" };
   }
