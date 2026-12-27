@@ -1,3 +1,5 @@
+> **Archivado.** Documento original del backlog B3; sus incidencias quedan reflejadas en `docs/BUGS.md`. Se conserva como referencia hist?rica.
+
 # Bugs Pendientes — Lote B3
 
 Backlog priorizado de bugs detectados en la auditoría de Fase 1 que quedan fuera del Lote B2 (sin corregir todavía; ordenados por gravedad).

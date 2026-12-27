@@ -1,3 +1,5 @@
+> **Archivado.** Documento original del backlog B2; sus incidencias quedan reflejadas en `docs/BUGS.md`. Se conserva como referencia hist?rica.
+
 # Bugs Pendientes — Lote B2
 
 Lista de bugs aprobados para corregir en commits dedicados en el **Lote B2** (un commit y prueba por bug, manteniendo los límites y comportamiento fuera de cada fix).

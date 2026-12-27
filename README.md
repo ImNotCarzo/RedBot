@@ -1,6 +1,6 @@
 # RedBot `v0.5.0`
 
-A Discord bot built with [discord.js](https://discord.js.org) (`^14.29.0`) and [gralonium](https://www.npmjs.com/package/gralonium) (`^0.6.1`).
+A Discord bot built with [discord.js](https://discord.js.org) (`^14.29.0`) and [gralonium](https://www.npmjs.com/package/gralonium) (`^0.7.0`).
 
 - **Website:** [redbot.me](https://redbot.me)
 - **Web Repository:** [ImNotCarzo/RedBot-Web](https://github.com/ImNotCarzo/RedBot-Web)
@@ -10,7 +10,7 @@ A Discord bot built with [discord.js](https://discord.js.org) (`^14.29.0`) and [
 
 ## Requirements
 
-- Node.js ≥ 18
+- Node.js >= 20.19.0
 - A MongoDB Atlas cluster (or local MongoDB ≥ 6)
 - A Discord application with a bot token
 - Google Gemini API key(s) (optional: Groq API key for Whisper transcription)
