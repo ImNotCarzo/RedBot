@@ -101,8 +101,23 @@ const SHUTDOWN_TIMEOUT_MS = parsePositiveInt(process.env.GRACEFUL_SHUTDOWN_TIMEO
 let shuttingDown = false;
 let shutdownHandlersRegistered = false;
 
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function wait(ms, signal) {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener?.("abort", onAbort);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      done();
+    };
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+  });
 }
 
 function redactSecrets(text) {
@@ -514,14 +529,15 @@ const clip = (s, max = 1024) => {
   return str.length > max ? `${str.slice(0, max - 1)}…` : str || "-";
 };
 
-async function sendDmWithRetry(member, payload, maxRetries = 3) {
+async function sendDmWithRetry(member, payload, maxRetries = 3, signal = null) {
   for (let i = 0; i < maxRetries; i++) {
+    if (signal?.aborted || shuttingDown) return false;
     try {
       await member.send(payload);
       return true;
     } catch (err) {
       if (err?.status === 429) {
-        await wait((err?.rawError?.retry_after ?? 2) * 1000);
+        await wait((err?.rawError?.retry_after ?? 2) * 1000, signal);
         continue;
       }
       return false;
@@ -530,7 +546,7 @@ async function sendDmWithRetry(member, payload, maxRetries = 3) {
   return false;
 }
 
-async function broadcastDm({ guild, embed, soloRolId, excluirRolId, excluirUserId, onProgress }) {
+async function broadcastDm({ guild, embed, soloRolId, excluirRolId, excluirUserId, onProgress, signal = null }) {
   if (activeBroadcasts.has(guild.id)) return null;
   activeBroadcasts.add(guild.id);
 
@@ -550,18 +566,37 @@ async function broadcastDm({ guild, embed, soloRolId, excluirRolId, excluirUserI
 
     let enviados = 0;
     let fallidos = 0;
+    let cancelled = Boolean(signal?.aborted || shuttingDown);
+    let lastProgressAt = Date.now();
 
     for (let i = 0; i < total; i++) {
-      if (shuttingDown) break;
-      const sent = await sendDmWithRetry(members[i], { embeds: [embed], allowedMentions: { parse: [] } });
+      if (shuttingDown || signal?.aborted) {
+        cancelled = true;
+        break;
+      }
+      const sent = await sendDmWithRetry(
+        members[i],
+        { embeds: [embed], allowedMentions: { parse: [] } },
+        3,
+        signal
+      );
+      if (!sent && (shuttingDown || signal?.aborted)) {
+        cancelled = true;
+        break;
+      }
       if (sent) enviados++;
       else fallidos++;
 
-      if ((i + 1) % 10 === 0 || i + 1 === total) await onProgress?.(i + 1, total);
-      if (sent && i + 1 < total && !shuttingDown) await wait(500);
+      const processed = i + 1;
+      const now = Date.now();
+      if (processed % 10 === 0 || processed === total || now - lastProgressAt >= 1000) {
+        lastProgressAt = now;
+        await onProgress?.(processed, total);
+      }
+      if (sent && processed < total && !shuttingDown && !signal?.aborted) await wait(500, signal);
     }
 
-    return { enviados, fallidos, total };
+    return { enviados, fallidos, total, cancelled };
   } finally {
     activeBroadcasts.delete(guild.id);
   }

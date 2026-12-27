@@ -77,7 +77,7 @@ const data = {
         }
 
         const roleTagMatches = [...response.matchAll(/\{(?:addrole|removerole):(\d{17,20})\}/gi)];
-        let canRoles = false;
+        let canRoles;
         if (roleTagMatches.length) {
           for (const [, roleId] of roleTagMatches) {
             const role = ctx.guild.roles.cache.get(roleId) ?? null;

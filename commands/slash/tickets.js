@@ -1,10 +1,10 @@
-const { ChannelType, PermissionFlagsBits } = require("discord.js");
+const { ChannelType } = require("discord.js");
 const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder } = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { Ticket } = require("../../src/database");
 const { getCurrentLang } = require("../../src/i18n");
 const { Logger, noGuildReply } = require("../../src/runtime");
-const { memberHasRole } = require("../../src/shared/utils");
+const { isTicketStaff } = require("../../src/shared/permissions");
 const {
   closeTicketChannel,
   generateTicketTranscript,
@@ -18,13 +18,6 @@ const {
 
 const log = new Logger("CMD_TICKETS");
 const ADMIN_PLUGINS = [Plugins.hasPerms("ManageGuild")];
-
-function isTicketStaff(ctx, cfg) {
-  return Boolean(
-    ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageChannels) ||
-    (cfg?.supportRoleId && memberHasRole(ctx.member, cfg.supportRoleId))
-  );
-}
 
 async function requireTicketContext(ctx, {
   onlyOpen = true,
@@ -85,7 +78,7 @@ const data = {
         }
         if (msg) patch.welcomeMessage = msg.slice(0, 1500);
 
-        let cfg = null;
+        let cfg;
         if (cat || logs || role || msg) {
           cfg = await updateTicketConfig(ctx.guild.id, patch);
         } else {

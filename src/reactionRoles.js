@@ -559,7 +559,7 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
         }
         return false;
       },
-      publish: async ({ interaction, state, view: activeView }) => {
+      publish: async ({ interaction, view: activeView }) => {
         const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
         if (!doc?.entries?.length) {
           await interaction.reply({

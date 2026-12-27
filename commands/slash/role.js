@@ -26,6 +26,7 @@ const {
 } = require("../../src/runtime");
 const { THIRD_PARTY_MESSAGE, buildImageCard, buildListCard, createStandardListPaginator, slicePage } = require("../../src/shared/ui");
 const { checkTargetChannelAccess, fetchBotMember, isValidMenuEmoji } = require("../../src/shared/utils");
+const { roleHierarchyCheck } = require("../../src/shared/permissions");
 const { JoinRole, ReactionRolePanel, TempRole, VoiceLink } = require("../../src/database");
 const { logAction } = require("../../src/guild");
 const { getCurrentLang, parseHexColorInt } = require("../../src/i18n");
@@ -48,25 +49,19 @@ const log = new Logger("CMD_ROLE");
 const MANAGE_ROLES_PLUGINS = [Plugins.hasPerms("ManageRoles"), Plugins.hasBotPerms("ManageRoles")];
 const ADMIN_ROLE_PLUGINS = [Plugins.hasPerms("Administrator"), Plugins.hasBotPerms("ManageRoles")];
 
-function roleHierarchyCheck(ctx, role) {
-  if (!ctx.guild) return "Este comando solo funciona en servidores";
-  if (!role) return "Rol no encontrado";
-  if (role.managed) return "Ese rol lo gestiona un bot o integración y Discord no deja editarlo.";
-  if (role.id === ctx.guild.id) return "No puedo editar el rol @everyone";
-  const botMember = ctx.me ?? ctx.guild.members.me ?? ctx.guild.members.cache.get(ctx.client?.user?.id ?? ctx.bot?.user?.id);
-  const botHighest = botMember?.roles?.highest?.position ?? 0;
-  if (role.position >= botHighest) return "No puedo tocar ese rol: está igual o por encima de mi rol más alto.";
-  const isOwner = ctx.member?.id === ctx.guild.ownerId;
-  if (!isOwner) {
-    const userHighest = ctx.member?.roles?.highest?.position ?? -1;
-    if (userHighest === -1 || role.position >= userHighest) {
-      return "No puedes tocar ese rol: está igual o por encima de tu rol más alto.";
-    }
-  }
-  return null;
+// Operaciones masivas de roles en curso: lockKey (`guildId:roleId`) -> { controller, startedAt, total }
+const activeRoleOps = new Map();
+
+function getActiveRoleOp(guildId, roleId) {
+  return activeRoleOps.get(`${guildId}:${roleId}`) ?? null;
 }
 
-const activeRoleOps = new Set();
+function cancelBulkRoleOp(guildId, roleId) {
+  const op = getActiveRoleOp(guildId, roleId);
+  if (!op || op.controller.signal.aborted) return false;
+  op.controller.abort();
+  return true;
+}
 
 async function executeBulkRole({
   ctx,
@@ -91,7 +86,10 @@ async function executeBulkRole({
   if (activeRoleOps.has(lockKey)) {
     return ctx.ephemeral("Ya hay una operación masiva ejecutándose para este rol en este servidor.");
   }
-  activeRoleOps.add(lockKey);
+  const op = { controller: new AbortController(), startedAt: Date.now(), total: 0 };
+  activeRoleOps.set(lockKey, op);
+  const signal = op.controller.signal;
+  let cancelled = false;
 
   try {
     if (guild.memberCount !== guild.members.cache.size) {
@@ -104,13 +102,14 @@ async function executeBulkRole({
     }
 
     const total = targets.size;
+    op.total = total;
     const guildIcon = guild.iconURL?.({ size: 256 }) ?? null;
     let done = 0;
     let failed = 0;
     let consecutiveFails = 0;
 
-    const buildProgressCard = (current) =>
-      buildActionCard({
+    const buildProgressCard = (current) => {
+      const card = buildActionCard({
         title: `${actionWord} rol`,
         subtitle: guild.name,
         thumbnail: guildIcon,
@@ -122,10 +121,20 @@ async function executeBulkRole({
         moderator: modTag,
         color,
       });
+      card._i18nLang = getCurrentLang();
+      card.addSpacer("small").addButtonsRow([
+        { customId: `bulkrole_cancel:${guild.id}:${role.id}`, label: "Cancelar", style: "danger" },
+      ]);
+      return card;
+    };
 
     const msg = await ctx.send(buildProgressCard(0));
 
     for (const [, member] of targets) {
+      if (signal.aborted) {
+        cancelled = true;
+        break;
+      }
       if (consecutiveFails >= 10) {
         log.warn("Operación masiva abortada por 10 fallos consecutivos", { guildId: guild.id, roleId: role.id });
         break;
@@ -144,7 +153,7 @@ async function executeBulkRole({
         consecutiveFails++;
       }
 
-      await wait(1100);
+      await wait(1100, signal);
 
       const processed = done + failed;
       if (processed % 10 === 0 || processed === total) {
@@ -152,8 +161,12 @@ async function executeBulkRole({
       }
     }
 
+    if (signal.aborted) cancelled = true;
+
     const finalCard = buildActionCard({
-      title: `${pastWord}${consecutiveFails >= 10 ? " (interrumpido por errores)" : ""}`,
+      title: cancelled
+        ? "Operación masiva cancelada"
+        : `${pastWord}${consecutiveFails >= 10 ? " (interrumpido por errores)" : ""}`,
       subtitle: guild.name,
       thumbnail: guildIcon,
       fields: [
@@ -165,6 +178,7 @@ async function executeBulkRole({
       moderator: modTag,
       color,
     });
+    finalCard._i18nLang = getCurrentLang();
 
     await msg?.edit?.(finalCard.toPayload()).catch(() => {});
 
@@ -1614,7 +1628,7 @@ const data = {
           const targetCh = ctx.get("canal") ?? ctx.guild.channels.cache.get(panel.channelId) ?? ctx.channel;
           if (!targetCh?.isTextBased?.()) return ctx.ephemeral("Canal inválido");
           await ctx.defer({ ephemeral: true });
-          let strippedEmojis = false;
+          let strippedEmojis;
           try {
             ({ strippedEmojis } = await publishReactionRolePanel(panel, targetCh));
           } catch (err) {
@@ -1793,4 +1807,4 @@ const data = {
     }),
 };
 
-module.exports = { data };
+module.exports = { data, activeRoleOps, getActiveRoleOp, cancelBulkRoleOp, executeBulkRole };

@@ -379,7 +379,7 @@ const data = {
         }
 
         const chars = [...raw];
-        if (!chars.length || chars.length > 10 || /^[a-zA-Z0-9\s!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]+$/.test(raw)) {
+        if (!chars.length || chars.length > 10 || /^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]+$/.test(raw)) {
           return ctx.ephemeral("Debes ingresar un emoji válido");
         }
 

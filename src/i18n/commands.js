@@ -187,7 +187,6 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Filtrar tipo de mensajes (opcional)": "Filter message type (optional)",
   "Solo mensajes que contengan este texto (opcional)": "Only messages containing this text (optional)",
   "Consulta el historial unificado de moderación de un usuario": "View a user's unified moderation history",
-  "Usuario a consultar": "User to check",
   "Filtrar por tipo de sanción (opcional)": "Filter by sanction type (optional)",
   "Consulta o edita la razón de un caso de moderación": "View or edit the reason of a moderation case",
   "ID del caso o advertencia": "Case or warning ID",
@@ -447,8 +446,6 @@ const CHOICE_NAME_ES_TO_EN = {
   "Listar / Gestionar reglas": "List / Manage rules",
   "Sí (estilo holográfico)": "Yes (holographic style)",
   // Phase 2: /mod purge, /mod history
-  "Solo bots": "Bots only",
-  "Solo humanos": "Humans only",
   "Con enlaces": "With links",
   "Con adjuntos": "With attachments",
   "Con embeds": "With embeds",

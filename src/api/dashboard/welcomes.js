@@ -122,7 +122,7 @@ async function handlePutWelcomes(req, res, guild, session) {
     }
   }
 
-  let doc = null;
+  let doc;
   if (Object.keys(setObj).length) {
     doc = await GuildConfig.findOneAndUpdate(
       { guildId },

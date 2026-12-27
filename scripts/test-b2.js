@@ -42,7 +42,7 @@ async function testB2Bug7TicketClaimFilter() {
   let capturedFilter = null;
   let capturedUpdate = null;
   let updateReplyText = null;
-  let ephemeralReplyText = null;
+  let ephemeralReplyText;
 
   try {
     Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });

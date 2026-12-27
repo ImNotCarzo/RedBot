@@ -650,7 +650,7 @@ function parseFacebookHtml(html, originalUrl) {
     extractMetaTag(html, "og:description") ||
     (titleMatch ? safeDecodeJsonString(titleMatch[1]) : "") ||
     "Video / Reel de Facebook";
-  const cleanTitle = rawTitle.replace(/\s*[|\-]\s*Facebook\s*$/i, "").trim() || "Video / Reel de Facebook";
+  const cleanTitle = rawTitle.replace(/\s*[|-]\s*Facebook\s*$/i, "").trim() || "Video / Reel de Facebook";
 
   const ownerMatch =
     html.match(/"owning_profile"\s*:\s*\{[^}]*?"name"\s*:\s*"((?:[^"\\]|\\.)+)"/) ||
@@ -975,7 +975,7 @@ function parsePinterestHtml(html, originalUrl) {
     extractMetaTag(html, "twitter:title") ||
     extractMetaTag(html, "og:description") ||
     "Video de Pinterest";
-  const cleanTitle = rawTitle.replace(/\s*[|\-]\s*Pinterest\s*$/i, "").trim() || "Video de Pinterest";
+  const cleanTitle = rawTitle.replace(/\s*[|-]\s*Pinterest\s*$/i, "").trim() || "Video de Pinterest";
 
   const bestThumb =
     ctx.thumbnail ||

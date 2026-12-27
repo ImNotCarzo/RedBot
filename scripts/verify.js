@@ -25,7 +25,7 @@ const EXPECTED = {
   prefixed: 131,
   helpEntries: 131,
   contextMenus: 6,
-  interactions: 16,
+  interactions: 17,
   eventFiles: 13,
   eventListeners: 24,
 };

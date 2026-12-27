@@ -81,7 +81,7 @@ function classifyReasoningMode(historial, { hasImage = false, wantsSearch = fals
     /\b(?:caballo|alfil|torre|dama|rey|pe[óo]n|knight|bishop|rook|queen|king|pawn)\s+(?:a|por|x|en|to|takes)\s*[a-h][1-8]\b/i;
   const mathLogicRe =
     /\b(calcula|ecuaci[óo]n|derivada|integral|probabilidad|estad[íi]stica|teorema|demuestra|razona|l[óo]gica|paso a paso|step by step|resuelve|resolver|cu[áa]nto es|porcentaje)\b/i;
-  const mathExprRe = /\d+\s*[\+\-\*\/\^=]\s*\d+/;
+  const mathExprRe = /\d+\s*[+\-*/^=]\s*\d+/;
   const codeRe =
     /```|\b(bug|stack\s*trace|exception|syntaxerror|typeerror|referenceerror|c[óo]digo|algoritmo|complejidad|refactor|regex|sql|javascript|typescript|python|rust|java|c\+\+)\b/i;
 
@@ -710,7 +710,7 @@ function setConversacion(rawUserId, historial, lastBotMessageId = null, scope = 
   const lastImageUrl = meta?.lastImageUrl !== undefined ? meta.lastImageUrl : (current?.lastImageUrl ?? null);
   const epoch = current?.epoch ?? (++sessionEpochCounter);
 
-  let trimmed = rawList;
+  let trimmed;
   let summary = prevSummary;
   let evictedToCompact = null;
 
@@ -1022,7 +1022,7 @@ async function transcribeMedia(attachment, { maxBytes = 25 * 1024 * 1024 } = {})
   const cleanContentType = (contentType || fileRes.headers.get("content-type") || "audio/ogg").split(";")[0].trim();
   const isMov = /\.mov$/i.test(name) || cleanContentType === "video/quicktime";
 
-  let text = null;
+  let text;
   const groq = !isMov ? getGroqClient() : null;
   if (isMov || !groq) {
     text = await generateTranscription(buffer, isMov ? "video/quicktime" : (cleanContentType || "audio/mpeg"));

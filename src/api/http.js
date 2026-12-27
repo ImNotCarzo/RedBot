@@ -110,7 +110,7 @@ function verifyMutationOrigin(req, config = state.apiConfig) {
     if (!origin) return false;
     return allowAll || allowlist.includes(origin) || sameOriginAsHost(req, origin);
   }
-  let refererOrigin = "";
+  let refererOrigin;
   try {
     refererOrigin = normalizeOrigin(new URL(refererHeader).origin);
   } catch {

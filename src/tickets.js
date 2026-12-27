@@ -92,7 +92,7 @@ function parseTicketMenuOptions(rawInput, guild = null) {
   for (let i = 0; i < entries.length && parsed.length < 25; i++) {
     const item = entries[i];
     let emoji = null;
-    let label = "";
+    let label;
     let description = "";
     let bodyText = "";
     let categoryId = null;

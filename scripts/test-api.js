@@ -157,7 +157,10 @@ function normalizeJsonBody(body, routeKey) {
   if (routeKey === "health") {
     // Campos aditivos de la Fase 3 (ok/requestId/checks) no existen en el baseline 2d06da3:
     // se excluyen de la comparacion de contrato y se validan con aserciones dedicadas.
-    const { ok, requestId, checks, ...rest } = body;
+    const rest = { ...body };
+    delete rest.ok;
+    delete rest.requestId;
+    delete rest.checks;
     return {
       ...rest,
       processUptime: typeof body.processUptime,

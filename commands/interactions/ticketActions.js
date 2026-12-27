@@ -1,11 +1,11 @@
-const { MessageFlags, PermissionFlagsBits } = require("discord.js");
+const { MessageFlags } = require("discord.js");
 const { ComponentsV2Builder, InteractionBuilder, Interactions, V2ModalBuilder, V2Text, V2View, createPersistentRouter } = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { Ticket } = require("../../src/database");
 const { getLang, getBotColorInt } = require("../../src/guild");
 const { runWithGuildContext } = require("../../src/i18n");
 const { THIRD_PARTY_MESSAGE, replyInteractionEphemeral } = require("../../src/shared/ui");
-const { memberHasRole } = require("../../src/shared/utils");
+const { isTicketStaff } = require("../../src/shared/permissions");
 const {
   buildTicketControlCard,
   buildTicketOpenFormModal,
@@ -74,9 +74,10 @@ async function withTicketContext(ctx, handler) {
     }
 
     const cfg = await getTicketConfig(guild.id);
-    const isStaff =
-      interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels) ||
-      (cfg.supportRoleId && memberHasRole(interaction.member, cfg.supportRoleId));
+    const isStaff = isTicketStaff(
+      { member: interaction.member, memberPermissions: interaction.memberPermissions },
+      cfg
+    );
 
     return handler({ ctx, interaction, ticket, cfg, isStaff, lang, isEn });
   });

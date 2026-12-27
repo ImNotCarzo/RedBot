@@ -4,6 +4,7 @@ const { RED, GREEN } = require("../../src/config");
 const { invalidateGuildConfigCache, logAction } = require("../../src/guild");
 const { Logger, THINKING_TEXT, noGuildReply, handleCommandError, buildActionCard, avatarUrl, failWith } = require("../../src/runtime");
 const { checkTargetChannelAccess, fetchBotMember } = require("../../src/shared/utils");
+const { isOwnerOrHasAnyPermission } = require("../../src/shared/permissions");
 const { getMessageText } = require("../../src/adapter");
 const { generateText } = require("../../src/ai");
 const { AutopurgeRule, EmbedTemplate, GuildConfig, StickyMessage, VoiceLink } = require("../../src/database");
@@ -1015,10 +1016,10 @@ const voiceStatusCommand = {
       const clearFlag = Boolean(ctx.get("limpiar"));
 
       if (modoAuto === "on" || modoAuto === "off") {
-        const canConfigAuto =
-          ctx.member?.id === ctx.guild.ownerId ||
-          ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageChannels) ||
-          ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageGuild);
+        const canConfigAuto = isOwnerOrHasAnyPermission(ctx, [
+          PermissionFlagsBits.ManageChannels,
+          PermissionFlagsBits.ManageGuild,
+        ]);
         if (!canConfigAuto) {
           return ctx.ephemeral("Necesitas el permiso **Administrar canales** o **Administrar servidor** para cambiar el modo automático.");
         }

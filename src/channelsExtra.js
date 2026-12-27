@@ -39,7 +39,7 @@ async function handleStickyOnMessage(message) {
   if (stickyDebounceTimers.has(channelId) || stickyInFlight.has(channelId)) return;
 
   stickyInFlight.add(channelId);
-  let active = false;
+  let active;
   try {
     active = await hasActiveSticky(channelId);
   } finally {

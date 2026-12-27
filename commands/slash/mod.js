@@ -18,6 +18,7 @@ const {
   compileNaturalLanguageRule,
 } = require("../../src/automodAi");
 const { RED, YELLOW, GREEN } = require("../../src/config");
+const { canManageMemberByHierarchy } = require("../../src/shared/permissions");
 const {
   generateId,
   parseDuration,
@@ -824,7 +825,7 @@ const data = {
         if (member.user.bot) {
           return ctx.ephemeral("No puedes advertir a un bot");
         }
-        if (ctx.member.id !== ctx.guild.ownerId && member.roles.highest.position >= ctx.member.roles.highest.position) {
+        if (!canManageMemberByHierarchy(ctx, member)) {
           return ctx.ephemeral("No puedes advertir a alguien con un rol igual o por encima del tuyo.");
         }
 

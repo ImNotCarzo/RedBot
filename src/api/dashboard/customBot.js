@@ -117,7 +117,7 @@ async function handleCustomBotRoute(req, res, guild, session, itemId) {
     if (scopes.has("nickname") || scopes.has("nick")) restBody.nick = null;
 
     let updatedMe = await fetchBotMember(guild, { force: true });
-    let bio = null;
+    let bio;
     if (Object.keys(restBody).length > 0) {
       try {
         const resPatch = await applyCustomBotRestPatch(
