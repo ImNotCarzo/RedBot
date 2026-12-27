@@ -17,19 +17,63 @@ function safeStringify(meta) {
   }
 }
 
+function resolveLogFormat() {
+  const raw = String(process.env.LOG_FORMAT || "").trim().toLowerCase();
+  if (raw === "json" || raw === "pretty") return raw;
+  return String(process.env.NODE_ENV || "").trim().toLowerCase() === "production" ? "json" : "pretty";
+}
+
+function redactMetaValue(value, depth = 0) {
+  if (value === null || value === undefined) return value;
+  if (typeof value === "string") return redactSecrets(value);
+  if (typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Error) return sanitizeError(value);
+  if (depth >= 4) return "[redacted]";
+  if (Array.isArray(value)) return value.map((item) => redactMetaValue(item, depth + 1));
+  if (typeof value === "object") {
+    const out = {};
+    for (const [key, val] of Object.entries(value)) {
+      out[key] = key === "err" || key === "error" ? sanitizeError(val) : redactMetaValue(val, depth + 1);
+    }
+    return out;
+  }
+  return redactSecrets(String(value));
+}
+
+function redactMeta(meta) {
+  if (!meta || typeof meta !== "object") return {};
+  return redactMetaValue(meta, 0);
+}
+
 class Logger {
-  constructor(label, level = process.env.LOG_LEVEL || "info") {
+  constructor(label, level = process.env.LOG_LEVEL || "info", format = null) {
     this.label = label;
     this.level = LEVELS[String(level).toUpperCase()] ?? LEVELS.INFO;
+    this.format = format === "json" || format === "pretty" ? format : resolveLogFormat();
   }
 
   log(severity, message, meta = {}) {
     const numLevel = LEVELS[severity.toUpperCase()];
     if (numLevel === undefined || numLevel > this.level) return;
 
-    const base = `${new Date().toISOString()} [${this.label}] ${severity.toUpperCase()}: ${message}`;
-    if (meta && Object.keys(meta).length) {
-      console.log(base, safeStringify(meta));
+    const ts = new Date().toISOString();
+    const cleanMeta = redactMeta(meta);
+    if (this.format === "json") {
+      const record = {
+        ts,
+        level: severity.toUpperCase(),
+        label: this.label,
+        msg: redactSecrets(message),
+        ...cleanMeta,
+      };
+      console.log(JSON.stringify(record, (_key, val) => (typeof val === "bigint" ? val.toString() : val)));
+      return;
+    }
+
+    const base = `${ts} [${this.label}] ${severity.toUpperCase()}: ${message}`;
+    if (cleanMeta && Object.keys(cleanMeta).length) {
+      console.log(base, safeStringify(cleanMeta));
     } else {
       console.log(base);
     }
@@ -553,6 +597,9 @@ function buildDmAllEmbed({ titulo, texto, author, guild, imagenUrl }) {
 
 module.exports = {
   Logger,
+  redactSecrets,
+  redactMeta,
+  resolveLogFormat,
   INVITE_URL,
   SUPPORT_URL,
   THINKING_TEXT,

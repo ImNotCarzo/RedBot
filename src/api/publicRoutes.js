@@ -171,14 +171,46 @@ function handleBot() {
   };
 }
 
-function handleHealth() {
+function collectSchedulerStats() {
+  const modules = ["channelsExtra", "feeds", "automation", "reminders", "moderation", "reactionRoles", "community"];
+  const services = {};
+  let timerCount = 0;
+  let intervalCount = 0;
+  let started = false;
+  for (const name of modules) {
+    try {
+      const mod = require(`../${name}`);
+      if (typeof mod?.getSchedulerStats !== "function") continue;
+      const stats = mod.getSchedulerStats() || {};
+      const entry = {
+        timerCount: Number(stats.timerCount) || 0,
+        intervalCount: Number(stats.intervalCount) || 0,
+        started: Boolean(stats.started),
+      };
+      services[name] = entry;
+      timerCount += entry.timerCount;
+      intervalCount += entry.intervalCount;
+      started = started || entry.started;
+    } catch {
+      // Modulo no disponible o sin stats: el health sigue respondiendo.
+    }
+  }
+  return { timerCount, intervalCount, started, services };
+}
+
+function handleHealth(context = {}) {
   const client = state.botClient;
   const mem = process.memoryUsage();
   const dbStates = { 0: "disconnected", 1: "connected", 2: "connecting", 3: "disconnecting" };
   const isReady = Boolean(client?.readyAt);
+  const databaseState = dbStates[mongoose.connection.readyState] ?? "unknown";
+  const databaseOk = mongoose.connection.readyState === 1;
+  const gatewayPing = client?.ws?.ping ?? -1;
 
   return {
     status: isReady ? "operational" : "degraded",
+    ok: isReady && databaseOk,
+    requestId: context?.requestId ?? null,
     uptime: client?.uptime ?? 0,
     uptimeFormatted: formatUptime(client?.uptime ?? 0, { alwaysSeconds: true }),
     processUptime: Math.floor(process.uptime()),
@@ -194,10 +226,15 @@ function handleHealth() {
     },
     websocket: {
       status: client?.ws?.status ?? -1,
-      ping: client?.ws?.ping ?? -1,
+      ping: gatewayPing,
       gateway: isReady ? "connected" : "disconnected",
     },
-    database: dbStates[mongoose.connection.readyState] ?? "unknown",
+    database: databaseState,
+    checks: {
+      database: { state: databaseState, ok: databaseOk },
+      gateway: { connected: isReady, ping: gatewayPing },
+      schedulers: collectSchedulerStats(),
+    },
     versions: {
       bot: PACKAGE_VERSION,
       node: process.version,

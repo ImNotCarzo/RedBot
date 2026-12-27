@@ -30,8 +30,20 @@ const { handleDashboardRoute } = require("./dashboard");
 const { handleDownloadResolve, handleDownloadFile } = require("./download");
 
 async function handleRequest(req, res) {
+  const startedAt = process.hrtime.bigint();
   const requestId = resolveRequestId(req);
   res.setHeader("X-Request-Id", requestId);
+  let routePath = "";
+  res.once("finish", () => {
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+    state.log?.info("HTTP request", {
+      requestId,
+      method: req.method,
+      route: routePath || "/",
+      status: res.statusCode,
+      durationMs: Math.round(durationMs * 100) / 100,
+    });
+  });
 
   setCors(req, res);
 
@@ -51,6 +63,7 @@ async function handleRequest(req, res) {
   }
   let pathname = urlObj.pathname.replace(/\/+$/, "") || "/api";
   if (pathname === "/") pathname = "/api";
+  routePath = pathname;
 
   const isTicketRoute = pathname.startsWith("/api/tickets/");
   const isDashboardGuildRoute = /^\/api\/dashboard\/\d{17,22}(?:\/|$)/.test(pathname);
@@ -161,7 +174,7 @@ async function handleRequest(req, res) {
   }
 
   try {
-    json(res, 200, handler());
+    json(res, 200, handler({ requestId }));
   } catch (err) {
     state.log?.error("Error en endpoint de API", { endpoint: pathname, err: err?.message ?? String(err) });
     json(res, 500, { error: "Internal server error" });

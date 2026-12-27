@@ -155,8 +155,11 @@ function normalizeLocation(loc) {
 function normalizeJsonBody(body, routeKey) {
   if (!body || typeof body !== "object") return body;
   if (routeKey === "health") {
+    // Campos aditivos de la Fase 3 (ok/requestId/checks) no existen en el baseline 2d06da3:
+    // se excluyen de la comparacion de contrato y se validan con aserciones dedicadas.
+    const { ok, requestId, checks, ...rest } = body;
     return {
-      ...body,
+      ...rest,
       processUptime: typeof body.processUptime,
       processUptimeFormatted: typeof body.processUptimeFormatted,
       memory: Object.fromEntries(Object.keys(body.memory || {}).map((k) => [k, typeof body.memory[k]])),
@@ -1525,6 +1528,51 @@ async function verifySecurityHardening(currentApi, envCtrl) {
   return { tested: true };
 }
 
+async function verifyHealthObservability(currentApi, envCtrl) {
+  const { mockClient, silentLogger, resetStores, setTestEnv } = envCtrl;
+  resetStores();
+  setTestEnv({});
+  const configBase = {
+    API_HOST: "127.0.0.1",
+    API_KEY: TEST_API_KEY,
+    CLIENT_ID: TEST_CLIENT_ID,
+    CLIENT_SECRET: TEST_CLIENT_SECRET,
+    SESSION_SECRET: TEST_SESSION_SECRET,
+    OAUTH_REDIRECT_URI: "http://127.0.0.1/api/oauth/callback",
+    DASHBOARD_URL: "https://redbot.me/tickets",
+    API_CORS_ORIGIN: "https://redbot.me",
+  };
+  const port = await getFreePort();
+  await currentApi.startApi(mockClient, { ...configBase, API_PORT: port }, silentLogger);
+  try {
+    const rHealth = await httpRequest(port, {
+      path: "/api/health",
+      headers: { Authorization: `Bearer ${TEST_API_KEY}`, "X-Request-Id": "req-health-12345" },
+    });
+    assertCondition(rHealth.status === 200, `Health: esperado 200, obtuvo ${rHealth.status}`);
+    assertCondition(rHealth.json?.ok === true, "Fase 3: /api/health debe incluir ok true cuando operativo y DB conectada");
+    assertCondition(
+      rHealth.json?.requestId === "req-health-12345" && rHealth.headers["x-request-id"] === "req-health-12345",
+      "Fase 3: /api/health debe reflejar el requestId entrante en body y header"
+    );
+    assertCondition(
+      rHealth.json?.checks?.database?.ok === true &&
+        rHealth.json?.checks?.database?.state === "connected" &&
+        rHealth.json?.checks?.gateway?.connected === true &&
+        typeof rHealth.json?.checks?.gateway?.ping === "number" &&
+        typeof rHealth.json?.checks?.schedulers === "object" &&
+        typeof rHealth.json?.checks?.schedulers?.timerCount === "number" &&
+        typeof rHealth.json?.checks?.schedulers?.intervalCount === "number" &&
+        typeof rHealth.json?.checks?.schedulers?.started === "boolean" &&
+        typeof rHealth.json?.checks?.schedulers?.services === "object",
+      "Fase 3: /api/health debe incluir checks database/gateway/schedulers"
+    );
+  } finally {
+    await currentApi.stopApi();
+  }
+  return { tested: true };
+}
+
 async function runApiTests({ verbose = false } = {}) {
   const envCtrl = installApiMocks();
   try {
@@ -1553,6 +1601,7 @@ async function runApiTests({ verbose = false } = {}) {
     const b3PermCheck = await verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl);
     await verifyDashboardV050Parity(currentApi, envCtrl);
     const securityCheck = await verifySecurityHardening(currentApi, envCtrl);
+    const healthCheck = await verifyHealthObservability(currentApi, envCtrl);
 
     const modeLabel = singletonInfo.isSplit ? "modular (src/api/)" : "monolito (src/api.js)";
     const vsLabel = baselineRun ? `${baselineOriginLabel}: 0 diffs` : "sin historial git";
@@ -1560,7 +1609,8 @@ async function runApiTests({ verbose = false } = {}) {
       `${snapshotKeys.length} escenarios HTTP (${modeLabel}, ${vsLabel}), ` +
       `B3 #2 (logout solo POST, GET->405), B3 #1 (permisos en vivo: degradado/10007->403, 5xx/timeout->503, owner/Admin->200, bot ausente->403), ` +
       `rate limit compartido, orden 204/405/429/401/404, stopApi sin fugas, ` +
-      `seguridad (CORS allowlist ${securityCheck.tested ? "OK" : "N/A"}, CSRF Origin/Referer, X-Request-Id, Priority=High) OK`;
+      `seguridad (CORS allowlist ${securityCheck.tested ? "OK" : "N/A"}, CSRF Origin/Referer, X-Request-Id, Priority=High), ` +
+      `health checks (${healthCheck.tested ? "OK" : "N/A"}) OK`;
 
     if (verbose) {
       console.log(`=== Test HTTP API (${modeLabel}, ${vsLabel}) ===`);
