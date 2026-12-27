@@ -281,6 +281,10 @@ function stopTempBanTimers() {
   clearTimerMap(tempBanTimers);
 }
 
+function getSchedulerStats() {
+  return { timerCount: tempBanTimers.size, intervalCount: 0, started: tempBanTimers.size > 0 };
+}
+
 function scheduleTempUnban(client, guildId, userId, unbanAt, permAttempt = 0) {
   if (!client?.guilds?.fetch) return;
 
@@ -405,6 +409,7 @@ async function applyWarnEscalation(guild, member, totalWarns) {
 module.exports = {
   cancelTempBan,
   stopTempBanTimers,
+  getSchedulerStats,
   generateId,
   parseDuration,
   formatDuration,

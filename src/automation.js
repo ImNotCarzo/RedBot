@@ -18,6 +18,7 @@ const compiledRegexCache = new TtlCache(Infinity, MAX_REGEX_CACHE);
 const SNOWFLAKE_RE = /^\d{17,22}$/;
 
 let timerInterval = null;
+let automationStarted = false;
 let isRunningTimers = false;
 
 function getCompiledRegex(pattern) {
@@ -267,14 +268,20 @@ async function runAutoTimersTick(client) {
 }
 
 function startAutomationWorkers(client) {
-  if (timerInterval) clearInterval(timerInterval);
+  if (timerInterval) return;
   timerInterval = setInterval(() => {
     runAutoTimersTick(client).catch(() => {});
   }, 30_000);
-  timerInterval.unref();
+  timerInterval.unref?.();
+  automationStarted = true;
+}
+
+function getSchedulerStats() {
+  return { timerCount: 0, intervalCount: timerInterval ? 1 : 0, started: automationStarted };
 }
 
 function stopAutomationWorkers() {
+  automationStarted = false;
   if (timerInterval) {
     clearInterval(timerInterval);
     timerInterval = null;
@@ -293,4 +300,5 @@ module.exports = {
   dispatchAutoRules,
   startAutomationWorkers,
   stopAutomationWorkers,
+  getSchedulerStats,
 };

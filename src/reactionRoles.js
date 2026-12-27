@@ -21,6 +21,7 @@ const log = new Logger("REACTION_ROLES");
 const MAX_PANELS_PER_GUILD = 40;
 const MAX_ROLES_PER_GUILD = 1000;
 const tempRoleTimers = new Map();
+let tempRolesRestored = false;
 
 function tempRoleKey(guildId, userId, roleId) {
   return `${guildId}:${userId}:${roleId}`;
@@ -80,6 +81,7 @@ async function restoreTempRoles(client) {
   for (const r of rows) {
     scheduleTempRoleExpiry(client, r.guildId, r.userId, r.roleId, r.expiresAt);
   }
+  tempRolesRestored = true;
 }
 
 async function revokeTempRole({ guild, userId, roleId }) {
@@ -98,7 +100,16 @@ async function revokeTempRole({ guild, userId, roleId }) {
 }
 
 function stopTempRoleTimers() {
+  tempRolesRestored = false;
   clearTimerMap(tempRoleTimers);
+}
+
+function getSchedulerStats() {
+  return {
+    timerCount: tempRoleTimers.size,
+    intervalCount: 0,
+    started: tempRolesRestored || tempRoleTimers.size > 0,
+  };
 }
 
 function resolvePanelColor(panel) {
@@ -771,6 +782,7 @@ module.exports = {
   revokeTempRole,
   restoreTempRoles,
   stopTempRoleTimers,
+  getSchedulerStats,
   buildReactionRolePanelPayload,
   parseBulkReactionRolesText,
   publishReactionRolePanel,

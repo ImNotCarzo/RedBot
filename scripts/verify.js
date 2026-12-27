@@ -1507,6 +1507,108 @@ async function checkV2AndHotfixes() {
   );
 }
 
+async function checkSchedulerIdempotency() {
+  const mongoose = require("mongoose");
+  const { Reminder, TempRole, TempChannel } = require(path.join(ROOT, "src/database"));
+  const channelsExtra = require(path.join(ROOT, "src/channelsExtra"));
+  const feeds = require(path.join(ROOT, "src/feeds"));
+  const automation = require(path.join(ROOT, "src/automation"));
+  const community = require(path.join(ROOT, "src/community"));
+  const reminders = require(path.join(ROOT, "src/reminders"));
+  const moderation = require(path.join(ROOT, "src/moderation"));
+  const reactionRoles = require(path.join(ROOT, "src/reactionRoles"));
+
+  const warnings = [];
+  const onWarning = (w) => warnings.push(w);
+  const origConnDesc = Object.getOwnPropertyDescriptor(mongoose.connection, "readyState");
+  const origReminderFind = Reminder.find;
+  const origTempRoleFind = TempRole.find;
+  const origTempChannelFind = TempChannel.find;
+  const future = new Date(Date.now() + 30 * 86_400_000);
+  const mockClient = {
+    guilds: { fetch: async () => null, cache: new Map() },
+    users: { fetch: async () => null },
+    channels: { cache: new Map(), fetch: async () => null },
+  };
+
+  try {
+    process.on("warning", onWarning);
+    Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
+
+    channelsExtra.startChannelsWorkers(mockClient);
+    const c1 = channelsExtra.getSchedulerStats().intervalCount;
+    channelsExtra.startChannelsWorkers(mockClient);
+    const c2 = channelsExtra.getSchedulerStats();
+    assertCondition(c1 === 1 && c2.intervalCount === 1 && c2.started === true, `startChannelsWorkers duplico intervalos: ${JSON.stringify({ c1, c2 })}`);
+
+    feeds.startSocialFeedWorker(mockClient);
+    const f1 = feeds.getSchedulerStats().intervalCount;
+    feeds.startSocialFeedWorker(mockClient);
+    const f2 = feeds.getSchedulerStats();
+    assertCondition(f1 === 1 && f2.intervalCount === 1 && f2.started === true, `startSocialFeedWorker duplico intervalos: ${JSON.stringify({ f1, f2 })}`);
+
+    automation.startAutomationWorkers(mockClient);
+    const a1 = automation.getSchedulerStats().intervalCount;
+    automation.startAutomationWorkers(mockClient);
+    const a2 = automation.getSchedulerStats();
+    assertCondition(a1 === 1 && a2.intervalCount === 1 && a2.started === true, `startAutomationWorkers duplico intervalos: ${JSON.stringify({ a1, a2 })}`);
+
+    community.startCommunityWorkers(mockClient);
+    const cm1 = community.getSchedulerStats().intervalCount;
+    community.startCommunityWorkers(mockClient);
+    const cm2 = community.getSchedulerStats();
+    assertCondition(cm1 === 1 && cm2.intervalCount === 1 && cm2.started === true, `startCommunityWorkers duplico intervalos: ${JSON.stringify({ cm1, cm2 })}`);
+
+    Reminder.find = () => ({ lean: async () => [{ _id: "r_idem", userId: "u1", text: "x", remindAt: future }] });
+    TempRole.find = () => ({ lean: async () => [{ guildId: "g1", userId: "u1", roleId: "r1", expiresAt: future }] });
+    TempChannel.find = () => ({ lean: async () => [{ guildId: "g1", channelId: "c_idem", expiresAt: future }] });
+    Reminder.findOneAndDelete = () => ({ lean: async () => null });
+    TempRole.findOne = () => ({ lean: async () => null });
+    TempChannel.findOne = () => ({ lean: async () => null });
+
+    await reminders.restoreReminders(mockClient);
+    const rem1 = reminders.getSchedulerStats().timerCount;
+    await reminders.restoreReminders(mockClient);
+    const rem2 = reminders.getSchedulerStats();
+    assertCondition(rem1 === 1 && rem2.timerCount === 1 && rem2.started === true, `restoreReminders duplico timers: ${JSON.stringify({ rem1, rem2 })}`);
+
+    await reactionRoles.restoreTempRoles(mockClient);
+    const rr1 = reactionRoles.getSchedulerStats().timerCount;
+    await reactionRoles.restoreTempRoles(mockClient);
+    const rr2 = reactionRoles.getSchedulerStats();
+    assertCondition(rr1 === 1 && rr2.timerCount === 1, `restoreTempRoles duplico timers: ${JSON.stringify({ rr1, rr2 })}`);
+
+    await channelsExtra.restoreTempChannels(mockClient);
+    const tc1 = channelsExtra.getSchedulerStats().timerCount;
+    await channelsExtra.restoreTempChannels(mockClient);
+    const tc2 = channelsExtra.getSchedulerStats();
+    assertCondition(tc1 === 1 && tc2.timerCount === 1, `restoreTempChannels duplico timers: ${JSON.stringify({ tc1, tc2 })}`);
+
+    moderation.scheduleTempUnban(mockClient, "g1", "u_ban", future);
+    const tb1 = moderation.getSchedulerStats().timerCount;
+    moderation.scheduleTempUnban(mockClient, "g1", "u_ban", future);
+    const tb2 = moderation.getSchedulerStats();
+    assertCondition(tb1 === 1 && tb2.timerCount === 1, `scheduleTempUnban duplico timers: ${JSON.stringify({ tb1, tb2 })}`);
+
+    const maxListeners = warnings.filter((w) => w && w.name === "MaxListenersExceededWarning");
+    assertCondition(maxListeners.length === 0, `MaxListenersExceededWarning detectado: ${maxListeners.length}`);
+  } finally {
+    process.removeListener("warning", onWarning);
+    reminders.stopReminderTimers();
+    moderation.stopTempBanTimers();
+    reactionRoles.stopTempRoleTimers();
+    channelsExtra.stopChannelsWorkers();
+    feeds.stopSocialFeedWorker();
+    automation.stopAutomationWorkers();
+    community.stopCommunityWorkers();
+    if (origConnDesc) Object.defineProperty(mongoose.connection, "readyState", origConnDesc);
+    else delete mongoose.connection.readyState;
+    Reminder.find = origReminderFind;
+    TempRole.find = origTempRoleFind;
+    TempChannel.find = origTempChannelFind;
+  }
+}
+
 async function main() {
   const jsFiles = collectJsFiles(ROOT);
   const checkedFiles = checkSyntax(jsFiles);
@@ -1526,7 +1628,11 @@ async function main() {
   );
 
   await checkSchedulersAndRestoration();
+
   console.log("[OK] Schedulers: scheduleLongTimeout (<24.8d, >24.8d, cancelación) y restauración de 4 servicios verificados");
+
+  await checkSchedulerIdempotency();
+  console.log("[OK] Schedulers idempotentes: doble start*/restore*/schedule* sin duplicar timers/intervalos ni MaxListenersExceededWarning");
 
   await checkGuildConfigCacheInvalidation();
   console.log("[OK] GuildConfig: caché unificada (8 lectores) e invalidación en los 14 flujos de escritura verificadas");

@@ -10,13 +10,19 @@ const timers = new Map();
 const MAX_PER_USER = 10;
 const RETRY_MS = 60_000;
 const MAX_DELIVERY_RETRIES = 3;
+let remindersRestored = false;
 
 function clearTimer(id) {
   clearTimerMap(timers, id);
 }
 
 function stopReminderTimers() {
+  remindersRestored = false;
   clearTimerMap(timers);
+}
+
+function getSchedulerStats() {
+  return { timerCount: timers.size, intervalCount: 0, started: remindersRestored };
 }
 
 function scheduleReminder(client, doc, attempt = 0) {
@@ -173,6 +179,7 @@ async function restoreReminders(client) {
   try {
     const pending = await Reminder.find({}).lean();
     for (const doc of pending) scheduleReminder(client, doc);
+    remindersRestored = true;
     if (pending.length) log.info(`Recordatorios restaurados: ${pending.length}`);
   } catch (err) {
     log.error("Error al restaurar recordatorios", { err: sanitizeError(err) });
@@ -185,5 +192,6 @@ module.exports = {
   cancelReminder,
   restoreReminders,
   stopReminderTimers,
+  getSchedulerStats,
   buildSnoozeRow,
 };

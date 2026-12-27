@@ -12,6 +12,7 @@ const { renderWelcomeCardPng } = require("./welcomeCard");
 const log = new Logger("COMMUNITY");
 const inviteCache = new Map(); // guildId -> Map<code, { uses, inviterId }>
 let birthdayInterval = null;
+let communityWorkersStarted = false;
 let isCheckingBirthdays = false;
 
 async function snapshotGuildInvites(guild) {
@@ -339,14 +340,20 @@ async function checkBirthdaysToday(client) {
 }
 
 function startCommunityWorkers(client) {
-  if (birthdayInterval) clearInterval(birthdayInterval);
+  if (birthdayInterval) return;
   birthdayInterval = setInterval(() => {
     checkBirthdaysToday(client).catch(() => {});
   }, 15 * 60_000);
-  birthdayInterval.unref();
+  birthdayInterval.unref?.();
+  communityWorkersStarted = true;
+}
+
+function getSchedulerStats() {
+  return { timerCount: 0, intervalCount: birthdayInterval ? 1 : 0, started: communityWorkersStarted };
 }
 
 function stopCommunityWorkers() {
+  communityWorkersStarted = false;
   if (birthdayInterval) {
     clearInterval(birthdayInterval);
     birthdayInterval = null;
@@ -366,4 +373,5 @@ module.exports = {
   sendWelcomeOrGoodbye,
   startCommunityWorkers,
   stopCommunityWorkers,
+  getSchedulerStats,
 };

@@ -17,6 +17,7 @@ const PLATFORM_LIMITS = {
 };
 const ytHandleCache = new TtlCache(6 * 60 * 60_000, 500);
 let feedsInterval = null;
+let feedsStarted = false;
 let isPollingFeeds = false;
 
 function neutralizeMentions(str) {
@@ -290,14 +291,20 @@ async function pollSocialFeeds(client) {
 }
 
 function startSocialFeedWorker(client) {
-  if (feedsInterval) clearInterval(feedsInterval);
+  if (feedsInterval) return;
   feedsInterval = setInterval(() => {
     pollSocialFeeds(client).catch(() => {});
   }, 2 * 60_000);
-  feedsInterval.unref();
+  feedsInterval.unref?.();
+  feedsStarted = true;
+}
+
+function getSchedulerStats() {
+  return { timerCount: 0, intervalCount: feedsInterval ? 1 : 0, started: feedsStarted };
 }
 
 function stopSocialFeedWorker() {
+  feedsStarted = false;
   if (feedsInterval) {
     clearInterval(feedsInterval);
     feedsInterval = null;
@@ -310,4 +317,5 @@ module.exports = {
   dispatchFeedNotification,
   startSocialFeedWorker,
   stopSocialFeedWorker,
+  getSchedulerStats,
 };

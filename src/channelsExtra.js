@@ -16,6 +16,8 @@ const voiceStatusTimers = new Map();
 const autoManagedVoiceStatus = new TtlCache(Infinity, MAX_MANAGED_VOICE_STATUS);
 let autopurgeInterval = null;
 let isSweepingAutopurge = false;
+let channelsWorkersStarted = false;
+let tempChannelsRestored = false;
 
 function invalidateStickyCache(channelId) {
   if (channelId) stickyPresenceCache.delete(channelId);
@@ -175,6 +177,7 @@ async function restoreTempChannels(client) {
   for (const r of rows) {
     scheduleTempChannelExpiry(client, r.guildId, r.channelId, r.expiresAt);
   }
+  tempChannelsRestored = true;
 }
 
 async function createTimedTempChannel({ client, guild, name, type = ChannelType.GuildText, durationMs, ownerId = null, parentId = null }) {
@@ -425,14 +428,25 @@ function scheduleVoiceAutoStatusSync(voiceChannel) {
 }
 
 function startChannelsWorkers(client) {
-  if (autopurgeInterval) clearInterval(autopurgeInterval);
+  if (autopurgeInterval) return;
   autopurgeInterval = setInterval(() => {
     runAutopurgeSweep(client).catch(() => {});
   }, 30_000);
-  autopurgeInterval.unref();
+  autopurgeInterval.unref?.();
+  channelsWorkersStarted = true;
+}
+
+function getSchedulerStats() {
+  return {
+    timerCount: stickyDebounceTimers.size + tempChannelTimers.size + voiceStatusTimers.size,
+    intervalCount: autopurgeInterval ? 1 : 0,
+    started: channelsWorkersStarted || tempChannelsRestored,
+  };
 }
 
 function stopChannelsWorkers() {
+  channelsWorkersStarted = false;
+  tempChannelsRestored = false;
   if (autopurgeInterval) {
     clearInterval(autopurgeInterval);
     autopurgeInterval = null;
@@ -457,4 +471,5 @@ module.exports = {
   scheduleVoiceAutoStatusSync,
   startChannelsWorkers,
   stopChannelsWorkers,
+  getSchedulerStats,
 };
