@@ -7,7 +7,9 @@ const { serializeSocialFeed } = require("./serializers");
 const { getTextChannel, parseJsonOrReply } = require("./helpers");
 
 function normalizeSocialAccount(platform, raw) {
-  const clean = String(raw ?? "").trim().slice(0, 128);
+  const clean = String(raw ?? "")
+    .trim()
+    .slice(0, 128);
   if (platform === "youtube" && /^UC[\w-]{16,}$/.test(clean)) return clean;
   return clean.toLowerCase();
 }
@@ -21,11 +23,15 @@ async function handleFeedsRoute(req, res, guild, itemId, action) {
   if (!itemId && req.method === "POST") {
     const body = await parseJsonOrReply(req, res);
     if (!body) return;
-    const platform = String(body.platform ?? "").trim().toLowerCase();
+    const platform = String(body.platform ?? "")
+      .trim()
+      .toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(PLATFORM_LIMITS, platform)) {
       return json(res, 400, { error: "Invalid social platform." });
     }
-    const rawAccount = String(body.account ?? "").trim().slice(0, 128);
+    const rawAccount = String(body.account ?? "")
+      .trim()
+      .slice(0, 128);
     const account = normalizeSocialAccount(platform, rawAccount);
     if (!account) return json(res, 400, { error: "Invalid social account." });
 
@@ -57,7 +63,9 @@ async function handleFeedsRoute(req, res, guild, itemId, action) {
         $set: {
           channelId: targetCh.id,
           mentionRoleId,
-          customMessage: String(body.customMessage ?? "").trim().slice(0, 1000),
+          customMessage: String(body.customMessage ?? "")
+            .trim()
+            .slice(0, 1000),
           lastItemId: latest?.itemId ?? existing?.lastItemId ?? null,
           isLive: Boolean(latest?.isLive),
         },
@@ -68,7 +76,11 @@ async function handleFeedsRoute(req, res, guild, itemId, action) {
     return json(
       res,
       200,
-      { ok: true, feed: serializeSocialFeed(doc), syncStatus: latest ? (latest.isLive ? "live" : "synced") : "pending" },
+      {
+        ok: true,
+        feed: serializeSocialFeed(doc),
+        syncStatus: latest ? (latest.isLive ? "live" : "synced") : "pending",
+      },
       { noStore: true }
     );
   }
@@ -82,7 +94,9 @@ async function handleFeedsRoute(req, res, guild, itemId, action) {
 
     const latest = await fetchLatestForFeed(feed.platform, feed.account).catch(() => null);
     if (!latest || latest.offline) {
-      return json(res, 422, { error: latest?.offline ? "Channel is currently offline." : "Could not fetch feed item." });
+      return json(res, 422, {
+        error: latest?.offline ? "Channel is currently offline." : "Could not fetch feed item.",
+      });
     }
     const sent = await dispatchFeedNotification(state.botClient, feed, latest);
     if (!sent) {

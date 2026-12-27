@@ -31,10 +31,7 @@ async function recordImageIfNew(targetType, targetId, url) {
   recordingInFlight.add(lockKey);
 
   try {
-    const latest = await ImageHistory.findOne({ targetType, targetId })
-      .sort({ createdAt: -1 })
-      .select("hash")
-      .lean();
+    const latest = await ImageHistory.findOne({ targetType, targetId }).sort({ createdAt: -1 }).select("hash").lean();
 
     if (latest?.hash === hash) return false;
 
@@ -103,7 +100,7 @@ async function replyWithImageHistory(interaction, { targetType, targetId, title,
       const builder = new ComponentsV2Builder({ color })
         .addText(
           `${V2Text.heading(title, 3, 200)}\n` +
-          `${V2Text.subtext(`Imagen ${pageIndex + 1}/${totalPages} · <t:${ts}:F> (<t:${ts}:R>)`)}`
+            `${V2Text.subtext(`Imagen ${pageIndex + 1}/${totalPages} · <t:${ts}:F> (<t:${ts}:R>)`)}`
         )
         .addGallery(entry.url)
         .addSpacer("small");

@@ -19,14 +19,19 @@ async function handleStickiesRoute(req, res, guild, itemId, action) {
     const targetCh = await getTextChannel(guild, body.channelId);
     if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
 
-    const content = String(body.content ?? "").trim().slice(0, 2000);
+    const content = String(body.content ?? "")
+      .trim()
+      .slice(0, 2000);
     const templateName = body.templateName ? sanitizeSlug(body.templateName, 64) || null : null;
     if (!content && !templateName) {
       return json(res, 400, { error: "Provide a message or embed template." });
     }
 
     const enabled = body.enabled !== undefined ? Boolean(body.enabled) : true;
-    const prev = await StickyMessage.findOne({ channelId: targetCh.id }).select("lastMessageId").lean().catch(() => null);
+    const prev = await StickyMessage.findOne({ channelId: targetCh.id })
+      .select("lastMessageId")
+      .lean()
+      .catch(() => null);
     if (prev?.lastMessageId) {
       await targetCh.messages?.delete?.(prev.lastMessageId).catch(() => {});
     }
@@ -36,7 +41,9 @@ async function handleStickiesRoute(req, res, guild, itemId, action) {
       const payload = { allowedMentions: { parse: [] } };
       if (content) payload.content = content;
       if (templateName) {
-        const tpl = await EmbedTemplate.findOne({ guildId, name: templateName }).lean().catch(() => null);
+        const tpl = await EmbedTemplate.findOne({ guildId, name: templateName })
+          .lean()
+          .catch(() => null);
         if (tpl) payload.embeds = [renderEmbedTemplate(tpl, { guild, channel: targetCh })];
       }
       if (payload.content || payload.embeds?.length) {

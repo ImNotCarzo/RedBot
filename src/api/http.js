@@ -26,7 +26,7 @@ function json(res, status, data, { noStore = false } = {}) {
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "Cache-Control": (status === 200 && !noStore) ? "public, max-age=15" : "no-store",
+    "Cache-Control": status === 200 && !noStore ? "public, max-age=15" : "no-store",
   });
   res.end(body);
 }

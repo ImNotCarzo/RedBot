@@ -41,14 +41,13 @@ async function sendWithCollapsibleFallback(sendFn, buildFn) {
 
 async function replyInteractionEphemeral(interaction, payload) {
   const isBuilder = typeof payload?.toPayload === "function";
-  const raw = typeof payload === "string"
-    ? { content: payload, flags: MessageFlags.Ephemeral }
-    : isBuilder
-      ? payload.toPayload({ ephemeral: true })
-      : { ...payload, flags: MessageFlags.Ephemeral };
-  const data = isBuilder || interaction?.[INTERACTION_I18N_WRAPPED]
-    ? raw
-    : translatePayload(raw, getCurrentLang());
+  const raw =
+    typeof payload === "string"
+      ? { content: payload, flags: MessageFlags.Ephemeral }
+      : isBuilder
+        ? payload.toPayload({ ephemeral: true })
+        : { ...payload, flags: MessageFlags.Ephemeral };
+  const data = isBuilder || interaction?.[INTERACTION_I18N_WRAPPED] ? raw : translatePayload(raw, getCurrentLang());
 
   if (interaction.deferred || interaction.replied) {
     return interaction.editReply(data).catch(() => interaction.followUp(data).catch(() => null));
@@ -74,9 +73,8 @@ function createStandardListPaginator({
     render: ({ items: pageItems, pageIndex, totalPages, controls }) => {
       const ctxInfo = { pageIndex, totalPages, total: items.length };
       const titleText = typeof title === "function" ? title(ctxInfo) : title;
-      const subText = typeof subtitle === "function"
-        ? subtitle(ctxInfo)
-        : (subtitle ?? `Página ${pageIndex + 1}/${totalPages}`);
+      const subText =
+        typeof subtitle === "function" ? subtitle(ctxInfo) : (subtitle ?? `Página ${pageIndex + 1}/${totalPages}`);
       const b = new ComponentsV2Builder({ color })
         .addText(`${V2Text.heading(titleText, 3)}\n${V2Text.subtext(subText)}`)
         .addSeparator("small")
@@ -97,7 +95,16 @@ function slicePage(items, pageIndex = 0, perPage = 15) {
   return { pageIndex: safePage, totalPages, start, items: items.slice(start, start + perPage) };
 }
 
-function buildListCard({ title, subtitle = null, lines, footer = null, thumbnail = null, thumbnailSize = "small", color = DARK, controls = null }) {
+function buildListCard({
+  title,
+  subtitle = null,
+  lines,
+  footer = null,
+  thumbnail = null,
+  thumbnailSize = "small",
+  color = DARK,
+  controls = null,
+}) {
   const headerLines = [V2Text.heading(title, 3, 200)];
   if (subtitle) headerLines.push(V2Text.subtext(subtitle, 200));
 
@@ -116,10 +123,7 @@ function buildImageCard({ title, subtitle = null, imageUrl, color = RED, history
     ? `${V2Text.subtext(subtitle, 120)}\n${V2Text.heading(title, 3, 200)}`
     : V2Text.heading(title, 3, 200);
 
-  const builder = new ComponentsV2Builder({ color })
-    .addText(header)
-    .addGallery(imageUrl)
-    .addSpacer("small");
+  const builder = new ComponentsV2Builder({ color }).addText(header).addGallery(imageUrl).addSpacer("small");
 
   if (historyButtonId) {
     return builder.addButtonsRow([

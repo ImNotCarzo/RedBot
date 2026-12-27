@@ -29,14 +29,22 @@ async function handleEmbedsRoute(req, res, guild, itemId, action) {
       }
     }
 
-    const image = String(body.image ?? "").trim().slice(0, 500);
-    const thumbnail = String(body.thumbnail ?? "").trim().slice(0, 500);
+    const image = String(body.image ?? "")
+      .trim()
+      .slice(0, 500);
+    const thumbnail = String(body.thumbnail ?? "")
+      .trim()
+      .slice(0, 500);
     if (!isValidTemplateMediaUrl(image) || !isValidTemplateMediaUrl(thumbnail)) {
       return json(res, 400, { error: "Image and thumbnail URLs must start with http:// or https://." });
     }
 
-    const title = String(body.title ?? "").trim().slice(0, 256);
-    const description = String(body.description ?? "").trim().slice(0, 4000);
+    const title = String(body.title ?? "")
+      .trim()
+      .slice(0, 256);
+    const description = String(body.description ?? "")
+      .trim()
+      .slice(0, 4000);
     if (!title && !description && !image) {
       return json(res, 400, { error: "Provide at least a title, description, or image." });
     }
@@ -50,8 +58,12 @@ async function handleEmbedsRoute(req, res, guild, itemId, action) {
           color: safeParseColor(body.color, RED),
           image,
           thumbnail,
-          footer: String(body.footer ?? "").trim().slice(0, 2048),
-          authorName: String(body.authorName ?? "").trim().slice(0, 256),
+          footer: String(body.footer ?? "")
+            .trim()
+            .slice(0, 2048),
+          authorName: String(body.authorName ?? "")
+            .trim()
+            .slice(0, 256),
         },
       },
       { upsert: true, returnDocument: "after" }

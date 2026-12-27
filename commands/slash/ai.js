@@ -1,4 +1,12 @@
-const { GroupBuilder, CommandBuilder, ParamsBuilder, ComponentsV2Builder, V2Text, V2View, MessageFlags } = require("gralonium");
+const {
+  GroupBuilder,
+  CommandBuilder,
+  ParamsBuilder,
+  ComponentsV2Builder,
+  V2Text,
+  V2View,
+  MessageFlags,
+} = require("gralonium");
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -93,7 +101,9 @@ function msATexto(ms, lang = "es") {
 function handleAiCommandError(ctx, err, logTag) {
   if (err?.isAiUnavailable) {
     log.warn(logTag, { aiUnavailable: true, err: err?.message ?? String(err) });
-    return ctx.ephemeral("La IA está saturada o temporalmente no disponible. Intenta de nuevo en unos segundos.").catch(() => {});
+    return ctx
+      .ephemeral("La IA está saturada o temporalmente no disponible. Intenta de nuevo en unos segundos.")
+      .catch(() => {});
   }
   log.error(logTag, { err: err?.message ?? String(err) });
   return handleCommandError(ctx, err);
@@ -193,9 +203,7 @@ const data = {
           historial.push({ role: "assistant", content: respuesta });
 
           const trimNote = isEn ? "\n*(response trimmed)*" : "\n*(respuesta recortada)*";
-          const texto = respuesta.length > 4000
-            ? respuesta.slice(0, 4000) + trimNote
-            : respuesta;
+          const texto = respuesta.length > 4000 ? respuesta.slice(0, 4000) + trimNote : respuesta;
 
           const embed = new EmbedBuilder()
             .setAuthor({ name: username, iconURL: invoker?.displayAvatarURL({ size: 128 }) })
@@ -230,21 +238,23 @@ const data = {
             collector.on("collect", async (interaction) => {
               if (interaction.customId !== resetBtnId) return;
               if (interaction.user.id !== userId) {
-                await interaction.reply({
-                  content: isEn
-                    ? "Only the user who ran this command can reset their memory."
-                    : "Solo quien ejecutó el comando puede reiniciar su memoria.",
-                  flags: MessageFlags.Ephemeral,
-                }).catch(() => {});
+                await interaction
+                  .reply({
+                    content: isEn
+                      ? "Only the user who ran this command can reset their memory."
+                      : "Solo quien ejecutó el comando puede reiniciar su memoria.",
+                    flags: MessageFlags.Ephemeral,
+                  })
+                  .catch(() => {});
                 return;
               }
               deleteConversacion(userId);
-              await interaction.reply({
-                content: isEn
-                  ? "AI conversation memory cleared."
-                  : "Se limpió tu memoria de conversación con la IA.",
-                flags: MessageFlags.Ephemeral,
-              }).catch(() => {});
+              await interaction
+                .reply({
+                  content: isEn ? "AI conversation memory cleared." : "Se limpió tu memoria de conversación con la IA.",
+                  flags: MessageFlags.Ephemeral,
+                })
+                .catch(() => {});
               collector.stop("reset");
             });
             collector.on("end", () => {
@@ -354,17 +364,18 @@ const data = {
         if (invalid) return invalid;
 
         try {
-          const prompt = getCurrentLang() === "en"
-            ? "Describe in detail what is in this image. Be specific: colors, objects, people, visible text, setting, style. Respond in English. Maximum 3 paragraphs."
-            : "Describe detalladamente qué hay en esta imagen. Sé específico: colores, objetos, personas, texto visible, ambiente, estilo. Responde en español. Máximo 3 párrafos.";
+          const prompt =
+            getCurrentLang() === "en"
+              ? "Describe in detail what is in this image. Be specific: colors, objects, people, visible text, setting, style. Respond in English. Maximum 3 paragraphs."
+              : "Describe detalladamente qué hay en esta imagen. Sé específico: colores, objetos, personas, texto visible, ambiente, estilo. Responde en español. Máximo 3 párrafos.";
           const texto = await generateVision(prompt, attachment.url);
 
           const meta = formatAttachmentMeta(attachment, "imagen");
           const builder = new ComponentsV2Builder({ color: RED })
-            .addSection(
-              [`${V2Text.heading("Descripción de imagen", 3)}\n${V2Text.subtext(meta)}`],
-              { thumbnail: attachment.url, fallbackToText: true }
-            )
+            .addSection([`${V2Text.heading("Descripción de imagen", 3)}\n${V2Text.subtext(meta)}`], {
+              thumbnail: attachment.url,
+              fallbackToText: true,
+            })
             .addSeparator("small")
             .addSmartText(texto ?? "No pude generar una descripción", { overflow: "clip" });
 
@@ -451,10 +462,10 @@ const data = {
           const meta = formatAttachmentMeta(attachment, "imagen");
           const subtitle = texto.length > 3600 ? `${meta} · ${num(texto.length)} caracteres` : meta;
           const builder = new ComponentsV2Builder({ color: RED })
-            .addSection(
-              [`${V2Text.heading("Texto extraído", 3)}\n${V2Text.subtext(subtitle)}`],
-              { thumbnail: attachment.url, fallbackToText: true }
-            )
+            .addSection([`${V2Text.heading("Texto extraído", 3)}\n${V2Text.subtext(subtitle)}`], {
+              thumbnail: attachment.url,
+              fallbackToText: true,
+            })
             .addSeparator("small")
             .addSmartText(texto, {
               maxLength: 3600,
@@ -577,7 +588,8 @@ const data = {
               : `${persona}\nCrea una teoría conspirativa ridícula pero internamente consistente sobre: "${tema}". Preséntala como si fuera verdad, con "evidencia" inventada y conexiones absurdas. Máximo 3 párrafos, sin aclarar que es ficción.`,
           fallbackText: (lang) => (lang === "en" ? "I couldn't generate a theory" : "No pude generar una teoría"),
           title: (lang) => (lang === "en" ? `Theory: ${tema}` : `Teoría: ${tema}`),
-          footerText: (lang) => (lang === "en" ? "This is fiction... or maybe not." : "Esto es ficción... o quizás no."),
+          footerText: (lang) =>
+            lang === "en" ? "This is fiction... or maybe not." : "Esto es ficción... o quizás no.",
         });
       },
     })
@@ -604,7 +616,9 @@ const data = {
           const isEn = lang === "en";
           const baseTarget = ctx.get("usuario") ?? ctx.member;
           if (!baseTarget) {
-            return ctx.ephemeral(isEn ? "I couldn't fetch that user's info" : "No pude obtener la información del usuario");
+            return ctx.ephemeral(
+              isEn ? "I couldn't fetch that user's info" : "No pude obtener la información del usuario"
+            );
           }
 
           const fetched = await ctx.guild.members.fetch({ user: baseTarget.id, force: true }).catch(() => baseTarget);
@@ -620,7 +634,10 @@ const data = {
           const ahoraMs = Date.now();
           const localeTag = isEn ? "en-US" : "es-ES";
           const createdHace = msATexto(ahoraMs - user.createdTimestamp, lang);
-          const createdDate = new Date(user.createdTimestamp).toLocaleDateString(localeTag, { year: "numeric", month: "long" });
+          const createdDate = new Date(user.createdTimestamp).toLocaleDateString(localeTag, {
+            year: "numeric",
+            month: "long",
+          });
           const joinedHace = target?.joinedTimestamp ? msATexto(ahoraMs - target.joinedTimestamp, lang) : null;
           const joinedDate = target?.joinedTimestamp
             ? new Date(target.joinedTimestamp).toLocaleDateString(localeTag, { year: "numeric", month: "long" })
@@ -630,18 +647,32 @@ const data = {
           const status = target?.presence?.status ?? "offline";
 
           const noneLabel = isEn ? "none" : "ninguno";
-          const roles = target?.roles?.cache
-            ?.filter((r) => r.id !== ctx.guild.id)
-            ?.map((r) => r.name)
-            ?.slice(0, 8)
-            ?.join(", ") || noneLabel;
+          const roles =
+            target?.roles?.cache
+              ?.filter((r) => r.id !== ctx.guild.id)
+              ?.map((r) => r.name)
+              ?.slice(0, 8)
+              ?.join(", ") || noneLabel;
 
           const PERMS_RELEVANTES = [
-            "Administrator", "ManageGuild", "ManageMessages",
-            "ManageRoles", "BanMembers", "KickMembers", "ModerateMembers",
+            "Administrator",
+            "ManageGuild",
+            "ManageMessages",
+            "ManageRoles",
+            "BanMembers",
+            "KickMembers",
+            "ModerateMembers",
           ];
-          const perms = target?.permissions?.toArray()?.filter((p) => PERMS_RELEVANTES.includes(p))?.join(", ") || noneLabel;
-          const badges = user.flags?.toArray()?.map((f) => BADGE_NAMES[f] ?? f)?.join(", ") || (isEn ? "none" : "ninguna");
+          const perms =
+            target?.permissions
+              ?.toArray()
+              ?.filter((p) => PERMS_RELEVANTES.includes(p))
+              ?.join(", ") || noneLabel;
+          const badges =
+            user.flags
+              ?.toArray()
+              ?.map((f) => BADGE_NAMES[f] ?? f)
+              ?.join(", ") || (isEn ? "none" : "ninguna");
           const serverTag = user.primaryGuild?.tag ? user.primaryGuild.tag : null;
           const nameplate = target?.collectibles?.nameplate?.label ?? user.collectibles?.nameplate?.label ?? null;
 
@@ -657,7 +688,9 @@ const data = {
                 `Badges: ${badges}`,
                 serverTag ? `Server tag: ${serverTag}` : null,
                 nameplate ? `Nameplate collectible: ${nameplate}` : null,
-              ].filter(Boolean).join("\n")
+              ]
+                .filter(Boolean)
+                .join("\n")
             : [
                 `Nombre: ${username} (@${usertag})`,
                 `Cuenta creada: hace ${createdHace} (${createdDate})`,
@@ -669,7 +702,9 @@ const data = {
                 `Insignias: ${badges}`,
                 serverTag ? `Tag de servidor: ${serverTag}` : null,
                 nameplate ? `Placa de nombre: ${nameplate}` : null,
-              ].filter(Boolean).join("\n");
+              ]
+                .filter(Boolean)
+                .join("\n");
 
           const prompt = isEn
             ? `${getPersona("en")}
@@ -684,12 +719,18 @@ Usa los datos y la foto para burlarte de cosas específicas. Máximo 3 párrafos
 ${datosUsuario}`;
 
           const generated = imagePart
-            ? await generateVision(prompt, imagePart, { temperature: 0.85, thinkingMode: "off", useReasoningChain: false })
+            ? await generateVision(prompt, imagePart, {
+                temperature: 0.85,
+                thinkingMode: "off",
+                useReasoningChain: false,
+              })
             : await generateText(prompt, null, { temperature: 0.85, thinkingMode: "off" });
           const card = ComponentsV2Builder.card({
             title: isEn ? `Roast of ${username}` : `Roast de ${username}`,
             subtitle: V2Text.subtext(`@${usertag}`),
-            description: generated || (isEn ? "AI error occurred, please try again" : "Ocurrió un error con la IA, intenta de nuevo"),
+            description:
+              generated ||
+              (isEn ? "AI error occurred, please try again" : "Ocurrió un error con la IA, intenta de nuevo"),
             thumbnail: avatarUrl,
             color: RED,
           });
@@ -754,7 +795,9 @@ ${datosUsuario}`;
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
 
-        const queryText = String(ctx.get("consulta") ?? "").trim().slice(0, 300);
+        const queryText = String(ctx.get("consulta") ?? "")
+          .trim()
+          .slice(0, 300);
         if (!queryText) {
           return ctx.ephemeral("Escribe una pregunta o tema para buscar en el servidor");
         }
@@ -769,9 +812,8 @@ ${datosUsuario}`;
           const DISCORD_EPOCH = 1420070400000;
           minId = SnowflakeUtil.generate({ timestamp: Math.max(DISCORD_EPOCH, Date.now() - sinceMs) }).toString();
         }
-        const sortOrder = ctx.get("orden") === "timestamp"
-          ? MessageSearchSortMode.Timestamp
-          : MessageSearchSortMode.Relevance;
+        const sortOrder =
+          ctx.get("orden") === "timestamp" ? MessageSearchSortMode.Timestamp : MessageSearchSortMode.Relevance;
 
         const filterChannel = ctx.get("canal") ?? null;
         const filterUser = ctx.get("usuario") ?? null;
@@ -784,8 +826,7 @@ ${datosUsuario}`;
           if (checkTargetChannelAccess(ctx, ch, [PermissionFlagsBits.ReadMessageHistory])) return false;
           const botPerms = me ? ch.permissionsFor?.(me) : null;
           return Boolean(
-            botPerms?.has?.(PermissionFlagsBits.ViewChannel) &&
-            botPerms?.has?.(PermissionFlagsBits.ReadMessageHistory)
+            botPerms?.has?.(PermissionFlagsBits.ViewChannel) && botPerms?.has?.(PermissionFlagsBits.ReadMessageHistory)
           );
         };
 
@@ -811,12 +852,16 @@ ${datosUsuario}`;
           const isEn = lang === "en";
           const targetUserId = filterUser?.id ?? null;
 
-          const fallbackQuery = queryText
-            .replace(/[¿?¡!"'.,:;()[\]{}]/g, " ")
-            .replace(/\b(que|qué|como|cómo|donde|dónde|cuando|cuándo|quien|quién|cual|cuál|sobre|acerca|para|por|con|los|las|una|uno|unos|unas|del|el|la|en|de|se|what|where|when|who|how|about|the|for|with|and|did|does|was|were|we)\b/gi, " ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 80) || queryText.slice(0, 80);
+          const fallbackQuery =
+            queryText
+              .replace(/[¿?¡!"'.,:;()[\]{}]/g, " ")
+              .replace(
+                /\b(que|qué|como|cómo|donde|dónde|cuando|cuándo|quien|quién|cual|cuál|sobre|acerca|para|por|con|los|las|una|uno|unos|unas|del|el|la|en|de|se|what|where|when|who|how|about|the|for|with|and|did|does|was|were|we)\b/gi,
+                " "
+              )
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 80) || queryText.slice(0, 80);
 
           const plannerPrompt =
             `Convert the following Discord server search question into 1 or 2 concise Discord search queries (each 1-4 core keywords, no quotes, same language as the question). ` +
@@ -826,7 +871,17 @@ ${datosUsuario}`;
 
           const plan = await generateJson(plannerPrompt, { temperature: 0.1 }).catch(() => null);
           const plannedQueries = Array.isArray(plan?.queries)
-            ? [...new Set(plan.queries.map((q) => String(q ?? "").trim().slice(0, 120)).filter(Boolean))].slice(0, 2)
+            ? [
+                ...new Set(
+                  plan.queries
+                    .map((q) =>
+                      String(q ?? "")
+                        .trim()
+                        .slice(0, 120)
+                    )
+                    .filter(Boolean)
+                ),
+              ].slice(0, 2)
             : [];
           if (!plannedQueries.length) plannedQueries.push(fallbackQuery);
 
@@ -843,7 +898,9 @@ ${datosUsuario}`;
               has: hasType ? [hasType] : undefined,
               channelIds: filterChannel
                 ? [filterChannel.id]
-                : (allowedChannelIds.length <= 40 ? allowedChannelIds : undefined),
+                : allowedChannelIds.length <= 40
+                  ? allowedChannelIds
+                  : undefined,
               cache: false,
               retryIfIndexNotYetAvailable: false,
             };
@@ -880,7 +937,9 @@ ${datosUsuario}`;
 
           const first = await runGuildSearch(plannedQueries[0], hasFilter);
           if (first.indexing) {
-            return ctx.ephemeral("Discord aún está indexando el historial de este servidor. Intenta nuevamente en unos segundos.");
+            return ctx.ephemeral(
+              "Discord aún está indexando el historial de este servidor. Intenta nuevamente en unos segundos."
+            );
           }
 
           const byId = new Map();
@@ -923,16 +982,18 @@ ${datosUsuario}`;
             return "";
           };
 
-          const rankedHits = [
-            ...allHits.filter((m) => !m.author?.bot),
-            ...allHits.filter((m) => m.author?.bot),
-          ].slice(0, 18);
+          const rankedHits = [...allHits.filter((m) => !m.author?.bot), ...allHits.filter((m) => m.author?.bot)].slice(
+            0,
+            18
+          );
 
           const contextLines = rankedHits.map((m, idx) => {
             const ch = guild.channels.cache.get(m.channelId);
             const chName = ch?.name ?? m.channelId;
             const authorName = m.author?.globalName || m.author?.username || "usuario";
-            const dateIso = m.createdTimestamp ? new Date(m.createdTimestamp).toISOString().slice(0, 10) : "fecha desconocida";
+            const dateIso = m.createdTimestamp
+              ? new Date(m.createdTimestamp).toISOString().slice(0, 10)
+              : "fecha desconocida";
             const snippet = extractMsgSnippet(m).replace(/\s+/g, " ").slice(0, 380);
             const attCount = m.attachments?.size ?? 0;
             const attNote = attCount ? ` [adjuntos: ${attCount}]` : "";
@@ -974,20 +1035,30 @@ ${datosUsuario}`;
 
           const meCanSend = Boolean(
             me &&
-            ctx.channel?.permissionsFor?.(me)?.has?.(
-              ctx.channel?.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages
-            )
+            ctx.channel
+              ?.permissionsFor?.(me)
+              ?.has?.(
+                ctx.channel?.isThread?.() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages
+              )
           );
 
           const renderCard = ({ state, view, isEnded }) => {
             const useCollapsible = Boolean(state?.useCollapsible);
             const builder = new ComponentsV2Builder({ color: RED })
-              .addText(`${V2Text.heading(isEn ? "Semantic search" : "Búsqueda semántica", 3)}\n${V2Text.subtext(`"${V2Text.clip(queryText, 90)}" · ${rankedHits.length} mensajes analizados`)}`)
+              .addText(
+                `${V2Text.heading(isEn ? "Semantic search" : "Búsqueda semántica", 3)}\n${V2Text.subtext(`"${V2Text.clip(queryText, 90)}" · ${rankedHits.length} mensajes analizados`)}`
+              )
               .addSeparator("small")
-              .addSmartText(answer || (isEn ? "Here are the most relevant matching messages:" : "Estos son los mensajes más relevantes encontrados:"), {
-                maxLength: 2300,
-                overflow: "clip",
-              });
+              .addSmartText(
+                answer ||
+                  (isEn
+                    ? "Here are the most relevant matching messages:"
+                    : "Estos son los mensajes más relevantes encontrados:"),
+                {
+                  maxLength: 2300,
+                  overflow: "clip",
+                }
+              );
 
             if (useCollapsible && sources.length) {
               builder.addCollapsible((c) => {
@@ -1000,7 +1071,9 @@ ${datosUsuario}`;
             } else {
               builder
                 .addSeparator("small")
-                .addText(`**${isEn ? "Relevant sources" : "Fuentes relevantes"}**\n${sources.map(formatSourceLine).join("\n")}`);
+                .addText(
+                  `**${isEn ? "Relevant sources" : "Fuentes relevantes"}**\n${sources.map(formatSourceLine).join("\n")}`
+                );
             }
 
             if (!isEnded && meCanSend && sources.length) {
@@ -1035,7 +1108,9 @@ ${datosUsuario}`;
               forward: async ({ values, interaction }) => {
                 const picked = sources.find((s) => s.msg.id === values[0])?.msg;
                 if (!picked || !allowedSet.has(picked.channelId)) {
-                  await interaction.reply({ content: "No tengo acceso a ese mensaje.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "No tengo acceso a ese mensaje.", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                   return false;
                 }
                 try {
@@ -1043,9 +1118,16 @@ ${datosUsuario}`;
                   await targetCh.send({
                     forward: { message: picked.id, channel: picked.channelId, guild: guild.id },
                   });
-                  await interaction.reply({ content: "Mensaje reenviado nativamente al canal.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "Mensaje reenviado nativamente al canal.", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                 } catch {
-                  await interaction.reply({ content: "No pude reenviar ese mensaje (puede haber sido borrado o faltar permisos).", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({
+                      content: "No pude reenviar ese mensaje (puede haber sido borrado o faltar permisos).",
+                      flags: MessageFlags.Ephemeral,
+                    })
+                    .catch(() => {});
                 }
                 return false;
               },

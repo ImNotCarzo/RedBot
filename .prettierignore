@@ -3,3 +3,5 @@ package-lock.json
 coverage/
 test/fixtures/baselines/
 docs/archive/
+# verify.js compara el codigo de los handlers contra el fixture baseline
+src/i18n/patterns.js

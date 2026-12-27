@@ -57,7 +57,10 @@ function checkSyntax(files) {
 
 function countEventListeners() {
   const eventsDir = path.join(ROOT, "events");
-  const eventFiles = fs.readdirSync(eventsDir).filter((f) => f.endsWith(".js")).sort();
+  const eventFiles = fs
+    .readdirSync(eventsDir)
+    .filter((f) => f.endsWith(".js"))
+    .sort();
   let listenerCount = 0;
 
   for (const file of eventFiles) {
@@ -143,7 +146,9 @@ async function checkCountsAndLoad() {
           JSON.stringify(entry.aliases || []) === JSON.stringify(prefixed.aliases || []),
           `Desfase alias help.js vs catalog.js en ${cat}.${key}`
         );
-        const usageCmd = String(entry.usage || "").split(/\s+/)[0].replace(/^\./, "");
+        const usageCmd = String(entry.usage || "")
+          .split(/\s+/)[0]
+          .replace(/^\./, "");
         assertCondition(
           usageCmd === entry.short,
           `Desfase usage vs short en help.js (${cat}.${key}): "${usageCmd}" vs "${entry.short}"`
@@ -177,7 +182,10 @@ async function checkCountsAndLoad() {
 
     let interactionCount = 0;
     const interactionsDir = path.join(ROOT, "commands/interactions");
-    for (const file of fs.readdirSync(interactionsDir).filter((f) => f.endsWith(".js")).sort()) {
+    for (const file of fs
+      .readdirSync(interactionsDir)
+      .filter((f) => f.endsWith(".js"))
+      .sort()) {
       const mod = require(path.join(interactionsDir, file));
       const items = Array.isArray(mod?.data) ? mod.data : mod?.data ? [mod.data] : [];
       interactionCount += items.length;
@@ -197,7 +205,16 @@ async function checkCountsAndLoad() {
       `Listeners de eventos: esperados ${EXPECTED.eventListeners}, encontrados ${events.listenerCount}`
     );
 
-    return { rawPayloads, helpCommands, slashRoots: slashPayloads.length, slashSubs: slashSubNames.size, prefixed: prefixedCmds.length, contextMenus: contextMenus.length, interactions: interactionCount, events };
+    return {
+      rawPayloads,
+      helpCommands,
+      slashRoots: slashPayloads.length,
+      slashSubs: slashSubNames.size,
+      prefixed: prefixedCmds.length,
+      contextMenus: contextMenus.length,
+      interactions: interactionCount,
+      events,
+    };
   } finally {
     await bot.destroy().catch(() => {});
   }
@@ -331,9 +348,17 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
     const oldInternals = oldI18n.__internals;
 
     const dictChecks = [
-      ["COMMAND_DESCRIPTION_ES_TO_EN", oldInternals.COMMAND_DESCRIPTION_ES_TO_EN, currentI18n.__internals.COMMAND_DESCRIPTION_ES_TO_EN],
+      [
+        "COMMAND_DESCRIPTION_ES_TO_EN",
+        oldInternals.COMMAND_DESCRIPTION_ES_TO_EN,
+        currentI18n.__internals.COMMAND_DESCRIPTION_ES_TO_EN,
+      ],
       ["CHOICE_NAME_ES_TO_EN", oldInternals.CHOICE_NAME_ES_TO_EN, currentI18n.__internals.CHOICE_NAME_ES_TO_EN],
-      ["CONTEXT_MENU_NAME_ES_TO_EN", oldInternals.CONTEXT_MENU_NAME_ES_TO_EN, currentI18n.__internals.CONTEXT_MENU_NAME_ES_TO_EN],
+      [
+        "CONTEXT_MENU_NAME_ES_TO_EN",
+        oldInternals.CONTEXT_MENU_NAME_ES_TO_EN,
+        currentI18n.__internals.CONTEXT_MENU_NAME_ES_TO_EN,
+      ],
     ];
     for (const [dictName, oldDict, currDict] of dictChecks) {
       const dictDiffs = [];
@@ -341,13 +366,24 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
         if (!Object.prototype.hasOwnProperty.call(oldDict, k)) continue;
         if (oldDict[k] !== v) dictDiffs.push(k);
       }
-      assertCondition(dictDiffs.length === 0, `Regresión en ${dictName} vs ${BASELINE_COMMIT}: ${dictDiffs.join(" | ")}`);
+      assertCondition(
+        dictDiffs.length === 0,
+        `Regresión en ${dictName} vs ${BASELINE_COMMIT}: ${dictDiffs.join(" | ")}`
+      );
     }
 
     const stringDiffs = [];
     for (const key of Object.keys(STRINGS.es)) {
       if (!Object.prototype.hasOwnProperty.call(oldInternals.STRINGS.es, key)) continue;
-      const sampleVars = { perms: "ManageGuild", secs: 5, param: "x", detail: "y", count: 3, duration: "5m", lang: "en" };
+      const sampleVars = {
+        perms: "ManageGuild",
+        secs: 5,
+        param: "x",
+        detail: "y",
+        count: 3,
+        duration: "5m",
+        lang: "en",
+      };
       const prev = oldI18n.t("en", key, sampleVars);
       const curr = currentI18n.t("en", key, sampleVars);
       if (prev !== curr) stringDiffs.push(key);
@@ -361,7 +397,10 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
       const curr = currentI18n.translatePayload({ content: esText }, "en").content;
       if (prev !== curr) exactDiffs.push(esText);
     }
-    assertCondition(exactDiffs.length === 0, `Regresión en EXACT_ES_TO_EN vs ${BASELINE_COMMIT}: ${exactDiffs.join(" | ")}`);
+    assertCondition(
+      exactDiffs.length === 0,
+      `Regresión en EXACT_ES_TO_EN vs ${BASELINE_COMMIT}: ${exactDiffs.join(" | ")}`
+    );
 
     const oldPatternSigs = new Set(
       oldInternals.PATTERN_ES_TO_EN.map((p) => `${p[0].source}__${p[0].flags}__${String(p[1])}`)
@@ -396,11 +435,24 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
       const curr = currentI18n.translatePayload({ content: sample }, "en").content;
       if (prev !== curr) patternDiffs.push(sample);
     }
-    assertCondition(patternDiffs.length === 0, `Regresión en PATTERN_ES_TO_EN vs ${BASELINE_COMMIT}: ${patternDiffs.join(" | ")}`);
+    assertCondition(
+      patternDiffs.length === 0,
+      `Regresión en PATTERN_ES_TO_EN vs ${BASELINE_COMMIT}: ${patternDiffs.join(" | ")}`
+    );
 
     const codeDiff = execFileSync(
       "git",
-      ["diff", "-U0", BASELINE_COMMIT, "--", "commands/", "events/", "src/", ":(exclude)src/i18n.js", ":(exclude)src/i18n/"],
+      [
+        "diff",
+        "-U0",
+        BASELINE_COMMIT,
+        "--",
+        "commands/",
+        "events/",
+        "src/",
+        ":(exclude)src/i18n.js",
+        ":(exclude)src/i18n/",
+      ],
       { cwd: ROOT, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 }
     );
     const diffLines = codeDiff.split(/\r?\n/);
@@ -415,7 +467,12 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
     const addedMessages = new Set();
     for (const line of diffLines) {
       if (!line.startsWith("+") || line.startsWith("+++")) continue;
-      if (!/(?:ephemeral\(|replyError\(|replyEphemeral\(|replyInteractionEphemeral\(|ctx\.send\(|return "|error:|Msg\b)/.test(line)) continue;
+      if (
+        !/(?:ephemeral\(|replyError\(|replyEphemeral\(|replyInteractionEphemeral\(|ctx\.send\(|return "|error:|Msg\b)/.test(
+          line
+        )
+      )
+        continue;
       for (const m of line.matchAll(/"([^"\n]{3,200})"/g)) {
         const msg = m[1];
         if (!/\s/.test(msg) || removedLiterals.has(msg) || knownEnValues.has(msg)) continue;
@@ -570,7 +627,10 @@ async function checkSchedulersAndRestoration() {
     while (true) {
       let earliest = null;
       for (const entry of pendingTimers.values()) {
-        if (entry.fireAt <= targetNow && (!earliest || entry.fireAt < earliest.fireAt || (entry.fireAt === earliest.fireAt && entry.id < earliest.id))) {
+        if (
+          entry.fireAt <= targetNow &&
+          (!earliest || entry.fireAt < earliest.fireAt || (entry.fireAt === earliest.fireAt && entry.id < earliest.id))
+        ) {
           earliest = entry;
         }
       }
@@ -617,7 +677,10 @@ async function checkSchedulersAndRestoration() {
     await advanceTimeBy(4_999);
     assertCondition(shortFired === 0 && testMap.size === 1, "scheduleLongTimeout corto: disparó antes de tiempo");
     await advanceTimeBy(1);
-    assertCondition(shortFired === 1 && testMap.size === 0, "scheduleLongTimeout corto: no disparó al vencer o no limpió el Map");
+    assertCondition(
+      shortFired === 1 && testMap.size === 0,
+      "scheduleLongTimeout corto: no disparó al vencer o no limpió el Map"
+    );
 
     // 2. Plazo largo (> 24.8 días: 60 días = 2 tramos MAX_TIMEOUT_MS + 1 tramo final)
     const sixtyDaysMs = 60 * 86_400_000;
@@ -625,16 +688,28 @@ async function checkSchedulersAndRestoration() {
     scheduleLongTimeout(testMap, "long60d", virtualNow + sixtyDaysMs, () => {
       longFired++;
     });
-    assertCondition(testMap.get("long60d")?.delay === MAX_TIMEOUT_MS, "scheduleLongTimeout >24.8d: primer tramo no usó MAX_TIMEOUT_MS");
+    assertCondition(
+      testMap.get("long60d")?.delay === MAX_TIMEOUT_MS,
+      "scheduleLongTimeout >24.8d: primer tramo no usó MAX_TIMEOUT_MS"
+    );
     await advanceTimeBy(MAX_TIMEOUT_MS);
-    assertCondition(longFired === 0 && testMap.get("long60d")?.delay === MAX_TIMEOUT_MS, "scheduleLongTimeout >24.8d: no encadenó segundo tramo MAX_TIMEOUT_MS");
+    assertCondition(
+      longFired === 0 && testMap.get("long60d")?.delay === MAX_TIMEOUT_MS,
+      "scheduleLongTimeout >24.8d: no encadenó segundo tramo MAX_TIMEOUT_MS"
+    );
     await advanceTimeBy(MAX_TIMEOUT_MS);
     const remainingChunk = sixtyDaysMs - 2 * MAX_TIMEOUT_MS;
-    assertCondition(longFired === 0 && testMap.get("long60d")?.delay === remainingChunk, "scheduleLongTimeout >24.8d: tercer tramo con delay incorrecto");
+    assertCondition(
+      longFired === 0 && testMap.get("long60d")?.delay === remainingChunk,
+      "scheduleLongTimeout >24.8d: tercer tramo con delay incorrecto"
+    );
     await advanceTimeBy(remainingChunk - 1);
     assertCondition(longFired === 0, "scheduleLongTimeout >24.8d: disparó 1ms antes del tramo final");
     await advanceTimeBy(1);
-    assertCondition(longFired === 1 && testMap.size === 0, "scheduleLongTimeout >24.8d: no disparó al finalizar el último tramo");
+    assertCondition(
+      longFired === 1 && testMap.size === 0,
+      "scheduleLongTimeout >24.8d: no disparó al finalizar el último tramo"
+    );
 
     // 3. Cancelación a mitad de un tramo largo
     let cancelFired = 0;
@@ -642,10 +717,16 @@ async function checkSchedulersAndRestoration() {
       cancelFired++;
     });
     await advanceTimeBy(MAX_TIMEOUT_MS);
-    assertCondition(cancelFired === 0 && testMap.has("cancel40d"), "scheduleLongTimeout cancelación: no estaba activo en el segundo tramo");
+    assertCondition(
+      cancelFired === 0 && testMap.has("cancel40d"),
+      "scheduleLongTimeout cancelación: no estaba activo en el segundo tramo"
+    );
     clearTimerMap(testMap, "cancel40d");
     await advanceTimeBy(30 * 86_400_000);
-    assertCondition(cancelFired === 0 && !testMap.has("cancel40d"), "scheduleLongTimeout cancelación: disparó tras clearTimerMap");
+    assertCondition(
+      cancelFired === 0 && !testMap.has("cancel40d"),
+      "scheduleLongTimeout cancelación: disparó tras clearTimerMap"
+    );
 
     // 4. Restauración tras reinicio de los 4 schedulers (con plazos > 24.8 días)
     Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
@@ -747,7 +828,10 @@ async function checkSchedulersAndRestoration() {
     await restoreTempChannels(mockClient);
     await flushMicrotasks();
 
-    assertCondition(deliveredReminders.length === 1, "restoreReminders: el recordatorio vencido no se entregó al restaurar");
+    assertCondition(
+      deliveredReminders.length === 1,
+      "restoreReminders: el recordatorio vencido no se entregó al restaurar"
+    );
     assertCondition(
       unbannedUsers.length === 0 && removedRoles.length === 0 && deletedChannels.length === 0,
       "Restauración: algún scheduler de 30d disparó prematuramente en t=0"
@@ -765,7 +849,10 @@ async function checkSchedulersAndRestoration() {
 
     // Avanzar tramo restante hasta completar los 30 días
     await advanceTimeBy(thirtyDaysMs - MAX_TIMEOUT_MS);
-    assertCondition(deliveredReminders.length === 2, "restoreReminders >24.8d: el recordatorio de 30d no se entregó tras 30 días");
+    assertCondition(
+      deliveredReminders.length === 2,
+      "restoreReminders >24.8d: el recordatorio de 30d no se entregó tras 30 días"
+    );
     assertCondition(
       unbannedUsers.includes("u_ban") && deletedTempBans.includes("g1:u_ban"),
       "scheduleTempUnban >24.8d: no desbaneó o no limpió TempBan tras 30 días"
@@ -971,10 +1058,7 @@ async function checkGuildConfigCacheInvalidation() {
 
       const prevUpdates = updateCount;
       await writeFn();
-      assertCondition(
-        updateCount === prevUpdates + 1,
-        `Escritura GuildConfig (${label}): no ejecutó findOneAndUpdate`
-      );
+      assertCondition(updateCount === prevUpdates + 1, `Escritura GuildConfig (${label}): no ejecutó findOneAndUpdate`);
 
       // La siguiente lectura debe consultar DB de nuevo (findOneCount: 1 -> 2) por haberse invalidado la caché
       await readAndAssertFn();
@@ -1000,7 +1084,10 @@ async function checkGuildConfigCacheInvalidation() {
       () => setAiContext(guildId, "contexto actualizado"),
       async () => {
         const ctxText = await getAiContext(guildId);
-        assertCondition(ctxText === "contexto actualizado", "setAiContext: no devolvió el nuevo contexto tras invalidar");
+        assertCondition(
+          ctxText === "contexto actualizado",
+          "setAiContext: no devolvió el nuevo contexto tras invalidar"
+        );
       }
     );
 
@@ -1010,7 +1097,10 @@ async function checkGuildConfigCacheInvalidation() {
       () => setWarnPolicy(guildId, { warnThreshold: 4, warnMuteMs: 120_000 }),
       async () => {
         const pol = await getWarnPolicy(guildId);
-        assertCondition(pol.warnThreshold === 4 && pol.warnMuteMs === 120_000, "setWarnPolicy: no devolvió la nueva política");
+        assertCondition(
+          pol.warnThreshold === 4 && pol.warnMuteMs === 120_000,
+          "setWarnPolicy: no devolvió la nueva política"
+        );
       }
     );
 
@@ -1167,7 +1257,9 @@ async function checkV2AndHotfixes() {
   const { isValidMenuEmoji } = require(path.join(ROOT, "src/shared/utils"));
   const { buildDramaWatcherCard } = require(path.join(ROOT, "src/moderationExtra"));
   const { buildSetupCard } = require(path.join(ROOT, "src/panels"));
-  const { buildTicketControlCard, buildTicketSetupCard, buildTicketPanelPayload } = require(path.join(ROOT, "src/tickets"));
+  const { buildTicketControlCard, buildTicketSetupCard, buildTicketPanelPayload } = require(
+    path.join(ROOT, "src/tickets")
+  );
   const { buildReactionRolePanelPayload } = require(path.join(ROOT, "src/reactionRoles"));
   const { buildDossierPayload } = require(path.join(ROOT, "src/contextMenus"));
   const { translatePayload } = require(path.join(ROOT, "src/i18n"));
@@ -1189,16 +1281,109 @@ async function checkV2AndHotfixes() {
     displayAvatarURL: () => "https://cdn.discordapp.com/avatars/1/a.png",
   };
   const lintTargets = [
-    ["DramaWatcher(ES)", buildDramaWatcherCard({ targetUser: mockUser, channelId: "c1", reason: "Spam", ruleName: "AutoMod", excerpt: "hola", lang: "es" })],
-    ["DramaWatcher(EN)", buildDramaWatcherCard({ targetUser: mockUser, channelId: "c1", reason: "Spam", ruleName: "AutoMod", excerpt: "hi", lang: "en" })],
-    ["ServerSetup", buildSetupCard({ guild: mockGuild, prefix: ".", logChannelId: "c1", joinRoleDoc: { roleId: "r1", ignoreBots: false }, lang: "es", view: mockView, isEnded: false, hasCustomBot: true })],
-    ["TicketControl", buildTicketControlCard({ ticket: { number: 1, openerId: "u1", category: "Soporte" }, openerUser: mockUser, formAnswers: [["Motivo", "Ayuda con permisos"], ["Prioridad", "Alta"]], lang: "es" })],
-    ["TicketSetup", buildTicketSetupCard({ guild: mockGuild, cfg: { enabled: true, categoryId: "cat1", logChannelId: "c1", supportRoleId: "r1", welcomeMessage: "Hola" }, lang: "es", view: mockView, isEnded: false })],
-    ["TicketPanel(button)", buildTicketPanelPayload({ title: "Soporte", category: "General", buttonLabel: "Abrir", lang: "es" })],
-    ["TicketPanel(menu)", buildTicketPanelPayload({ title: "Soporte", options: "🎫 | General | Ayuda\n🛡️ | Reportes | Moderación", lang: "es" })],
-    ["ReactionRole(buttons)", buildReactionRolePanelPayload({ panelId: "p1", title: "Roles", color: "#23a55a", displayType: "buttons", entries: [{ key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" }] })],
-    ["ReactionRole(select)", buildReactionRolePanelPayload({ panelId: "p2", title: "Roles", color: "#3498db", displayType: "select", entries: [{ key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" }, { key: "k2", emoji: null, label: "Music", roleId: "r2" }] })],
-    ["ModDossier", buildDossierPayload({ targetUser: mockUser, member: { joinedTimestamp: Date.now(), roles: { highest: { position: 1 } } }, cases: [], modMember: { id: "m1", permissions: { has: () => true }, roles: { highest: { position: 10 } } }, guild: { ownerId: "o1" }, ids: { warn: "w1", mute: "m1", kick: "k1" } })],
+    [
+      "DramaWatcher(ES)",
+      buildDramaWatcherCard({
+        targetUser: mockUser,
+        channelId: "c1",
+        reason: "Spam",
+        ruleName: "AutoMod",
+        excerpt: "hola",
+        lang: "es",
+      }),
+    ],
+    [
+      "DramaWatcher(EN)",
+      buildDramaWatcherCard({
+        targetUser: mockUser,
+        channelId: "c1",
+        reason: "Spam",
+        ruleName: "AutoMod",
+        excerpt: "hi",
+        lang: "en",
+      }),
+    ],
+    [
+      "ServerSetup",
+      buildSetupCard({
+        guild: mockGuild,
+        prefix: ".",
+        logChannelId: "c1",
+        joinRoleDoc: { roleId: "r1", ignoreBots: false },
+        lang: "es",
+        view: mockView,
+        isEnded: false,
+        hasCustomBot: true,
+      }),
+    ],
+    [
+      "TicketControl",
+      buildTicketControlCard({
+        ticket: { number: 1, openerId: "u1", category: "Soporte" },
+        openerUser: mockUser,
+        formAnswers: [
+          ["Motivo", "Ayuda con permisos"],
+          ["Prioridad", "Alta"],
+        ],
+        lang: "es",
+      }),
+    ],
+    [
+      "TicketSetup",
+      buildTicketSetupCard({
+        guild: mockGuild,
+        cfg: { enabled: true, categoryId: "cat1", logChannelId: "c1", supportRoleId: "r1", welcomeMessage: "Hola" },
+        lang: "es",
+        view: mockView,
+        isEnded: false,
+      }),
+    ],
+    [
+      "TicketPanel(button)",
+      buildTicketPanelPayload({ title: "Soporte", category: "General", buttonLabel: "Abrir", lang: "es" }),
+    ],
+    [
+      "TicketPanel(menu)",
+      buildTicketPanelPayload({
+        title: "Soporte",
+        options: "🎫 | General | Ayuda\n🛡️ | Reportes | Moderación",
+        lang: "es",
+      }),
+    ],
+    [
+      "ReactionRole(buttons)",
+      buildReactionRolePanelPayload({
+        panelId: "p1",
+        title: "Roles",
+        color: "#23a55a",
+        displayType: "buttons",
+        entries: [{ key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" }],
+      }),
+    ],
+    [
+      "ReactionRole(select)",
+      buildReactionRolePanelPayload({
+        panelId: "p2",
+        title: "Roles",
+        color: "#3498db",
+        displayType: "select",
+        entries: [
+          { key: "k1", emoji: "🎮", label: "Gamer", roleId: "r1" },
+          { key: "k2", emoji: null, label: "Music", roleId: "r2" },
+        ],
+      }),
+    ],
+    [
+      "ModDossier",
+      buildDossierPayload({
+        targetUser: mockUser,
+        member: { joinedTimestamp: Date.now(), roles: { highest: { position: 1 } } },
+        cases: [],
+        modMember: { id: "m1", permissions: { has: () => true }, roles: { highest: { position: 10 } } },
+        guild: { ownerId: "o1" },
+        ids: { warn: "w1", mute: "m1", kick: "k1" },
+      }),
+    ],
   ];
   for (const [label, target] of lintTargets) {
     const res = lintComponents(target, { strictGameMode: true });
@@ -1253,13 +1438,23 @@ async function checkV2AndHotfixes() {
       defer: async () => {},
       ephemeral: async (msg) => replies.push(msg),
     });
-    assertCondition(sendCalls.length === 2, `/role reaction send retry: se esperaban 2 intentos, hubo ${sendCalls.length}`);
-    const serializedContainer = typeof sendCalls[1]?.components?.[0]?.toJSON === "function"
-      ? sendCalls[1].components[0].toJSON()
-      : sendCalls[1]?.components?.[0];
+    assertCondition(
+      sendCalls.length === 2,
+      `/role reaction send retry: se esperaban 2 intentos, hubo ${sendCalls.length}`
+    );
+    const serializedContainer =
+      typeof sendCalls[1]?.components?.[0]?.toJSON === "function"
+        ? sendCalls[1].components[0].toJSON()
+        : sendCalls[1]?.components?.[0];
     const retryButtons = serializedContainer?.components?.find?.((c) => c.type === 1)?.components ?? [];
-    assertCondition(retryButtons.length === 1 && !retryButtons[0].emoji, "/role reaction send retry: no omitió emoji inválido");
-    assertCondition(replies.some((m) => String(m).includes("p1")), "/role reaction send retry: faltó confirmación");
+    assertCondition(
+      retryButtons.length === 1 && !retryButtons[0].emoji,
+      "/role reaction send retry: no omitió emoji inválido"
+    );
+    assertCondition(
+      replies.some((m) => String(m).includes("p1")),
+      "/role reaction send retry: faltó confirmación"
+    );
 
     // 4. /community welcome ejecuta ctx.defer() antes de escribir en DB
     Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
@@ -1306,7 +1501,10 @@ async function checkV2AndHotfixes() {
   const containerChildren = enPayload.components?.[0]?.components ?? [];
   const overflowAccessory = containerChildren.find((c) => c?.accessory?.type === 25)?.accessory;
   assertCondition(Boolean(overflowAccessory), "i18n Overflow: no encontró accessory type 25");
-  assertCondition(overflowAccessory.groups?.[0]?.label === "Sanctions", `i18n Overflow group[0]: ${overflowAccessory.groups?.[0]?.label}`);
+  assertCondition(
+    overflowAccessory.groups?.[0]?.label === "Sanctions",
+    `i18n Overflow group[0]: ${overflowAccessory.groups?.[0]?.label}`
+  );
   const group1Items = overflowAccessory.groups?.[1]?.components ?? overflowAccessory.groups?.[1]?.items;
   assertCondition(
     group1Items?.[0]?.label === "Security (Invites/DMs)",
@@ -1320,7 +1518,9 @@ async function checkV2AndHotfixes() {
   // 6. V2ModalBuilder + ColorPicker (28) + fileTypes + translateModal EN + extractFields
   const { ComponentsV2Builder, V2ModalBuilder } = require("gralonium");
   const { translateModal } = require(path.join(ROOT, "src/i18n"));
-  const { buildListCard, sendWithCollapsibleFallback, resetCollapsibleFallback } = require(path.join(ROOT, "src/shared/ui"));
+  const { buildListCard, sendWithCollapsibleFallback, resetCollapsibleFallback } = require(
+    path.join(ROOT, "src/shared/ui")
+  );
   const { buildActionCard } = require(path.join(ROOT, "src/runtime"));
   const { setVoiceChannelStatus } = require(path.join(ROOT, "src/channelsExtra"));
 
@@ -1354,13 +1554,19 @@ async function checkV2AndHotfixes() {
   const enModalJson = typeof enModal.toJSON === "function" ? enModal.toJSON() : enModal;
   assertCondition(enModalJson.title === "Edit role color", `translateModal title: ${enModalJson.title}`);
   assertCondition(enModalJson.components?.[0]?.component?.type === 28, "translateModal ColorPicker type != 28");
-  assertCondition(enModalJson.components?.[0]?.component?.default === 0xff383d, "translateModal ColorPicker default alterado");
+  assertCondition(
+    enModalJson.components?.[0]?.component?.default === 0xff383d,
+    "translateModal ColorPicker default alterado"
+  );
   assertCondition(
     JSON.stringify(enModalJson.components?.[1]?.component?.file_types) === JSON.stringify(["image"]),
     "translateModal FileUpload file_types alterado"
   );
   assertCondition(enModalJson.components?.[2]?.component?.type === 21, "translateModal RadioGroup type != 21");
-  assertCondition(enModalJson.components?.[2]?.component?.options?.[0]?.label === "Solid", `translateModal RadioGroup label: ${enModalJson.components?.[2]?.component?.options?.[0]?.label}`);
+  assertCondition(
+    enModalJson.components?.[2]?.component?.options?.[0]?.label === "Solid",
+    `translateModal RadioGroup label: ${enModalJson.components?.[2]?.component?.options?.[0]?.label}`
+  );
   assertCondition(enModalJson.components?.[3]?.component?.type === 22, "translateModal CheckboxGroup type != 22");
   assertCondition(enModalJson.components?.[4]?.component?.type === 23, "translateModal Checkbox type != 23");
 
@@ -1397,12 +1603,10 @@ async function checkV2AndHotfixes() {
     thumbnail: "https://cdn.discordapp.com/avatars/1/a.png",
     thumbnailSize: "small",
   });
-  const collapsibleCard = new ComponentsV2Builder({ color: "#ff383d" })
-    .addText("### Perfil")
-    .addCollapsible((c) => {
-      c.addItem("Tag de servidor", "Etiqueta: `TEST`", { expanded: false });
-      c.addItem("Decoraciones", "Activa", { expanded: false });
-    });
+  const collapsibleCard = new ComponentsV2Builder({ color: "#ff383d" }).addText("### Perfil").addCollapsible((c) => {
+    c.addItem("Tag de servidor", "Etiqueta: `TEST`", { expanded: false });
+    c.addItem("Decoraciones", "Activa", { expanded: false });
+  });
 
   for (const [label, target] of [
     ["ListCard(small)", listCardSmall],
@@ -1415,7 +1619,10 @@ async function checkV2AndHotfixes() {
       `V2 lint (${label}): ${JSON.stringify([...res.errors, ...res.warnings])}`
     );
   }
-  assertCondition(lintComponents(collapsibleCard).stats.hasCollapsible === true, "Collapsible stats.hasCollapsible != true");
+  assertCondition(
+    lintComponents(collapsibleCard).stats.hasCollapsible === true,
+    "Collapsible stats.hasCollapsible != true"
+  );
   const enCollapsiblePayload = translatePayload(collapsibleCard.toPayload(), "en");
   const enCollNode = enCollapsiblePayload.components?.[0]?.components?.find((c) => c?.type === 24);
   assertCondition(
@@ -1458,7 +1665,10 @@ async function checkV2AndHotfixes() {
     async (flag) => {
       fbAttempts.push(flag);
       if (flag) {
-        throw Object.assign(new Error("Invalid Form Body: components[0].components[1].type: Value must be one of (1, 9, 10, 12, 13, 14)"), { code: 50035 });
+        throw Object.assign(
+          new Error("Invalid Form Body: components[0].components[1].type: Value must be one of (1, 9, 10, 12, 13, 14)"),
+          { code: 50035 }
+        );
       }
       return "ok_fallback";
     },
@@ -1502,9 +1712,7 @@ async function checkV2AndHotfixes() {
   }
   resetAiCooldowns();
   assertCondition(
-    aiErr?.isAiUnavailable === true &&
-      triedModels.includes("mock-a") &&
-      triedModels.includes("mock-b"),
+    aiErr?.isAiUnavailable === true && triedModels.includes("mock-a") && triedModels.includes("mock-b"),
     `generateWithFallback (503) inesperado: ${JSON.stringify({ isAiUnavailable: aiErr?.isAiUnavailable, triedModels })}`
   );
 }
@@ -1541,25 +1749,37 @@ async function checkSchedulerIdempotency() {
     const c1 = channelsExtra.getSchedulerStats().intervalCount;
     channelsExtra.startChannelsWorkers(mockClient);
     const c2 = channelsExtra.getSchedulerStats();
-    assertCondition(c1 === 1 && c2.intervalCount === 1 && c2.started === true, `startChannelsWorkers duplico intervalos: ${JSON.stringify({ c1, c2 })}`);
+    assertCondition(
+      c1 === 1 && c2.intervalCount === 1 && c2.started === true,
+      `startChannelsWorkers duplico intervalos: ${JSON.stringify({ c1, c2 })}`
+    );
 
     feeds.startSocialFeedWorker(mockClient);
     const f1 = feeds.getSchedulerStats().intervalCount;
     feeds.startSocialFeedWorker(mockClient);
     const f2 = feeds.getSchedulerStats();
-    assertCondition(f1 === 1 && f2.intervalCount === 1 && f2.started === true, `startSocialFeedWorker duplico intervalos: ${JSON.stringify({ f1, f2 })}`);
+    assertCondition(
+      f1 === 1 && f2.intervalCount === 1 && f2.started === true,
+      `startSocialFeedWorker duplico intervalos: ${JSON.stringify({ f1, f2 })}`
+    );
 
     automation.startAutomationWorkers(mockClient);
     const a1 = automation.getSchedulerStats().intervalCount;
     automation.startAutomationWorkers(mockClient);
     const a2 = automation.getSchedulerStats();
-    assertCondition(a1 === 1 && a2.intervalCount === 1 && a2.started === true, `startAutomationWorkers duplico intervalos: ${JSON.stringify({ a1, a2 })}`);
+    assertCondition(
+      a1 === 1 && a2.intervalCount === 1 && a2.started === true,
+      `startAutomationWorkers duplico intervalos: ${JSON.stringify({ a1, a2 })}`
+    );
 
     community.startCommunityWorkers(mockClient);
     const cm1 = community.getSchedulerStats().intervalCount;
     community.startCommunityWorkers(mockClient);
     const cm2 = community.getSchedulerStats();
-    assertCondition(cm1 === 1 && cm2.intervalCount === 1 && cm2.started === true, `startCommunityWorkers duplico intervalos: ${JSON.stringify({ cm1, cm2 })}`);
+    assertCondition(
+      cm1 === 1 && cm2.intervalCount === 1 && cm2.started === true,
+      `startCommunityWorkers duplico intervalos: ${JSON.stringify({ cm1, cm2 })}`
+    );
 
     Reminder.find = () => ({ lean: async () => [{ _id: "r_idem", userId: "u1", text: "x", remindAt: future }] });
     TempRole.find = () => ({ lean: async () => [{ guildId: "g1", userId: "u1", roleId: "r1", expiresAt: future }] });
@@ -1572,25 +1792,37 @@ async function checkSchedulerIdempotency() {
     const rem1 = reminders.getSchedulerStats().timerCount;
     await reminders.restoreReminders(mockClient);
     const rem2 = reminders.getSchedulerStats();
-    assertCondition(rem1 === 1 && rem2.timerCount === 1 && rem2.started === true, `restoreReminders duplico timers: ${JSON.stringify({ rem1, rem2 })}`);
+    assertCondition(
+      rem1 === 1 && rem2.timerCount === 1 && rem2.started === true,
+      `restoreReminders duplico timers: ${JSON.stringify({ rem1, rem2 })}`
+    );
 
     await reactionRoles.restoreTempRoles(mockClient);
     const rr1 = reactionRoles.getSchedulerStats().timerCount;
     await reactionRoles.restoreTempRoles(mockClient);
     const rr2 = reactionRoles.getSchedulerStats();
-    assertCondition(rr1 === 1 && rr2.timerCount === 1, `restoreTempRoles duplico timers: ${JSON.stringify({ rr1, rr2 })}`);
+    assertCondition(
+      rr1 === 1 && rr2.timerCount === 1,
+      `restoreTempRoles duplico timers: ${JSON.stringify({ rr1, rr2 })}`
+    );
 
     await channelsExtra.restoreTempChannels(mockClient);
     const tc1 = channelsExtra.getSchedulerStats().timerCount;
     await channelsExtra.restoreTempChannels(mockClient);
     const tc2 = channelsExtra.getSchedulerStats();
-    assertCondition(tc1 === 1 && tc2.timerCount === 1, `restoreTempChannels duplico timers: ${JSON.stringify({ tc1, tc2 })}`);
+    assertCondition(
+      tc1 === 1 && tc2.timerCount === 1,
+      `restoreTempChannels duplico timers: ${JSON.stringify({ tc1, tc2 })}`
+    );
 
     moderation.scheduleTempUnban(mockClient, "g1", "u_ban", future);
     const tb1 = moderation.getSchedulerStats().timerCount;
     moderation.scheduleTempUnban(mockClient, "g1", "u_ban", future);
     const tb2 = moderation.getSchedulerStats();
-    assertCondition(tb1 === 1 && tb2.timerCount === 1, `scheduleTempUnban duplico timers: ${JSON.stringify({ tb1, tb2 })}`);
+    assertCondition(
+      tb1 === 1 && tb2.timerCount === 1,
+      `scheduleTempUnban duplico timers: ${JSON.stringify({ tb1, tb2 })}`
+    );
 
     const maxListeners = warnings.filter((w) => w && w.name === "MaxListenersExceededWarning");
     assertCondition(maxListeners.length === 0, `MaxListenersExceededWarning detectado: ${maxListeners.length}`);
@@ -1619,28 +1851,36 @@ async function main() {
   const counts = await checkCountsAndLoad();
   console.log(
     `[OK] Conteos: ${counts.slashRoots} raíces / ${counts.slashSubs} subcomandos slash, ` +
-    `${counts.prefixed} prefijo, ${counts.contextMenus} menús (${counts.interactions} interacciones), ` +
-    `${counts.events.listenerCount} eventos en ${counts.events.eventFiles} archivos`
+      `${counts.prefixed} prefijo, ${counts.contextMenus} menús (${counts.interactions} interacciones), ` +
+      `${counts.events.listenerCount} eventos en ${counts.events.eventFiles} archivos`
   );
 
   const i18nStats = checkI18n(jsFiles, counts.rawPayloads, counts.helpCommands);
   console.log(
     `[OK] i18n: ${i18nStats.stringsCount} claves STRINGS, ${i18nStats.exactCount} EXACT, ` +
-    `${i18nStats.patternCount} PATTERN (${i18nStats.baselineStatus})`
+      `${i18nStats.patternCount} PATTERN (${i18nStats.baselineStatus})`
   );
 
   await checkSchedulersAndRestoration();
 
-  console.log("[OK] Schedulers: scheduleLongTimeout (<24.8d, >24.8d, cancelación) y restauración de 4 servicios verificados");
+  console.log(
+    "[OK] Schedulers: scheduleLongTimeout (<24.8d, >24.8d, cancelación) y restauración de 4 servicios verificados"
+  );
 
   await checkSchedulerIdempotency();
-  console.log("[OK] Schedulers idempotentes: doble start*/restore*/schedule* sin duplicar timers/intervalos ni MaxListenersExceededWarning");
+  console.log(
+    "[OK] Schedulers idempotentes: doble start*/restore*/schedule* sin duplicar timers/intervalos ni MaxListenersExceededWarning"
+  );
 
   await checkGuildConfigCacheInvalidation();
-  console.log("[OK] GuildConfig: caché unificada (8 lectores) e invalidación en los 14 flujos de escritura verificadas");
+  console.log(
+    "[OK] GuildConfig: caché unificada (8 lectores) e invalidación en los 14 flujos de escritura verificadas"
+  );
 
   await checkV2AndHotfixes();
-  console.log("[OK] V2 & Hotfixes: 8 cards linted (Game Mode OK), emoji estricto/rescate 50035, defer en greetings e i18n Overflow verificados");
+  console.log(
+    "[OK] V2 & Hotfixes: 8 cards linted (Game Mode OK), emoji estricto/rescate 50035, defer en greetings e i18n Overflow verificados"
+  );
 
   const { runB2Tests } = require("./test-b2");
   const b2Summary = await runB2Tests();

@@ -17,15 +17,23 @@ async function handleReactionRoleInteraction(bot, interaction, panelId, entryKey
     const isEn = lang === "en";
     await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
 
-    const panel = await ReactionRolePanel.findOne({ guildId: interaction.guildId, panelId }).lean().catch(() => null);
+    const panel = await ReactionRolePanel.findOne({ guildId: interaction.guildId, panelId })
+      .lean()
+      .catch(() => null);
     const entry = panel?.entries?.find((e) => e.key === entryKey);
     if (!panel || !entry) {
-      return replyInteractionEphemeral(interaction, isEn ? "This role panel or button no longer exists." : "Este panel o botón de rol ya no existe.");
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "This role panel or button no longer exists." : "Este panel o botón de rol ya no existe."
+      );
     }
 
     const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
     if (!member) {
-      return replyInteractionEphemeral(interaction, isEn ? "Could not resolve your server member profile." : "No pude verificar tu perfil en este servidor.");
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? "Could not resolve your server member profile." : "No pude verificar tu perfil en este servidor."
+      );
     }
 
     const res = await applyPanelRoleAction({
@@ -48,12 +56,17 @@ async function handleReactionRoleInteraction(bot, interaction, panelId, entryKey
     if (res.error) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "Couldn't change your role right now. Try again." : "No pude cambiar tu rol ahora mismo. Intenta otra vez."
+        isEn
+          ? "Couldn't change your role right now. Try again."
+          : "No pude cambiar tu rol ahora mismo. Intenta otra vez."
       );
     }
 
     if (res.action === "verify") {
-      return replyInteractionEphemeral(interaction, isEn ? `You already have <@&${entry.roleId}>.` : `Ya tienes <@&${entry.roleId}>.`);
+      return replyInteractionEphemeral(
+        interaction,
+        isEn ? `You already have <@&${entry.roleId}>.` : `Ya tienes <@&${entry.roleId}>.`
+      );
     }
 
     if (res.action === "added_temp") {
@@ -66,9 +79,14 @@ async function handleReactionRoleInteraction(bot, interaction, panelId, entryKey
       );
     }
 
-    const msg = res.action === "added"
-      ? (isEn ? `Role <@&${entry.roleId}> added.` : `Rol <@&${entry.roleId}> añadido.`)
-      : (isEn ? `Role <@&${entry.roleId}> removed.` : `Rol <@&${entry.roleId}> quitado.`);
+    const msg =
+      res.action === "added"
+        ? isEn
+          ? `Role <@&${entry.roleId}> added.`
+          : `Rol <@&${entry.roleId}> añadido.`
+        : isEn
+          ? `Role <@&${entry.roleId}> removed.`
+          : `Rol <@&${entry.roleId}> quitado.`;
 
     return replyInteractionEphemeral(interaction, msg);
   });

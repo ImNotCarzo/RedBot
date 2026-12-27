@@ -21,12 +21,19 @@ async function handleCustomCommandsRoute(req, res, guild, session, itemId, actio
     const response = String(body.response ?? "").slice(0, 2000);
     const args = Array.isArray(body.args)
       ? body.args.map((a) => String(a ?? "").slice(0, 120)).slice(0, 20)
-      : String(body.args ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 20);
-    const firstTextCh = [...(guild.channels?.cache?.values?.() ?? [])].find((c) => !isObfuscatedChannel(c) && c.isTextBased?.()) ?? null;
+      : String(body.args ?? "")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 20);
+    const firstTextCh =
+      [...(guild.channels?.cache?.values?.() ?? [])].find((c) => !isObfuscatedChannel(c) && c.isTextBased?.()) ?? null;
     const actorId = session?.uid ? String(session.uid) : null;
     const member = actorId ? (guild.members?.cache?.get(actorId) ?? null) : null;
     const out = runTagScript(response, {
-      user: member?.user ?? (session ? { id: session.uid, username: session.username, globalName: session.globalName } : null),
+      user:
+        member?.user ??
+        (session ? { id: session.uid, username: session.username, globalName: session.globalName } : null),
       member,
       guild,
       channel: firstTextCh,
@@ -38,7 +45,11 @@ async function handleCustomCommandsRoute(req, res, guild, session, itemId, actio
   if (!itemId && req.method === "POST") {
     const body = await parseJsonOrReply(req, res);
     if (!body) return;
-    const trigger = String(body.trigger ?? "").replace(/[\r\n]+/g, " ").trim().toLowerCase().slice(0, 64);
+    const trigger = String(body.trigger ?? "")
+      .replace(/[\r\n]+/g, " ")
+      .trim()
+      .toLowerCase()
+      .slice(0, 64);
     if (!trigger) return json(res, 400, { error: "Invalid trigger name." });
 
     const matchType = VALID_CMD_MATCH_TYPES.has(body.matchType) ? body.matchType : "exact";
@@ -46,14 +57,20 @@ async function handleCustomCommandsRoute(req, res, guild, session, itemId, actio
       return json(res, 400, { error: "Invalid or unsafe regex pattern." });
     }
 
-    const response = String(body.response ?? "").trim().slice(0, 2000);
+    const response = String(body.response ?? "")
+      .trim()
+      .slice(0, 2000);
     const templateName = body.templateName ? sanitizeSlug(body.templateName, 64) || null : null;
     if (!response && !templateName) {
       return json(res, 400, { error: "Provide a response text or embed template." });
     }
 
     const previousTrigger = body.previousTrigger
-      ? String(body.previousTrigger).replace(/[\r\n]+/g, " ").trim().toLowerCase().slice(0, 64)
+      ? String(body.previousTrigger)
+          .replace(/[\r\n]+/g, " ")
+          .trim()
+          .toLowerCase()
+          .slice(0, 64)
       : null;
 
     const existing = await CustomCommand.findOne({ guildId, trigger }).lean();
@@ -69,8 +86,9 @@ async function handleCustomCommandsRoute(req, res, guild, session, itemId, actio
     if (roleTagMatches.length) {
       const actorId = session?.uid ? String(session.uid) : null;
       if (actorId && actorId !== String(guild.ownerId)) {
-        const actorMember = guild.members?.cache?.get(actorId)
-          ?? (typeof guild.members?.fetch === "function" ? await guild.members.fetch(actorId).catch(() => null) : null);
+        const actorMember =
+          guild.members?.cache?.get(actorId) ??
+          (typeof guild.members?.fetch === "function" ? await guild.members.fetch(actorId).catch(() => null) : null);
         if (!actorMember?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {
           return json(res, 403, { error: "You need Manage Roles permission to configure role actions." });
         }
@@ -82,7 +100,10 @@ async function handleCustomCommandsRoute(req, res, guild, session, itemId, actio
       canRoles = true;
     } else if (session?.uid) {
       const actorMember = guild.members?.cache?.get(String(session.uid)) ?? null;
-      canRoles = Boolean(actorMember?.permissions?.has?.(PermissionFlagsBits.ManageRoles) || String(session.uid) === String(guild.ownerId));
+      canRoles = Boolean(
+        actorMember?.permissions?.has?.(PermissionFlagsBits.ManageRoles) ||
+        String(session.uid) === String(guild.ownerId)
+      );
     }
 
     const doc = await CustomCommand.findOneAndUpdate(

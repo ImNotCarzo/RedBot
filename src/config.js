@@ -1,4 +1,10 @@
-const { ActivityType, ApplicationIntegrationType, GatewayIntentBits, InteractionContextType, Partials } = require("discord.js");
+const {
+  ActivityType,
+  ApplicationIntegrationType,
+  GatewayIntentBits,
+  InteractionContextType,
+  Partials,
+} = require("discord.js");
 
 const REQUIRED_ENV = ["TOKEN", "MONGO", "CLIENT_ID"];
 
@@ -20,14 +26,18 @@ function validateEnv() {
   const logLevel = (process.env.LOG_LEVEL || "info").trim().toLowerCase();
   const logFormat = (process.env.LOG_FORMAT || (isProduction ? "json" : "pretty")).trim().toLowerCase();
   const rawCors = process.env.API_CORS_ORIGIN;
-  const apiCorsOrigin = rawCors !== undefined && rawCors !== null && String(rawCors).trim() !== "" ? String(rawCors) : "*";
+  const apiCorsOrigin =
+    rawCors !== undefined && rawCors !== null && String(rawCors).trim() !== "" ? String(rawCors) : "*";
   const trustProxy = process.env.TRUST_PROXY === "true";
   const oauthRedirectUri = process.env.OAUTH_REDIRECT_URI || "https://redbot.me/api/oauth/callback";
   const sessionSecret = process.env.SESSION_SECRET || "";
   const allowEphemeralSession = process.env.ALLOW_EPHEMERAL_SESSION === "true";
 
   if (isProduction) {
-    const corsTokens = apiCorsOrigin.split(",").map((o) => o.trim()).filter(Boolean);
+    const corsTokens = apiCorsOrigin
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean);
     if (corsTokens.length === 0 || corsTokens.includes("*")) {
       throw new Error(
         "API_CORS_ORIGIN no puede ser '*' en produccion. Define una allowlist explicita, por ejemplo: API_CORS_ORIGIN=https://redbot.me,https://www.redbot.me"
@@ -45,7 +55,9 @@ function validateEnv() {
       }
     }
     if (!process.env.API_KEY) {
-      warnings.push("API_KEY vacio en produccion: los endpoints protegidos solo aceptaran sesiones de navegador. Define API_KEY si hay integraciones server-to-server.");
+      warnings.push(
+        "API_KEY vacio en produccion: los endpoints protegidos solo aceptaran sesiones de navegador. Define API_KEY si hay integraciones server-to-server."
+      );
     }
     if (!trustProxy && String(oauthRedirectUri).startsWith("https://")) {
       warnings.push(

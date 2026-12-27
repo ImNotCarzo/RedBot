@@ -13,19 +13,19 @@ const MAX_BG_CACHE = 20;
 
 const BG_PRESETS = {
   obsidian: { a: "#161820", b: "#232734", glow: "rgba(88, 101, 242, 0.28)" },
-  crimson:  { a: "#1c1114", b: "#3b151a", glow: "rgba(255, 56, 61, 0.34)" },
-  indigo:   { a: "#13162b", b: "#272f66", glow: "rgba(88, 101, 242, 0.42)" },
-  emerald:  { a: "#0f1c17", b: "#16382b", glow: "rgba(35, 165, 90, 0.32)" },
-  sunset:   { a: "#24151c", b: "#4a232b", glow: "rgba(240, 177, 50, 0.28)" },
-  slate:    { a: "#181b20", b: "#2b303a", glow: "rgba(148, 163, 184, 0.22)" },
+  crimson: { a: "#1c1114", b: "#3b151a", glow: "rgba(255, 56, 61, 0.34)" },
+  indigo: { a: "#13162b", b: "#272f66", glow: "rgba(88, 101, 242, 0.42)" },
+  emerald: { a: "#0f1c17", b: "#16382b", glow: "rgba(35, 165, 90, 0.32)" },
+  sunset: { a: "#24151c", b: "#4a232b", glow: "rgba(240, 177, 50, 0.28)" },
+  slate: { a: "#181b20", b: "#2b303a", glow: "rgba(148, 163, 184, 0.22)" },
 };
 
 const FONT_STACKS = {
   "Plus Jakarta Sans": '"Plus Jakarta Sans", "DejaVu Sans", "Liberation Sans", "Noto Sans", "Segoe UI", sans-serif',
-  "Segoe UI":          '"Segoe UI", "DejaVu Sans", "Liberation Sans", "Noto Sans", sans-serif',
-  "Arial Black":       '"Arial Black", "DejaVu Sans", "Liberation Sans", "Noto Sans", sans-serif',
-  Georgia:             'Georgia, "Liberation Serif", "DejaVu Serif", "Noto Serif", serif',
-  "JetBrains Mono":    '"JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", "Consolas", monospace',
+  "Segoe UI": '"Segoe UI", "DejaVu Sans", "Liberation Sans", "Noto Sans", sans-serif',
+  "Arial Black": '"Arial Black", "DejaVu Sans", "Liberation Sans", "Noto Sans", sans-serif',
+  Georgia: 'Georgia, "Liberation Serif", "DejaVu Serif", "Noto Serif", serif',
+  "JetBrains Mono": '"JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", "Consolas", monospace',
 };
 
 const bgCache = new Map();
@@ -241,35 +241,145 @@ async function renderWelcomeCardPng(cardCfg, data = {}) {
   if (layout === "classic") {
     drawAvatar(CARD_WIDTH / 2, 134, 152);
     ctx.textAlign = "center";
-    drawClippedText(ctx, title.slice(0, 34), CARD_WIDTH / 2, 266, 780, 800, 54, 28, fontStack, cardCfg.titleColor || "#ffffff");
-    drawClippedText(ctx, userUpper.slice(0, 36), CARD_WIDTH / 2, 316, 760, 700, 28, 18, fontStack, cardCfg.usernameColor || "#f3f4f6");
+    drawClippedText(
+      ctx,
+      title.slice(0, 34),
+      CARD_WIDTH / 2,
+      266,
+      780,
+      800,
+      54,
+      28,
+      fontStack,
+      cardCfg.titleColor || "#ffffff"
+    );
+    drawClippedText(
+      ctx,
+      userUpper.slice(0, 36),
+      CARD_WIDTH / 2,
+      316,
+      760,
+      700,
+      28,
+      18,
+      fontStack,
+      cardCfg.usernameColor || "#f3f4f6"
+    );
     if (sub) {
-      drawClippedText(ctx, sub.slice(0, 72), CARD_WIDTH / 2, 354, 780, 500, 20, 14, fontStack, cardCfg.subtitleColor || "#b5bac1");
+      drawClippedText(
+        ctx,
+        sub.slice(0, 72),
+        CARD_WIDTH / 2,
+        354,
+        780,
+        500,
+        20,
+        14,
+        fontStack,
+        cardCfg.subtitleColor || "#b5bac1"
+      );
     }
   } else if (layout === "text") {
     ctx.textAlign = "center";
     const yTitle = sub ? 148 : 172;
     const yUser = sub ? 212 : 236;
-    drawClippedText(ctx, title.slice(0, 32), CARD_WIDTH / 2, yTitle, 780, 800, 62, 30, fontStack, cardCfg.titleColor || "#ffffff");
-    drawClippedText(ctx, userUpper.slice(0, 36), CARD_WIDTH / 2, yUser, 760, 700, 32, 20, fontStack, cardCfg.usernameColor || "#f3f4f6");
+    drawClippedText(
+      ctx,
+      title.slice(0, 32),
+      CARD_WIDTH / 2,
+      yTitle,
+      780,
+      800,
+      62,
+      30,
+      fontStack,
+      cardCfg.titleColor || "#ffffff"
+    );
+    drawClippedText(
+      ctx,
+      userUpper.slice(0, 36),
+      CARD_WIDTH / 2,
+      yUser,
+      760,
+      700,
+      32,
+      20,
+      fontStack,
+      cardCfg.usernameColor || "#f3f4f6"
+    );
     if (sub) {
-      drawClippedText(ctx, sub.slice(0, 72), CARD_WIDTH / 2, 266, 780, 500, 22, 15, fontStack, cardCfg.subtitleColor || "#b5bac1");
+      drawClippedText(
+        ctx,
+        sub.slice(0, 72),
+        CARD_WIDTH / 2,
+        266,
+        780,
+        500,
+        22,
+        15,
+        fontStack,
+        cardCfg.subtitleColor || "#b5bac1"
+      );
     }
   } else if (layout === "left") {
     drawAvatar(168, CARD_HEIGHT / 2, 168);
     ctx.textAlign = "left";
     drawClippedText(ctx, title.slice(0, 28), 290, 154, 550, 800, 50, 26, fontStack, cardCfg.titleColor || "#ffffff");
-    drawClippedText(ctx, userUpper.slice(0, 32), 290, 210, 550, 700, 30, 18, fontStack, cardCfg.usernameColor || "#f3f4f6");
+    drawClippedText(
+      ctx,
+      userUpper.slice(0, 32),
+      290,
+      210,
+      550,
+      700,
+      30,
+      18,
+      fontStack,
+      cardCfg.usernameColor || "#f3f4f6"
+    );
     if (sub) {
       drawClippedText(ctx, sub.slice(0, 64), 290, 256, 550, 500, 20, 14, fontStack, cardCfg.subtitleColor || "#b5bac1");
     }
   } else if (layout === "right") {
     drawAvatar(CARD_WIDTH - 168, CARD_HEIGHT / 2, 168);
     ctx.textAlign = "right";
-    drawClippedText(ctx, title.slice(0, 28), CARD_WIDTH - 290, 154, 550, 800, 50, 26, fontStack, cardCfg.titleColor || "#ffffff");
-    drawClippedText(ctx, userUpper.slice(0, 32), CARD_WIDTH - 290, 210, 550, 700, 30, 18, fontStack, cardCfg.usernameColor || "#f3f4f6");
+    drawClippedText(
+      ctx,
+      title.slice(0, 28),
+      CARD_WIDTH - 290,
+      154,
+      550,
+      800,
+      50,
+      26,
+      fontStack,
+      cardCfg.titleColor || "#ffffff"
+    );
+    drawClippedText(
+      ctx,
+      userUpper.slice(0, 32),
+      CARD_WIDTH - 290,
+      210,
+      550,
+      700,
+      30,
+      18,
+      fontStack,
+      cardCfg.usernameColor || "#f3f4f6"
+    );
     if (sub) {
-      drawClippedText(ctx, sub.slice(0, 64), CARD_WIDTH - 290, 256, 550, 500, 20, 14, fontStack, cardCfg.subtitleColor || "#b5bac1");
+      drawClippedText(
+        ctx,
+        sub.slice(0, 64),
+        CARD_WIDTH - 290,
+        256,
+        550,
+        500,
+        20,
+        14,
+        fontStack,
+        cardCfg.subtitleColor || "#b5bac1"
+      );
     }
   }
 

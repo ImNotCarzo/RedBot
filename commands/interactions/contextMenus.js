@@ -14,10 +14,7 @@ const USER_AND_GUILD_CONTEXTS = [
   InteractionContextType.BotDM,
   InteractionContextType.PrivateChannel,
 ];
-const USER_AND_GUILD_INTEGRATIONS = [
-  ApplicationIntegrationType.GuildInstall,
-  ApplicationIntegrationType.UserInstall,
-];
+const USER_AND_GUILD_INTEGRATIONS = [ApplicationIntegrationType.GuildInstall, ApplicationIntegrationType.UserInstall];
 
 const CONTEXT_MENU_SPECS = [
   {
@@ -77,9 +74,7 @@ const contextMenuModules = CONTEXT_MENU_SPECS.map((spec) => ({
     type: spec.interactionType,
     integrationTypes: spec.integrationTypes,
     contexts: spec.contexts,
-    ...(spec.defaultMemberPermissions !== undefined
-      ? { defaultMemberPermissions: spec.defaultMemberPermissions }
-      : {}),
+    ...(spec.defaultMemberPermissions !== undefined ? { defaultMemberPermissions: spec.defaultMemberPermissions } : {}),
     nameLocalizations: {
       "en-US": spec.enName,
       "en-GB": spec.enName,

@@ -21,7 +21,8 @@ const STRINGS = {
     "lang.no_perm": "Necesitas el permiso **Administrar servidor** para cambiar el idioma.",
 
     "welcome.title": "¡Hola! Soy RedBot",
-    "welcome.desc": "Detecté la región del servidor y configuré el idioma inicial automáticamente. Puedes cambiarlo en cualquier momento con los botones de abajo o usando `/util setlang`.\n\nHello! I configured the initial language from your server locale. You can switch anytime below or with `/util setlang`.",
+    "welcome.desc":
+      "Detecté la región del servidor y configuré el idioma inicial automáticamente. Puedes cambiarlo en cualquier momento con los botones de abajo o usando `/util setlang`.\n\nHello! I configured the initial language from your server locale. You can switch anytime below or with `/util setlang`.",
     "welcome.current": "Idioma actual",
     "welcome.btn_es": "Español",
     "welcome.btn_en": "English",
@@ -73,7 +74,8 @@ const STRINGS = {
     "lang.no_perm": "You need the **Manage Server** permission to change the language.",
 
     "welcome.title": "Hi! I'm RedBot",
-    "welcome.desc": "I detected your server locale and set the initial language automatically. You can switch anytime using the buttons below or `/util setlang`.\n\n¡Hola! Configuré el idioma inicial según tu servidor. Puedes cambiarlo abajo o con `/util setlang`.",
+    "welcome.desc":
+      "I detected your server locale and set the initial language automatically. You can switch anytime using the buttons below or `/util setlang`.\n\n¡Hola! Configuré el idioma inicial según tu servidor. Puedes cambiarlo abajo o con `/util setlang`.",
     "welcome.current": "Current language",
     "welcome.btn_es": "Español",
     "welcome.btn_en": "English",

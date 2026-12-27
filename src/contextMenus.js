@@ -1,10 +1,4 @@
-const {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  MessageFlags,
-  PermissionFlagsBits,
-} = require("discord.js");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { ComponentsV2Builder, V2ModalBuilder, V2Text } = require("gralonium");
 const { generateText, generateVision, transcribeMedia } = require("./ai");
 const { getMessageText } = require("./adapter");
@@ -29,10 +23,7 @@ const { fetchBotMember, formatLanguageLabel: formatLang, isValidImageAttachment 
 const log = new Logger("CONTEXT_MENU");
 
 function getMessageSources(message) {
-  return [
-    message,
-    ...(message?.messageSnapshots?.values ? [...message.messageSnapshots.values()] : []),
-  ];
+  return [message, ...(message?.messageSnapshots?.values ? [...message.messageSnapshots.values()] : [])];
 }
 
 function extractContextImage(message) {
@@ -57,11 +48,7 @@ function extractContextMedia(message) {
     for (const att of atts) {
       const ct = att?.contentType ?? "";
       const name = att?.name ?? "";
-      if (
-        ct.startsWith("audio/") ||
-        ct.startsWith("video/") ||
-        /\.(mp3|mp4|wav|ogg|webm|m4a|flac|mov)$/i.test(name)
-      ) {
+      if (ct.startsWith("audio/") || ct.startsWith("video/") || /\.(mp3|mp4|wav|ogg|webm|m4a|flac|mov)$/i.test(name)) {
         return {
           url: att.url,
           name: att.name ?? (ct.startsWith("video/") ? "video.mp4" : "voice-message.ogg"),
@@ -107,7 +94,9 @@ async function handleTranslateContext(interaction) {
 
     const origen = res.raw?.src ?? "auto";
     const card = new ComponentsV2Builder({ color: RED })
-      .addText(`${V2Text.heading("Traducción", 3)}\n${V2Text.subtext(`${formatLang(origen)} → ${formatLang(targetLang)}`)}`)
+      .addText(
+        `${V2Text.heading("Traducción", 3)}\n${V2Text.subtext(`${formatLang(origen)} → ${formatLang(targetLang)}`)}`
+      )
       .addSeparator("small")
       .addText(`**Original**\n${V2Text.quote(text, 1200)}`)
       .addSpacer("small")
@@ -171,7 +160,9 @@ async function handleResumeContext(interaction) {
     );
 
     const card = new ComponentsV2Builder({ color: RED })
-      .addText(`${V2Text.heading("Resumen", 3)}\n${V2Text.subtext(`${text.length} → ${(resumen ?? "").length} caracteres`)}`)
+      .addText(
+        `${V2Text.heading("Resumen", 3)}\n${V2Text.subtext(`${text.length} → ${(resumen ?? "").length} caracteres`)}`
+      )
       .addSeparator("small")
       .addSmartText(resumen || "No pude generar un resumen", { overflow: "clip" });
 
@@ -276,9 +267,10 @@ async function handleRemindContext(client, interaction) {
   const remindAt = new Date(Date.now() + duration);
   const msgLink = targetMsg.url ? `[${isEn ? "Jump to message" : "Ir al mensaje"}](${targetMsg.url})` : "";
   const bodyParts = [
-    note || (isEn
-      ? `Reminder about message from **${targetMsg.author?.username ?? "user"}**`
-      : `Recordatorio de mensaje de **${targetMsg.author?.username ?? "usuario"}**`),
+    note ||
+      (isEn
+        ? `Reminder about message from **${targetMsg.author?.username ?? "user"}**`
+        : `Recordatorio de mensaje de **${targetMsg.author?.username ?? "usuario"}**`),
     preview !== "(Mensaje sin texto)" ? `> ${preview}` : "",
     msgLink,
   ].filter(Boolean);
@@ -322,12 +314,15 @@ function buildDossierPayload({ targetUser, member, cases = [], modMember, guild,
   const warnsCount = history.filter((c) => !c.type || c.type === "warn").length;
   const createdTs = Math.floor(targetUser.createdTimestamp / 1000);
   const joinedTs = member?.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null;
-  const isMuted = Boolean(member?.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now());
+  const isMuted = Boolean(
+    member?.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now()
+  );
   const canTarget =
     !targetUser.bot &&
     targetUser.id !== modMember.id &&
     targetUser.id !== guild.ownerId &&
-    (modMember.id === guild.ownerId || (member && (member.roles?.highest?.position ?? 0) < (modMember.roles?.highest?.position ?? 0)));
+    (modMember.id === guild.ownerId ||
+      (member && (member.roles?.highest?.position ?? 0) < (modMember.roles?.highest?.position ?? 0)));
 
   const recentCases = history.slice(0, 4).map((c) => {
     const ts = Math.floor(new Date(c.createdAt).getTime() / 1000);
@@ -346,7 +341,9 @@ function buildDossierPayload({ targetUser, member, cases = [], modMember, guild,
           ["Cuenta creada", `<t:${createdTs}:R>`],
           ["Ingreso", joinedTs ? `<t:${joinedTs}:R>` : "Fuera del servidor"],
           ["Sanciones / Warns", `${V2Text.code(history.length)} (${V2Text.code(warnsCount)} warns)`],
-          isMuted ? ["Mute activo", `Hasta <t:${Math.floor(member.communicationDisabledUntilTimestamp / 1000)}:R>`] : null,
+          isMuted
+            ? ["Mute activo", `Hasta <t:${Math.floor(member.communicationDisabledUntilTimestamp / 1000)}:R>`]
+            : null,
         ]),
       ],
       { thumbnail: targetUser.displayAvatarURL({ size: 256 }), fallbackToText: true }
@@ -355,17 +352,19 @@ function buildDossierPayload({ targetUser, member, cases = [], modMember, guild,
     .addText(`**Historial reciente**\n${recentCases.length ? recentCases.join("\n") : "Sin sanciones registradas"}`);
 
   if (canTarget && member && ids) {
-    builder.addSpacer("small").addComponent(
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(ids.warn).setLabel("Advertir").setStyle(ButtonStyle.Danger),
-        new ButtonBuilder().setCustomId(ids.mute).setLabel("Mute 10m").setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId(ids.kick)
-          .setLabel("Expulsar")
-          .setStyle(ButtonStyle.Danger)
-          .setDisabled(!modMember.permissions.has(PermissionFlagsBits.KickMembers))
-      )
-    );
+    builder
+      .addSpacer("small")
+      .addComponent(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(ids.warn).setLabel("Advertir").setStyle(ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId(ids.mute).setLabel("Mute 10m").setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId(ids.kick)
+            .setLabel("Expulsar")
+            .setStyle(ButtonStyle.Danger)
+            .setDisabled(!modMember.permissions.has(PermissionFlagsBits.KickMembers))
+        )
+      );
   }
 
   return builder.toPayload({ ephemeral: true });
@@ -421,7 +420,9 @@ async function handleModDossierContext(interaction) {
           if (btn.customId === ids.mute) {
             const btnPerms = btn.memberPermissions ?? interaction.member.permissions;
             if (!btnPerms?.has?.(PermissionFlagsBits.ModerateMembers)) {
-              return btn.reply({ content: "No tienes el permiso `ModerateMembers`", flags: MessageFlags.Ephemeral }).catch(() => {});
+              return btn
+                .reply({ content: "No tienes el permiso `ModerateMembers`", flags: MessageFlags.Ephemeral })
+                .catch(() => {});
             }
             const [freshMod, freshTarget, me] = await Promise.all([
               resolveFreshMember(interaction.user.id, btn.member ?? interaction.member),
@@ -429,14 +430,18 @@ async function handleModDossierContext(interaction) {
               fetchBotMember(guild),
             ]);
             if (!me?.permissions.has(PermissionFlagsBits.ModerateMembers)) {
-              return btn.reply({ content: "No tengo el permiso `ModerateMembers`", flags: MessageFlags.Ephemeral }).catch(() => {});
+              return btn
+                .reply({ content: "No tengo el permiso `ModerateMembers`", flags: MessageFlags.Ephemeral })
+                .catch(() => {});
             }
             const hierr = hierarchyChecks({ guild, member: freshMod, me }, freshTarget, "silenciar a");
             if (hierr) {
               return btn.reply({ content: hierr, flags: MessageFlags.Ephemeral }).catch(() => {});
             }
             if (!freshTarget?.moderatable) {
-              return btn.reply({ content: "No puedo silenciar a este usuario (jerarquía)", flags: MessageFlags.Ephemeral }).catch(() => {});
+              return btn
+                .reply({ content: "No puedo silenciar a este usuario (jerarquía)", flags: MessageFlags.Ephemeral })
+                .catch(() => {});
             }
             await btn.deferUpdate();
             await freshTarget.timeout(10 * 60_000, `Mute rápido desde expediente por ${interaction.user.tag}`);
@@ -458,7 +463,16 @@ async function handleModDossierContext(interaction) {
               ],
             });
             const refreshed = await listUnifiedHistoryForUser({ guildId: guild.id, userId: targetUser.id });
-            await btn.editReply(buildDossierPayload({ targetUser, member: freshTarget, cases: refreshed, modMember: freshMod, guild, ids }));
+            await btn.editReply(
+              buildDossierPayload({
+                targetUser,
+                member: freshTarget,
+                cases: refreshed,
+                modMember: freshMod,
+                guild,
+                ids,
+              })
+            );
             return;
           }
 
@@ -501,7 +515,9 @@ async function handleModDossierContext(interaction) {
 
           if (isKick) {
             if (!currentPerms?.has?.(PermissionFlagsBits.KickMembers)) {
-              return sub.reply({ content: "No tienes el permiso `KickMembers`", flags: MessageFlags.Ephemeral }).catch(() => {});
+              return sub
+                .reply({ content: "No tienes el permiso `KickMembers`", flags: MessageFlags.Ephemeral })
+                .catch(() => {});
             }
             const [freshMod, freshTarget, me] = await Promise.all([
               resolveFreshMember(interaction.user.id, sub.member ?? btn.member ?? interaction.member),
@@ -513,13 +529,20 @@ async function handleModDossierContext(interaction) {
               return sub.reply({ content: hierr, flags: MessageFlags.Ephemeral }).catch(() => {});
             }
             if (!freshTarget?.kickable) {
-              return sub.reply({ content: "No puedo expulsar a este usuario (jerarquía o permisos)", flags: MessageFlags.Ephemeral }).catch(() => {});
+              return sub
+                .reply({
+                  content: "No puedo expulsar a este usuario (jerarquía o permisos)",
+                  flags: MessageFlags.Ephemeral,
+                })
+                .catch(() => {});
             }
             await sub.deferReply({ flags: MessageFlags.Ephemeral });
             if (notifyDm) {
-              await targetUser.send({
-                content: `Fuiste expulsado de **${guild.name}**\nRazón: ${reason}`,
-              }).catch(() => {});
+              await targetUser
+                .send({
+                  content: `Fuiste expulsado de **${guild.name}**\nRazón: ${reason}`,
+                })
+                .catch(() => {});
             }
             await freshTarget.kick(`${interaction.user.tag}: ${reason}`);
             await addModCase({
@@ -544,7 +567,9 @@ async function handleModDossierContext(interaction) {
           }
 
           if (!currentPerms?.has?.(PermissionFlagsBits.ModerateMembers)) {
-            return sub.reply({ content: "No tienes el permiso `ModerateMembers`", flags: MessageFlags.Ephemeral }).catch(() => {});
+            return sub
+              .reply({ content: "No tienes el permiso `ModerateMembers`", flags: MessageFlags.Ephemeral })
+              .catch(() => {});
           }
           const [freshMod, freshTarget, me] = await Promise.all([
             resolveFreshMember(interaction.user.id, sub.member ?? btn.member ?? interaction.member),
@@ -565,9 +590,11 @@ async function handleModDossierContext(interaction) {
             warnId,
           });
           if (notifyDm) {
-            await targetUser.send({
-              content: `Fuiste advertido en **${guild.name}**\nRazón: ${reason}\nTotal warns: \`${total}\` · ID: \`${warnId}\``,
-            }).catch(() => {});
+            await targetUser
+              .send({
+                content: `Fuiste advertido en **${guild.name}**\nRazón: ${reason}\nTotal warns: \`${total}\` · ID: \`${warnId}\``,
+              })
+              .catch(() => {});
           }
           if (freshTarget) await applyWarnEscalation(guild, freshTarget, total);
           await logAction(guild, {
@@ -582,13 +609,31 @@ async function handleModDossierContext(interaction) {
             ],
           });
           const refreshed = await listUnifiedHistoryForUser({ guildId: guild.id, userId: targetUser.id });
-          await sub.editReply(buildDossierPayload({ targetUser, member: freshTarget, cases: refreshed, modMember: freshMod, guild, ids })).catch(async () => {
-            await sub.followUp({ content: `Advertencia \`${warnId}\` aplicada (total: \`${total}\`).`, flags: MessageFlags.Ephemeral }).catch(() => {});
-          });
+          await sub
+            .editReply(
+              buildDossierPayload({
+                targetUser,
+                member: freshTarget,
+                cases: refreshed,
+                modMember: freshMod,
+                guild,
+                ids,
+              })
+            )
+            .catch(async () => {
+              await sub
+                .followUp({
+                  content: `Advertencia \`${warnId}\` aplicada (total: \`${total}\`).`,
+                  flags: MessageFlags.Ephemeral,
+                })
+                .catch(() => {});
+            });
         } catch (btnErr) {
           log.error("[ctx mod action]", { err: btnErr?.message ?? String(btnErr) });
           if (!btn.replied && !btn.deferred) {
-            await btn.reply({ content: "No se pudo ejecutar la acción", flags: MessageFlags.Ephemeral }).catch(() => {});
+            await btn
+              .reply({ content: "No se pudo ejecutar la acción", flags: MessageFlags.Ephemeral })
+              .catch(() => {});
           }
         }
       });

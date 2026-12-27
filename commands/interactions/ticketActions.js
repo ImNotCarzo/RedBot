@@ -1,5 +1,13 @@
 const { MessageFlags } = require("discord.js");
-const { ComponentsV2Builder, InteractionBuilder, Interactions, V2ModalBuilder, V2Text, V2View, createPersistentRouter } = require("gralonium");
+const {
+  ComponentsV2Builder,
+  InteractionBuilder,
+  Interactions,
+  V2ModalBuilder,
+  V2Text,
+  V2View,
+  createPersistentRouter,
+} = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { Ticket } = require("../../src/database");
 const { getLang, getBotColorInt } = require("../../src/guild");
@@ -51,9 +59,7 @@ async function handleOpenTicketInteraction(interaction, categoryKey, lang, formA
   }
   return replyInteractionEphemeral(
     interaction,
-    isEn
-      ? `Ticket created: <#${res.channel.id}>`
-      : `Ticket creado: <#${res.channel.id}>`
+    isEn ? `Ticket created: <#${res.channel.id}>` : `Ticket creado: <#${res.channel.id}>`
   );
 }
 
@@ -65,7 +71,9 @@ async function withTicketContext(ctx, handler) {
   ]);
   return runWithGuildContext({ lang, accentColor }, async () => {
     const isEn = lang === "en";
-    const ticket = await Ticket.findOne({ channelId: interaction.channelId, status: "open" }).lean().catch(() => null);
+    const ticket = await Ticket.findOne({ channelId: interaction.channelId, status: "open" })
+      .lean()
+      .catch(() => null);
     if (!ticket) {
       return replyInteractionEphemeral(
         interaction,
@@ -103,7 +111,14 @@ async function openTicketWithOptionalForm(interaction, categoryKey, lang) {
 
   const fields = V2ModalBuilder.extractFields(submitted);
   const rawQuestions = Array.isArray(cfg.formQuestions)
-    ? cfg.formQuestions.map((q) => String(q ?? "").trim().slice(0, 45)).filter(Boolean).slice(0, 3)
+    ? cfg.formQuestions
+        .map((q) =>
+          String(q ?? "")
+            .trim()
+            .slice(0, 45)
+        )
+        .filter(Boolean)
+        .slice(0, 3)
     : [];
   const questions = rawQuestions.length
     ? rawQuestions
@@ -142,7 +157,9 @@ ticketRouter.on("adduser", async (ctx) =>
     if (!isStaff) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "Only support staff can add users to tickets." : "Solo el equipo de soporte puede añadir usuarios a tickets."
+        isEn
+          ? "Only support staff can add users to tickets."
+          : "Solo el equipo de soporte puede añadir usuarios a tickets."
       );
     }
 
@@ -190,24 +207,33 @@ ticketRouter.on("adduser", async (ctx) =>
             if (ok) added.push(`<@${uid}>`);
           }
           const summary = added.length
-            ? (isEn ? `Added to ticket: ${added.join(", ")}` : `Añadidos al ticket: ${added.join(", ")}`)
-            : (isEn ? "Could not add the selected users." : "No pude añadir a los usuarios seleccionados.");
+            ? isEn
+              ? `Added to ticket: ${added.join(", ")}`
+              : `Añadidos al ticket: ${added.join(", ")}`
+            : isEn
+              ? "Could not add the selected users."
+              : "No pude añadir a los usuarios seleccionados.";
           setState({ done: summary });
           view.stop("done");
           if (added.length) {
-            await interaction.channel?.send({
-              content: summary,
-              allowedMentions: { users: values.slice(0, 5) },
-            }).catch(() => {});
+            await interaction.channel
+              ?.send({
+                content: summary,
+                allowedMentions: { users: values.slice(0, 5) },
+              })
+              .catch(() => {});
           }
         },
       },
     });
-    return interaction.reply(addView.toPayload({ ephemeral: true })).then((res) => {
-      const msg = res?.resource?.message ?? res;
-      if (msg && typeof msg.createMessageComponentCollector === "function") addView.attach(msg);
-      return res;
-    }).catch(() => {});
+    return interaction
+      .reply(addView.toPayload({ ephemeral: true }))
+      .then((res) => {
+        const msg = res?.resource?.message ?? res;
+        if (msg && typeof msg.createMessageComponentCollector === "function") addView.attach(msg);
+        return res;
+      })
+      .catch(() => {});
   })
 );
 
@@ -238,15 +264,28 @@ ticketRouter.on("claim", async (ctx) =>
       lang,
     });
     let updated = false;
-    await updatedCard.edit(interaction).then(() => { updated = true; }).catch(() => {});
+    await updatedCard
+      .edit(interaction)
+      .then(() => {
+        updated = true;
+      })
+      .catch(() => {});
     if (updated) {
-      return interaction.followUp({
-        content: isEn ? `Ticket claimed by <@${interaction.user.id}>.` : `Ticket reclamado por <@${interaction.user.id}>.`,
-      }).catch(() => {});
+      return interaction
+        .followUp({
+          content: isEn
+            ? `Ticket claimed by <@${interaction.user.id}>.`
+            : `Ticket reclamado por <@${interaction.user.id}>.`,
+        })
+        .catch(() => {});
     }
-    return interaction.reply({
-      content: isEn ? `Ticket claimed by <@${interaction.user.id}>.` : `Ticket reclamado por <@${interaction.user.id}>.`,
-    }).catch(() => {});
+    return interaction
+      .reply({
+        content: isEn
+          ? `Ticket claimed by <@${interaction.user.id}>.`
+          : `Ticket reclamado por <@${interaction.user.id}>.`,
+      })
+      .catch(() => {});
   })
 );
 
@@ -255,7 +294,9 @@ ticketRouter.on("transcript", async (ctx) =>
     if (!isStaff && interaction.user.id !== ticket.openerId) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "You don't have permission to export this transcript." : "No tienes permisos para exportar este historial."
+        isEn
+          ? "You don't have permission to export this transcript."
+          : "No tienes permisos para exportar este historial."
       );
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
@@ -293,9 +334,14 @@ ticketRouter.on("close", async (ctx) =>
 
 ticketRouter.on("close_cancel", async (ctx) =>
   withTicketContext(ctx, async ({ interaction, isEn }) =>
-    interaction.update(
-      ComponentsV2Builder.card({ description: isEn ? "Ticket closure cancelled." : "Cierre de ticket cancelado.", color: GREEN }).toPayload()
-    ).catch(() => {})
+    interaction
+      .update(
+        ComponentsV2Builder.card({
+          description: isEn ? "Ticket closure cancelled." : "Cierre de ticket cancelado.",
+          color: GREEN,
+        }).toPayload()
+      )
+      .catch(() => {})
   )
 );
 
@@ -307,9 +353,14 @@ ticketRouter.on("close_confirm", async (ctx) =>
         isEn ? "You don't have permission to close this ticket." : "No tienes permisos para cerrar este ticket."
       );
     }
-    await interaction.update(
-      ComponentsV2Builder.card({ description: isEn ? "Saving transcript & closing ticket..." : "Guardando transcripción y cerrando ticket...", color: RED }).toPayload()
-    ).catch(() => {});
+    await interaction
+      .update(
+        ComponentsV2Builder.card({
+          description: isEn ? "Saving transcript & closing ticket..." : "Guardando transcripción y cerrando ticket...",
+          color: RED,
+        }).toPayload()
+      )
+      .catch(() => {});
     await closeTicketChannel({ channel: interaction.channel, closedByUser: interaction.user });
   })
 );

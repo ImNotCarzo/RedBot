@@ -1,13 +1,21 @@
-const {
-  ChannelType,
-  MessageFlags,
-  PermissionFlagsBits,
-} = require("discord.js");
+const { ChannelType, MessageFlags, PermissionFlagsBits } = require("discord.js");
 const { ComponentsV2Builder, V2Adaptive, V2ModalBuilder, V2Text, V2View } = require("gralonium");
 const { applyIncidentActionsFromModal, buildIncidentActionsModal } = require("./automodAi");
 const { JoinRole, Log } = require("./database");
 const { GREEN, RED } = require("./config");
-const { getPrefix, setPrefix, setLogChannel, clearLogChannel, logAction, getLang, setLang, getWarnPolicy, setWarnPolicy, getAiContext, setAiContext } = require("./guild");
+const {
+  getPrefix,
+  setPrefix,
+  setLogChannel,
+  clearLogChannel,
+  logAction,
+  getLang,
+  setLang,
+  getWarnPolicy,
+  setWarnPolicy,
+  getAiContext,
+  setAiContext,
+} = require("./guild");
 const { t } = require("./i18n");
 const { formatDuration } = require("./moderation");
 const { fetchBotMember } = require("./shared/utils");
@@ -30,16 +38,15 @@ function buildSetupCard({
     ? `<@&${joinRoleDoc.roleId}>${joinRoleDoc.ignoreBots ? " (ignora bots)" : ""}`
     : "Desactivado";
 
-  const warnValue = warnPolicy?.warnThreshold > 0
-    ? t(lang, "setup.warn_auto_val", {
-        count: warnPolicy.warnThreshold,
-        duration: formatDuration(warnPolicy.warnMuteMs || 10 * 60_000),
-      })
-    : t(lang, "setup.warn_auto_off");
+  const warnValue =
+    warnPolicy?.warnThreshold > 0
+      ? t(lang, "setup.warn_auto_val", {
+          count: warnPolicy.warnThreshold,
+          duration: formatDuration(warnPolicy.warnMuteMs || 10 * 60_000),
+        })
+      : t(lang, "setup.warn_auto_off");
 
-  const aiCtxValue = aiContext
-    ? V2Text.clip(aiContext, 80)
-    : (lang === "en" ? "Not configured" : "Sin definir");
+  const aiCtxValue = aiContext ? V2Text.clip(aiContext, 80) : lang === "en" ? "Not configured" : "Sin definir";
 
   const now = Date.now();
   const invUntil = guild?.incidentsData?.invitesDisabledUntil;
@@ -53,23 +60,22 @@ function buildSetupCard({
   }
 
   const builder = new ComponentsV2Builder({ color: RED })
-    .addSection(
-      [
-        V2Text.heading("Configuración del servidor", 3, 200),
-        V2Text.subtext(guild.name, 120),
-      ],
-      { thumbnail: guild.iconURL({ size: 256 }), fallbackToText: true }
-    )
+    .addSection([V2Text.heading("Configuración del servidor", 3, 200), V2Text.subtext(guild.name, 120)], {
+      thumbnail: guild.iconURL({ size: 256 }),
+      fallbackToText: true,
+    })
     .addSeparator("small")
-    .addFields([
-      ["Prefijo", V2Text.code(prefix)],
-      ["Canal de logs", logChannelId ? `<#${logChannelId}>` : "Desactivado"],
-      ["Rol automático", joinValue],
-      [t(lang, "setup.lang_label"), lang === "en" ? "English (`en`)" : "Español (`es`)"],
-      [t(lang, "setup.warn_auto_label"), warnValue],
-      [lang === "en" ? "AI Context" : "Contexto IA", aiCtxValue],
-      incParts.length ? [lang === "en" ? "Security pauses" : "Seguridad activa", incParts.join(" · ")] : null,
-    ].filter(Boolean));
+    .addFields(
+      [
+        ["Prefijo", V2Text.code(prefix)],
+        ["Canal de logs", logChannelId ? `<#${logChannelId}>` : "Desactivado"],
+        ["Rol automático", joinValue],
+        [t(lang, "setup.lang_label"), lang === "en" ? "English (`en`)" : "Español (`es`)"],
+        [t(lang, "setup.warn_auto_label"), warnValue],
+        [lang === "en" ? "AI Context" : "Contexto IA", aiCtxValue],
+        incParts.length ? [lang === "en" ? "Security pauses" : "Seguridad activa", incParts.join(" · ")] : null,
+      ].filter(Boolean)
+    );
 
   if (!isEnded && view) {
     builder
@@ -86,48 +92,50 @@ function buildSetupCard({
         placeholder: "Seleccionar rol automático al entrar...",
         ...(joinRoleDoc?.roleId ? { defaultRoles: [joinRoleDoc.roleId] } : {}),
       })
-      .addSection(
-        [V2Text.subtext(lang === "en" ? "Maintenance" : "Mantenimiento")],
-        {
-          overflowFallback: "select",
-          overflowPlaceholder: lang === "en" ? "More actions..." : "Más acciones...",
-          overflow: (menu) =>
-            menu.addGroup(lang === "en" ? "Maintenance" : "Mantenimiento", (g) => {
-              g
-                .addItem({
-                  customId: view.id("clearlogs"),
-                  label: "Quitar logs",
-                  style: "danger",
-                  disabled: !logChannelId,
-                })
-                .addItem({
-                  customId: view.id("clearjoin"),
-                  label: "Quitar autorole",
-                  style: "danger",
-                  disabled: !joinRoleDoc?.roleId,
-                });
-              if (hasCustomBot) {
-                g.addItem({ customId: view.id("custombot"), label: "Perfil del bot" });
-              }
-              g.addItem({ customId: view.id("incidents"), label: lang === "en" ? "Security" : "Seguridad" });
-              return g;
-            }),
-        }
-      )
+      .addSection([V2Text.subtext(lang === "en" ? "Maintenance" : "Mantenimiento")], {
+        overflowFallback: "select",
+        overflowPlaceholder: lang === "en" ? "More actions..." : "Más acciones...",
+        overflow: (menu) =>
+          menu.addGroup(lang === "en" ? "Maintenance" : "Mantenimiento", (g) => {
+            g.addItem({
+              customId: view.id("clearlogs"),
+              label: "Quitar logs",
+              style: "danger",
+              disabled: !logChannelId,
+            }).addItem({
+              customId: view.id("clearjoin"),
+              label: "Quitar autorole",
+              style: "danger",
+              disabled: !joinRoleDoc?.roleId,
+            });
+            if (hasCustomBot) {
+              g.addItem({ customId: view.id("custombot"), label: "Perfil del bot" });
+            }
+            g.addItem({ customId: view.id("incidents"), label: lang === "en" ? "Security" : "Seguridad" });
+            return g;
+          }),
+      })
       .addSpacer("small")
-      .addButtonsRow([
-        { customId: view.id("prefix"), label: "Prefijo", style: "danger" },
-        {
-          customId: view.id("togglebots"),
-          label: joinRoleDoc?.ignoreBots ? "Autorole: Ignora bots" : "Autorole: Incluye bots",
-          style: "secondary",
-          disabled: !joinRoleDoc?.roleId,
-        },
-        { customId: view.id("lang"), label: t(lang, "setup.btn_lang", { lang: lang.toUpperCase() }), style: "danger" },
-        { customId: view.id("warnauto"), label: t(lang, "setup.btn_warn_auto"), style: "secondary" },
-        { customId: view.id("aicontext"), label: lang === "en" ? "AI Context" : "Contexto IA", style: "secondary" },
-        { label: "Dashboard Web", style: "link", url: "https://redbot.me/dashboard" },
-      ], { autoWrap: true });
+      .addButtonsRow(
+        [
+          { customId: view.id("prefix"), label: "Prefijo", style: "danger" },
+          {
+            customId: view.id("togglebots"),
+            label: joinRoleDoc?.ignoreBots ? "Autorole: Ignora bots" : "Autorole: Incluye bots",
+            style: "secondary",
+            disabled: !joinRoleDoc?.roleId,
+          },
+          {
+            customId: view.id("lang"),
+            label: t(lang, "setup.btn_lang", { lang: lang.toUpperCase() }),
+            style: "danger",
+          },
+          { customId: view.id("warnauto"), label: t(lang, "setup.btn_warn_auto"), style: "secondary" },
+          { customId: view.id("aicontext"), label: lang === "en" ? "AI Context" : "Contexto IA", style: "secondary" },
+          { label: "Dashboard Web", style: "link", url: "https://redbot.me/dashboard" },
+        ],
+        { autoWrap: true }
+      );
   }
 
   return builder;
@@ -223,9 +231,12 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
       logs: async ({ values, interaction, setState }) => {
         const channelId = values[0];
         if (!channelId) return false;
-        const channel = guild.channels.cache.get(channelId) ?? (await guild.channels.fetch(channelId).catch(() => null));
+        const channel =
+          guild.channels.cache.get(channelId) ?? (await guild.channels.fetch(channelId).catch(() => null));
         if (!channel?.isTextBased?.()) {
-          await interaction.reply({ content: "El canal debe ser de texto", flags: MessageFlags.Ephemeral }).catch(() => {});
+          await interaction
+            .reply({ content: "El canal debe ser de texto", flags: MessageFlags.Ephemeral })
+            .catch(() => {});
           return false;
         }
         await setLogChannel(guild.id, channelId);
@@ -240,24 +251,29 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
         if (!roleId) return false;
         const role = guild.roles.cache.get(roleId) ?? (await guild.roles.fetch(roleId).catch(() => null));
         if (!role || role.id === guild.id) {
-          await interaction.reply({ content: "No puedes seleccionar `@everyone`", flags: MessageFlags.Ephemeral }).catch(() => {});
+          await interaction
+            .reply({ content: "No puedes seleccionar `@everyone`", flags: MessageFlags.Ephemeral })
+            .catch(() => {});
           return false;
         }
         const me = await fetchBotMember(guild);
         if (role.managed) {
-          await interaction.reply({ content: "Ese rol es gestionado por una integración y no se puede asignar", flags: MessageFlags.Ephemeral }).catch(() => {});
+          await interaction
+            .reply({
+              content: "Ese rol es gestionado por una integración y no se puede asignar",
+              flags: MessageFlags.Ephemeral,
+            })
+            .catch(() => {});
           return false;
         }
         if (me && role.position >= me.roles.highest.position) {
-          await interaction.reply({ content: "Ese rol es igual o superior a mi rol más alto", flags: MessageFlags.Ephemeral }).catch(() => {});
+          await interaction
+            .reply({ content: "Ese rol es igual o superior a mi rol más alto", flags: MessageFlags.Ephemeral })
+            .catch(() => {});
           return false;
         }
         const ignoreBots = Boolean(state.joinRoleDoc?.ignoreBots);
-        await JoinRole.findOneAndUpdate(
-          { guildId: guild.id },
-          { roleId: role.id, ignoreBots },
-          { upsert: true }
-        );
+        await JoinRole.findOneAndUpdate({ guildId: guild.id }, { roleId: role.id, ignoreBots }, { upsert: true });
         await logAction(guild, {
           title: "Rol join configurado",
           color: GREEN,
@@ -303,7 +319,9 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
         const fields = V2ModalBuilder.extractFields(submitted);
         const nuevo = String(fields.prefix ?? "").trim();
         if (!nuevo || nuevo.length > 3) {
-          await submitted.reply({ content: "El prefix no puede tener más de 3 caracteres", flags: MessageFlags.Ephemeral }).catch(() => {});
+          await submitted
+            .reply({ content: "El prefix no puede tener más de 3 caracteres", flags: MessageFlags.Ephemeral })
+            .catch(() => {});
           return false;
         }
 
@@ -359,7 +377,8 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
         await interaction.deferUpdate().catch(() => {});
         const proxyCtx = Object.assign(Object.create(ctx), {
           message: null,
-          send: (payload) => interaction.followUp(typeof payload?.toPayload === "function" ? payload.toPayload() : payload),
+          send: (payload) =>
+            interaction.followUp(typeof payload?.toPayload === "function" ? payload.toPayload() : payload),
         });
         await onOpenCustomBot(proxyCtx);
         return false;
@@ -367,12 +386,15 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
       incidents: async ({ interaction, state, view: activeView }) => {
         const me = await fetchBotMember(guild);
         if (!me?.permissions?.has?.(PermissionFlagsBits.ManageGuild)) {
-          await interaction.reply({
-            content: state.lang === "en"
-              ? "I need **Manage Server** permission to manage invites/DMs security pauses."
-              : "Necesito el permiso **Administrar servidor** (`ManageGuild`) para gestionar pausas de seguridad.",
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => {});
+          await interaction
+            .reply({
+              content:
+                state.lang === "en"
+                  ? "I need **Manage Server** permission to manage invites/DMs security pauses."
+                  : "Necesito el permiso **Administrar servidor** (`ManageGuild`) para gestionar pausas de seguridad.",
+              flags: MessageFlags.Ephemeral,
+            })
+            .catch(() => {});
           return false;
         }
         const modalId = activeView.id("incmodal", Date.now().toString(36));
@@ -394,10 +416,15 @@ async function sendServerSetupPanel(ctx, { onOpenCustomBot = null } = {}) {
             await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
           }
         } catch {
-          await submitted.followUp({
-            content: state.lang === "en" ? "Could not update security pauses." : "No se pudieron actualizar las medidas de seguridad.",
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => {});
+          await submitted
+            .followUp({
+              content:
+                state.lang === "en"
+                  ? "Could not update security pauses."
+                  : "No se pudieron actualizar las medidas de seguridad.",
+              flags: MessageFlags.Ephemeral,
+            })
+            .catch(() => {});
         }
         return false;
       },

@@ -24,14 +24,18 @@ async function handleDramaIncident(ctx) {
     if (!canManage) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "You need Manage Server permission to use Security Actions." : "Necesitas el permiso **Administrar servidor** para usar Seguridad."
+        isEn
+          ? "You need Manage Server permission to use Security Actions."
+          : "Necesitas el permiso **Administrar servidor** para usar Seguridad."
       );
     }
     const me = await fetchBotMember(guild);
     if (!me?.permissions?.has?.(PermissionFlagsBits.ManageGuild)) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "I need Manage Server permission to pause invites or DMs." : "Necesito el permiso **Administrar servidor** para pausar invitaciones o DMs."
+        isEn
+          ? "I need Manage Server permission to pause invites or DMs."
+          : "Necesito el permiso **Administrar servidor** para pausar invitaciones o DMs."
       );
     }
 
@@ -74,7 +78,9 @@ async function handleDramaIncident(ctx) {
     } catch {
       await replyInteractionEphemeral(
         submitted,
-        isEn ? "Could not update server security incident actions." : "No pude actualizar las medidas de seguridad del servidor."
+        isEn
+          ? "Could not update server security incident actions."
+          : "No pude actualizar las medidas de seguridad del servidor."
       );
     }
   });
@@ -128,7 +134,9 @@ async function handleDramaSanction(ctx) {
       if (res.error === "hierarchy" || res.error === "bot_hierarchy") {
         return replyInteractionEphemeral(
           interaction,
-          isEn ? "Role hierarchy prevents acting on that member." : "La jerarquía de roles impide actuar sobre ese usuario."
+          isEn
+            ? "Role hierarchy prevents acting on that member."
+            : "La jerarquía de roles impide actuar sobre ese usuario."
         );
       }
       if (res.error === "in_progress") {

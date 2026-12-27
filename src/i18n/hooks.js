@@ -1,6 +1,12 @@
 const { EmbedBuilder, ModalBuilder } = require("discord.js");
 const { translateText } = require("./patterns");
-const { langStorage, DEFAULT_RED_INT, getCurrentLang, getCurrentAccentColor, runWithGuildContext } = require("./runtime");
+const {
+  langStorage,
+  DEFAULT_RED_INT,
+  getCurrentLang,
+  getCurrentAccentColor,
+  runWithGuildContext,
+} = require("./runtime");
 
 function translateComponentNode(node, lang) {
   if (!node || typeof node !== "object") return node;
@@ -113,7 +119,9 @@ function applyAccentColorToComponentNode(node, accentInt) {
     plain.components = plain.components.map((c) => applyAccentColorToComponentNode(c, accentInt));
   }
   if (Array.isArray(plain.items)) {
-    plain.items = plain.items.map((it) => (it && typeof it === "object" ? applyAccentColorToComponentNode(it, accentInt) : it));
+    plain.items = plain.items.map((it) =>
+      it && typeof it === "object" ? applyAccentColorToComponentNode(it, accentInt) : it
+    );
   }
 
   return plain;
@@ -151,7 +159,8 @@ function applyAccentColorToPayload(payload, accentInt = getCurrentAccentColor())
     });
   }
   if (Array.isArray(out.embeds)) out.embeds = out.embeds.map((e) => applyAccentColorToEmbed(e, accentInt));
-  if (Array.isArray(out.components)) out.components = out.components.map((c) => applyAccentColorToComponentNode(c, accentInt));
+  if (Array.isArray(out.components))
+    out.components = out.components.map((c) => applyAccentColorToComponentNode(c, accentInt));
   return out;
 }
 
@@ -162,12 +171,18 @@ function wrapInteractionForLang(interaction, lang, getDynamicLang = null, getDyn
     return interaction;
   }
   const initialTheme = getCurrentAccentColor();
-  if (lang !== "en" && initialTheme === null && typeof getDynamicLang !== "function" && typeof getDynamicTheme !== "function") {
+  if (
+    lang !== "en" &&
+    initialTheme === null &&
+    typeof getDynamicLang !== "function" &&
+    typeof getDynamicTheme !== "function"
+  ) {
     return interaction;
   }
   interaction[INTERACTION_I18N_WRAPPED] = true;
 
-  const resolveLang = () => (typeof getDynamicLang === "function" ? getDynamicLang() : null) ?? langStorage.getStore() ?? lang;
+  const resolveLang = () =>
+    (typeof getDynamicLang === "function" ? getDynamicLang() : null) ?? langStorage.getStore() ?? lang;
   const resolveTheme = () => {
     if (typeof getDynamicTheme === "function") {
       const dynamicTheme = getDynamicTheme();
@@ -312,4 +327,14 @@ function installV2I18nHooks() {
   };
 }
 
-module.exports = { translateComponentNode, translateEmbed, translateModal, translatePayload, applyAccentColorToComponentNode, applyAccentColorToEmbed, applyAccentColorToPayload, wrapInteractionForLang, installV2I18nHooks };
+module.exports = {
+  translateComponentNode,
+  translateEmbed,
+  translateModal,
+  translatePayload,
+  applyAccentColorToComponentNode,
+  applyAccentColorToEmbed,
+  applyAccentColorToPayload,
+  wrapInteractionForLang,
+  installV2I18nHooks,
+};

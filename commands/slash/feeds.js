@@ -14,7 +14,9 @@ const PLATFORM_CHOICES = [
 ];
 
 function normalizeFeedAccount(platform, raw) {
-  const clean = String(raw ?? "").trim().slice(0, 128);
+  const clean = String(raw ?? "")
+    .trim()
+    .slice(0, 128);
   if (platform === "youtube" && /^UC[\w-]{16,}$/.test(clean)) {
     return clean;
   }
@@ -52,9 +54,17 @@ const data = {
           required: true,
           choices: PLATFORM_CHOICES,
         })
-        .addString({ name: "cuenta", description: "Usuario, @handle, channel_id o subreddit (ej: r/memes)", required: true })
+        .addString({
+          name: "cuenta",
+          description: "Usuario, @handle, channel_id o subreddit (ej: r/memes)",
+          required: true,
+        })
         .addChannel({ name: "canal", description: "Canal de Discord donde publicar alertas", required: true })
-        .addString({ name: "mensaje", description: "Mensaje personalizado ({author}, {url}, {title})", required: false })
+        .addString({
+          name: "mensaje",
+          description: "Mensaje personalizado ({author}, {url}, {title})",
+          required: false,
+        })
         .addRole({ name: "rol", description: "Rol a mencionar en la alerta (opcional)", required: false }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
@@ -93,17 +103,22 @@ const data = {
           { upsert: true, returnDocument: "after" }
         );
 
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Alerta social configurada",
-          fields: [
-            ["Plataforma", V2Text.code(platform)],
-            ["Cuenta", V2Text.code(rawAccount)],
-            ["Canal", `${channel}`],
-            mentionRoleId ? ["Mención", `<@&${mentionRoleId}>`] : null,
-            ["Estado inicial", latest ? V2Text.code(latest.isLive ? "En directo" : "Sincronizado") : V2Text.code("Pendiente")],
-          ].filter(Boolean),
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Alerta social configurada",
+            fields: [
+              ["Plataforma", V2Text.code(platform)],
+              ["Cuenta", V2Text.code(rawAccount)],
+              ["Canal", `${channel}`],
+              mentionRoleId ? ["Mención", `<@&${mentionRoleId}>`] : null,
+              [
+                "Estado inicial",
+                latest ? V2Text.code(latest.isLive ? "En directo" : "Sincronizado") : V2Text.code("Pendiente"),
+              ],
+            ].filter(Boolean),
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
@@ -127,7 +142,13 @@ const data = {
           res = await SocialFeed.deleteOne({ guildId: ctx.guild.id, platform, account: rawAccount.toLowerCase() });
         }
         if (!res.deletedCount) return ctx.ephemeral("No encontré esa alerta. Revisa las activas con `/feeds list`.");
-        await ctx.send(ComponentsV2Builder.card({ title: "Alerta eliminada", description: `Se quitó **${platform}** · \`${account}\`.`, color: RED }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Alerta eliminada",
+            description: `Se quitó **${platform}** · \`${account}\`.`,
+            color: RED,
+          })
+        );
       },
     })
     .addCommand({
@@ -137,15 +158,25 @@ const data = {
         if (!ctx.guild) return noGuildReply(ctx);
         const list = await SocialFeed.find({ guildId: ctx.guild.id }).sort({ platform: 1 }).lean();
         if (!list.length) return ctx.ephemeral("No hay alertas sociales configuradas");
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Alertas sociales activas",
-          description: list.map((f) => `• **${f.platform}** \`${f.account}\` → <#${f.channelId}>${f.mentionRoleId ? ` (<@&${f.mentionRoleId}>)` : ""}`).join("\n"),
-          color: RED,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Alertas sociales activas",
+            description: list
+              .map(
+                (f) =>
+                  `• **${f.platform}** \`${f.account}\` → <#${f.channelId}>${f.mentionRoleId ? ` (<@&${f.mentionRoleId}>)` : ""}`
+              )
+              .join("\n"),
+            color: RED,
+          })
+        );
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "test", description: "Prueba manualmente una alerta social y muestra su última publicación" }),
+      data: new CommandBuilder({
+        name: "test",
+        description: "Prueba manualmente una alerta social y muestra su última publicación",
+      }),
       params: new ParamsBuilder()
         .addString({
           name: "plataforma",
@@ -163,9 +194,17 @@ const data = {
         await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
         const latest = await fetchLatestForFeed(platform, account).catch(() => null);
         if (!latest || latest.offline) {
-          return ctx.ephemeral(latest?.offline ? "El canal está desconectado (offline) ahora mismo." : "No pude leer esa cuenta. Revisa el nombre o prueba en un rato.");
+          return ctx.ephemeral(
+            latest?.offline
+              ? "El canal está desconectado (offline) ahora mismo."
+              : "No pude leer esa cuenta. Revisa el nombre o prueba en un rato."
+          );
         }
-        await dispatchFeedNotification(ctx.bot ?? ctx.guild.client, { channelId: ctx.channel.id, customMessage: "" }, latest);
+        await dispatchFeedNotification(
+          ctx.bot ?? ctx.guild.client,
+          { channelId: ctx.channel.id, customMessage: "" },
+          latest
+        );
         await ctx.ephemeral("Ahí va la prueba.");
       },
     }),

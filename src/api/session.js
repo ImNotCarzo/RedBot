@@ -86,8 +86,8 @@ function hasManageGuildBits(permissionsStr, isOwner = false) {
 
 function createDashboardSession({ user, guilds }) {
   const now = Date.now();
-  const manageableGuilds = (Array.isArray(guilds) ? guilds : []).filter((g) =>
-    g?.id && hasManageGuildBits(g.permissions, g.owner)
+  const manageableGuilds = (Array.isArray(guilds) ? guilds : []).filter(
+    (g) => g?.id && hasManageGuildBits(g.permissions, g.owner)
   );
   if (dashboardSessions.size >= MAX_DASHBOARD_SESSIONS) {
     for (const [k, s] of dashboardSessions) {
@@ -113,10 +113,7 @@ function createDashboardSession({ user, guilds }) {
     exp,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = crypto
-    .createHmac("sha256", getSessionSecret())
-    .update(payloadB64)
-    .digest("base64url");
+  const sig = crypto.createHmac("sha256", getSessionSecret()).update(payloadB64).digest("base64url");
   return `${payloadB64}.${sig}`;
 }
 
@@ -128,10 +125,7 @@ function verifyDashboardSessionToken(rawToken) {
   const sig = rawToken.slice(dotIdx + 1);
   if (!payloadB64 || !sig) return null;
 
-  const expectedSig = crypto
-    .createHmac("sha256", getSessionSecret())
-    .update(payloadB64)
-    .digest("base64url");
+  const expectedSig = crypto.createHmac("sha256", getSessionSecret()).update(payloadB64).digest("base64url");
   if (!safeEqualString(sig, expectedSig)) return null;
 
   try {
@@ -166,9 +160,7 @@ function getRequestSession(req) {
 }
 
 function hasLiveAdminPerms(member) {
-  return Boolean(
-    member?.permissions?.has?.(["ManageGuild"]) || member?.permissions?.has?.(["Administrator"])
-  );
+  return Boolean(member?.permissions?.has?.(["ManageGuild"]) || member?.permissions?.has?.(["Administrator"]));
 }
 
 function recordConfirmedMemberAbsence(cacheKey, now = Date.now()) {
@@ -227,9 +219,7 @@ async function resolveLiveGuildAdminStatus(guild, userId, { force = false } = {}
   }
 
   try {
-    const fetchPromise = force
-      ? guild.members.fetch({ user: uid, force: true })
-      : guild.members.fetch(uid);
+    const fetchPromise = force ? guild.members.fetch({ user: uid, force: true }) : guild.members.fetch(uid);
     const member = await withTimeout(fetchPromise, MEMBER_FETCH_TIMEOUT_MS, "Verificación de permisos de miembro");
     if (!member) {
       recordConfirmedMemberAbsence(cacheKey);
@@ -263,7 +253,7 @@ function revokeDashboardSession(session) {
     const oldest = revokedSessions.keys().next().value;
     if (oldest !== undefined) revokedSessions.delete(oldest);
   }
-  revokedSessions.set(session.sid, Number(session.exp) || (Date.now() + DASHBOARD_SESSION_TTL_MS));
+  revokedSessions.set(session.sid, Number(session.exp) || Date.now() + DASHBOARD_SESSION_TTL_MS);
 }
 
 function pruneExpiredStores(now = Date.now()) {

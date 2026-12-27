@@ -54,7 +54,9 @@ const INCIDENT_DURATIONS_MS = {
 
 function normalizeTriggerType(raw) {
   if (typeof raw === "number" && TRIGGER_QUOTAS[raw]) return raw;
-  const key = String(raw ?? "").trim().toLowerCase();
+  const key = String(raw ?? "")
+    .trim()
+    .toLowerCase();
   if (key === "spam" || key === "antispam" || key === "3") return AutoModerationRuleTriggerType.Spam;
   if (key === "keyword_preset" || key === "keywordpreset" || key === "preset" || key === "presets" || key === "4") {
     return AutoModerationRuleTriggerType.KeywordPreset;
@@ -70,7 +72,9 @@ function cleanStringList(arr, maxLen, maxItems) {
   const seen = new Set();
   const out = [];
   for (const item of arr) {
-    const clean = String(item ?? "").trim().slice(0, maxLen);
+    const clean = String(item ?? "")
+      .trim()
+      .slice(0, maxLen);
     if (!clean || seen.has(clean.toLowerCase())) continue;
     seen.add(clean.toLowerCase());
     out.push(clean);
@@ -81,13 +85,23 @@ function cleanStringList(arr, maxLen, maxItems) {
 
 function validateAndNormalizeRuleSpec(
   raw,
-  { guild, instruction = "", alertChannel = null, exemptRole = null, exemptChannel = null, defaultAlertChannelId = null } = {}
+  {
+    guild,
+    instruction = "",
+    alertChannel = null,
+    exemptRole = null,
+    exemptChannel = null,
+    defaultAlertChannelId = null,
+  } = {}
 ) {
   if (!raw || typeof raw !== "object") return { error: "invalid_spec" };
 
   const warnings = [];
   const triggerType = normalizeTriggerType(raw.triggerType ?? raw.trigger_type);
-  const name = String(raw.name ?? "Regla AutoMod").trim().slice(0, 100) || "Regla AutoMod";
+  const name =
+    String(raw.name ?? "Regla AutoMod")
+      .trim()
+      .slice(0, 100) || "Regla AutoMod";
 
   const triggerMetadata = {};
   if (triggerType === AutoModerationRuleTriggerType.Keyword) {
@@ -116,11 +130,20 @@ function validateAndNormalizeRuleSpec(
     if (allowList.length) triggerMetadata.allowList = allowList;
   } else if (triggerType === AutoModerationRuleTriggerType.KeywordPreset) {
     const rawPresets = Array.isArray(raw.presets) ? raw.presets : [];
-    const presets = [...new Set(
-      rawPresets
-        .map((p) => PRESET_MAP[String(p ?? "").trim().toLowerCase()] ?? PRESET_MAP[Number(p)])
-        .filter(Boolean)
-    )];
+    const presets = [
+      ...new Set(
+        rawPresets
+          .map(
+            (p) =>
+              PRESET_MAP[
+                String(p ?? "")
+                  .trim()
+                  .toLowerCase()
+              ] ?? PRESET_MAP[Number(p)]
+          )
+          .filter(Boolean)
+      ),
+    ];
     triggerMetadata.presets = presets.length
       ? presets
       : [
@@ -133,28 +156,38 @@ function validateAndNormalizeRuleSpec(
   } else if (triggerType === AutoModerationRuleTriggerType.MentionSpam) {
     const limitNum = Number.parseInt(raw.mentionTotalLimit ?? raw.mention_total_limit ?? 5, 10);
     triggerMetadata.mentionTotalLimit = Math.min(50, Math.max(1, Number.isFinite(limitNum) ? limitNum : 5));
-    triggerMetadata.mentionRaidProtectionEnabled = Boolean(raw.mentionRaidProtectionEnabled ?? raw.mention_raid_protection_enabled ?? true);
+    triggerMetadata.mentionRaidProtectionEnabled = Boolean(
+      raw.mentionRaidProtectionEnabled ?? raw.mention_raid_protection_enabled ?? true
+    );
   }
 
   let blockMessage = raw.blockMessage !== false;
-  const customMessage = String(raw.customMessage ?? raw.custom_message ?? "").trim().slice(0, 150);
+  const customMessage = String(raw.customMessage ?? raw.custom_message ?? "")
+    .trim()
+    .slice(0, 150);
 
   let timeoutSeconds = null;
   const rawTimeout = Number.parseInt(raw.timeoutSeconds ?? raw.timeout_seconds ?? 0, 10);
   if (Number.isFinite(rawTimeout) && rawTimeout > 0) {
-    if (triggerType === AutoModerationRuleTriggerType.Keyword || triggerType === AutoModerationRuleTriggerType.MentionSpam) {
+    if (
+      triggerType === AutoModerationRuleTriggerType.Keyword ||
+      triggerType === AutoModerationRuleTriggerType.MentionSpam
+    ) {
       timeoutSeconds = Math.min(2419200, Math.max(60, rawTimeout));
     } else {
       warnings.push("Discord no permite Timeout automático en reglas de Spam o Preset; se omitió el timeout.");
     }
   }
 
-  const candidateAlertId = alertChannel?.id ?? raw.alertChannelId ?? raw.alert_channel_id ?? defaultAlertChannelId ?? null;
-  const resolvedAlertCh = candidateAlertId && guild?.channels?.cache
-    ? guild.channels.cache.get(String(candidateAlertId))
-    : null;
+  const candidateAlertId =
+    alertChannel?.id ?? raw.alertChannelId ?? raw.alert_channel_id ?? defaultAlertChannelId ?? null;
+  const resolvedAlertCh =
+    candidateAlertId && guild?.channels?.cache ? guild.channels.cache.get(String(candidateAlertId)) : null;
   const validAlertId =
-    resolvedAlertCh && !isObfuscatedChannel(resolvedAlertCh) && resolvedAlertCh.isTextBased?.() && resolvedAlertCh.type !== ChannelType.GuildCategory
+    resolvedAlertCh &&
+    !isObfuscatedChannel(resolvedAlertCh) &&
+    resolvedAlertCh.isTextBased?.() &&
+    resolvedAlertCh.type !== ChannelType.GuildCategory
       ? resolvedAlertCh.id
       : null;
 
@@ -173,22 +206,28 @@ function validateAndNormalizeRuleSpec(
     ...[...String(instruction).matchAll(/<@&(\d{17,22})>/g)].map((m) => m[1]),
     ...(Array.isArray(raw.exemptRoleIds ?? raw.exempt_role_ids) ? (raw.exemptRoleIds ?? raw.exempt_role_ids) : []),
   ];
-  const exemptRoleIds = [...new Set(rawRoleIds.map(String))].filter((id) => {
-    if (!guild?.roles?.cache) return false;
-    if (id === guild.id) return false;
-    return guild.roles.cache.has(id);
-  }).slice(0, 20);
+  const exemptRoleIds = [...new Set(rawRoleIds.map(String))]
+    .filter((id) => {
+      if (!guild?.roles?.cache) return false;
+      if (id === guild.id) return false;
+      return guild.roles.cache.has(id);
+    })
+    .slice(0, 20);
 
   const rawChannelIds = [
     ...(exemptChannel?.id ? [exemptChannel.id] : []),
     ...[...String(instruction).matchAll(/<#(\d{17,22})>/g)].map((m) => m[1]),
-    ...(Array.isArray(raw.exemptChannelIds ?? raw.exempt_channel_ids) ? (raw.exemptChannelIds ?? raw.exempt_channel_ids) : []),
+    ...(Array.isArray(raw.exemptChannelIds ?? raw.exempt_channel_ids)
+      ? (raw.exemptChannelIds ?? raw.exempt_channel_ids)
+      : []),
   ];
-  const exemptChannelIds = [...new Set(rawChannelIds.map(String))].filter((id) => {
-    if (!guild?.channels?.cache) return false;
-    const ch = guild.channels.cache.get(id);
-    return Boolean(ch && !isObfuscatedChannel(ch));
-  }).slice(0, 50);
+  const exemptChannelIds = [...new Set(rawChannelIds.map(String))]
+    .filter((id) => {
+      if (!guild?.channels?.cache) return false;
+      const ch = guild.channels.cache.get(id);
+      return Boolean(ch && !isObfuscatedChannel(ch));
+    })
+    .slice(0, 50);
 
   return {
     ok: true,
@@ -274,7 +313,13 @@ async function compileNaturalLanguageRule({
     .map((r) => `${r.name}:${r.id}`);
 
   const channelsRef = [...(guild?.channels?.cache?.values?.() ?? [])]
-    .filter((c) => !isObfuscatedChannel(c) && (c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement || c.type === ChannelType.GuildForum))
+    .filter(
+      (c) =>
+        !isObfuscatedChannel(c) &&
+        (c.type === ChannelType.GuildText ||
+          c.type === ChannelType.GuildAnnouncement ||
+          c.type === ChannelType.GuildForum)
+    )
     .slice(0, 35)
     .map((c) => `#${c.name}:${c.id}`);
 
@@ -320,25 +365,36 @@ async function compileNaturalLanguageRule({
   });
 }
 
-function buildNativeRulePreviewCard(spec, { sameTypeCount = 0, existingRuleName = null, warnings = [], controls = null, color = RED } = {}) {
+function buildNativeRulePreviewCard(
+  spec,
+  { sameTypeCount = 0, existingRuleName = null, warnings = [], controls = null, color = RED } = {}
+) {
   const quota = TRIGGER_QUOTAS[spec.triggerType] ?? 1;
   const meta = spec.triggerMetadata ?? {};
   const details = [];
 
   if (meta.keywordFilter?.length) {
-    details.push(`**Palabras/Patrones (${meta.keywordFilter.length}):** ${V2Text.clip(meta.keywordFilter.map((k) => `\`${k}\``).join(", "), 450)}`);
+    details.push(
+      `**Palabras/Patrones (${meta.keywordFilter.length}):** ${V2Text.clip(meta.keywordFilter.map((k) => `\`${k}\``).join(", "), 450)}`
+    );
   }
   if (meta.regexPatterns?.length) {
-    details.push(`**Regex (${meta.regexPatterns.length}):** ${V2Text.clip(meta.regexPatterns.map((r) => `\`${r}\``).join(", "), 350)}`);
+    details.push(
+      `**Regex (${meta.regexPatterns.length}):** ${V2Text.clip(meta.regexPatterns.map((r) => `\`${r}\``).join(", "), 350)}`
+    );
   }
   if (meta.presets?.length) {
     details.push(`**Presets:** ${meta.presets.map((p) => PRESET_NAMES[p] ?? p).join(", ")}`);
   }
   if (meta.mentionTotalLimit) {
-    details.push(`**Límite de menciones:** \`${meta.mentionTotalLimit}\`${meta.mentionRaidProtectionEnabled ? " · Anti-raid de menciones activo" : ""}`);
+    details.push(
+      `**Límite de menciones:** \`${meta.mentionTotalLimit}\`${meta.mentionRaidProtectionEnabled ? " · Anti-raid de menciones activo" : ""}`
+    );
   }
   if (meta.allowList?.length) {
-    details.push(`**Lista blanca (${meta.allowList.length}):** ${V2Text.clip(meta.allowList.map((a) => `\`${a}\``).join(", "), 220)}`);
+    details.push(
+      `**Lista blanca (${meta.allowList.length}):** ${V2Text.clip(meta.allowList.map((a) => `\`${a}\``).join(", "), 220)}`
+    );
   }
   if (!details.length && spec.triggerType === AutoModerationRuleTriggerType.Spam) {
     details.push("**Filtro:** Detección nativa de spam de Discord (0 ms latencia)");
@@ -355,14 +411,20 @@ function buildNativeRulePreviewCard(spec, { sameTypeCount = 0, existingRuleName 
     : `Cupo usado: ${sameTypeCount}/${quota}`;
 
   const builder = new ComponentsV2Builder({ color })
-    .addText(`${V2Text.heading(`AutoMod Nativo · ${V2Text.clip(spec.name, 70)}`, 3)}\n${V2Text.subtext(`${TRIGGER_LABELS[spec.triggerType] ?? "Regla"} · ${slotLabel}`)}`)
+    .addText(
+      `${V2Text.heading(`AutoMod Nativo · ${V2Text.clip(spec.name, 70)}`, 3)}\n${V2Text.subtext(`${TRIGGER_LABELS[spec.triggerType] ?? "Regla"} · ${slotLabel}`)}`
+    )
     .addSeparator("small")
-    .addFields([
-      ["Acciones", actionsList.join(" · ") || "Bloquear mensaje"],
-      spec.customMessage ? ["Aviso al usuario", V2Text.clip(spec.customMessage, 150)] : null,
-      spec.exemptRoleIds?.length ? ["Roles exentos", spec.exemptRoleIds.map((id) => `<@&${id}>`).join(", ")] : null,
-      spec.exemptChannelIds?.length ? ["Canales exentos", spec.exemptChannelIds.map((id) => `<#${id}>`).join(", ")] : null,
-    ].filter(Boolean))
+    .addFields(
+      [
+        ["Acciones", actionsList.join(" · ") || "Bloquear mensaje"],
+        spec.customMessage ? ["Aviso al usuario", V2Text.clip(spec.customMessage, 150)] : null,
+        spec.exemptRoleIds?.length ? ["Roles exentos", spec.exemptRoleIds.map((id) => `<@&${id}>`).join(", ")] : null,
+        spec.exemptChannelIds?.length
+          ? ["Canales exentos", spec.exemptChannelIds.map((id) => `<#${id}>`).join(", ")]
+          : null,
+      ].filter(Boolean)
+    )
     .addSeparator("small")
     .addText(details.join("\n"));
 
@@ -477,16 +539,24 @@ function buildIncidentActionsModal(customId, guild, lang = "es") {
           label: isEn ? "Pause server invites" : "Pausar invitaciones del servidor",
           value: "invites",
           description: invActive
-            ? (isEn ? "Currently paused" : "Actualmente pausadas")
-            : (isEn ? "Block new joins via invites" : "Bloquea entradas por invitación"),
+            ? isEn
+              ? "Currently paused"
+              : "Actualmente pausadas"
+            : isEn
+              ? "Block new joins via invites"
+              : "Bloquea entradas por invitación",
           default: true,
         },
         {
           label: isEn ? "Pause member DMs" : "Pausar DMs entre miembros",
           value: "dms",
           description: dmsActive
-            ? (isEn ? "Currently paused" : "Actualmente pausados")
-            : (isEn ? "Block server member DMs" : "Bloquea mensajes privados entre miembros"),
+            ? isEn
+              ? "Currently paused"
+              : "Actualmente pausados"
+            : isEn
+              ? "Block server member DMs"
+              : "Bloquea mensajes privados entre miembros",
           default: true,
         },
       ],
@@ -531,8 +601,16 @@ async function applyIncidentActionsFromModal({ submitted, guild, moderator }) {
     color: isClear ? GREEN : YELLOW,
     fields: [
       { name: "Moderador", value: modTag, inline: true },
-      { name: "Alcance", value: scopes.map((s) => (s === "invites" ? "Invitaciones" : "DMs")).join(", "), inline: true },
-      { name: "Estado", value: isClear ? "Normalidad restaurada" : `Hasta <t:${Math.floor(targetUntil.getTime() / 1000)}:R>`, inline: true },
+      {
+        name: "Alcance",
+        value: scopes.map((s) => (s === "invites" ? "Invitaciones" : "DMs")).join(", "),
+        inline: true,
+      },
+      {
+        name: "Estado",
+        value: isClear ? "Normalidad restaurada" : `Hasta <t:${Math.floor(targetUntil.getTime() / 1000)}:R>`,
+        inline: true,
+      },
     ],
   }).catch(() => {});
 

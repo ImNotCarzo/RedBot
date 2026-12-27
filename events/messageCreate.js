@@ -1,19 +1,20 @@
 const { EmbedBuilder } = require("discord.js");
-const {
-  setConversacion,
-  getConversacion,
-  generateChatReply,
-} = require("../src/ai");
+const { setConversacion, getConversacion, generateChatReply } = require("../src/ai");
 const { dispatchAutoRules, handleCustomCommandsOnMessage } = require("../src/automation");
 const { handleStickyOnMessage } = require("../src/channelsExtra");
-const { getPrefix, DEFAULT_PREFIX, getAfk, removeAfk, getLang, resolveContextLang, getAiContext } = require("../src/guild");
+const {
+  getPrefix,
+  DEFAULT_PREFIX,
+  getAfk,
+  removeAfk,
+  getLang,
+  resolveContextLang,
+  getAiContext,
+} = require("../src/guild");
 const { getMessageText } = require("../src/adapter");
 const { evaluateMessageAutomod } = require("../src/moderationExtra");
 const { Logger } = require("../src/runtime");
-const {
-  MAX_EMBED_DESCRIPTION,
-  RED,
-} = require("../src/config");
+const { MAX_EMBED_DESCRIPTION, RED } = require("../src/config");
 const { isValidImageAttachment, isValidMediaUrl } = require("../src/shared/utils");
 
 function extractReplyImageUrl(message) {
@@ -104,9 +105,7 @@ async function handleAfkChecks(message, prefix, botId) {
     }
 
     if (afkLines.length > 0) {
-      const afkEmbed = new EmbedBuilder()
-        .setDescription(afkLines.join("\n"))
-        .setColor(RED);
+      const afkEmbed = new EmbedBuilder().setDescription(afkLines.join("\n")).setColor(RED);
       await message.reply({ embeds: [afkEmbed], allowedMentions: SAFE_MENTIONS }).catch(() => {});
     }
   }
@@ -125,9 +124,7 @@ const event = {
       if (blocked) return;
     }
 
-    const prefix = message.guildId
-      ? await getPrefix(message.guildId).catch(() => DEFAULT_PREFIX)
-      : DEFAULT_PREFIX;
+    const prefix = message.guildId ? await getPrefix(message.guildId).catch(() => DEFAULT_PREFIX) : DEFAULT_PREFIX;
     await handleAfkChecks(message, prefix, botId).catch(() => {});
 
     if (message.guildId) {
@@ -216,9 +213,7 @@ const event = {
 
       const suffix = isEn ? "\n*(response trimmed)*" : TRUNCATION_SUFFIX;
       const maxTexto = MAX_EMBED_DESCRIPTION - suffix.length;
-      const texto = respuesta.length > maxTexto
-        ? respuesta.slice(0, maxTexto) + suffix
-        : respuesta;
+      const texto = respuesta.length > maxTexto ? respuesta.slice(0, maxTexto) + suffix : respuesta;
 
       const embed = new EmbedBuilder()
         .setAuthor({
@@ -249,18 +244,21 @@ const event = {
         userId: message.author?.id ?? null,
       }).catch(() => "es");
       const isRateLimit = err?.status === 429 || (err?.message ?? "").includes("429");
-      const errorMsg = lang === "en"
-        ? (isRateLimit
+      const errorMsg =
+        lang === "en"
+          ? isRateLimit
             ? "AI quota reached for now. Try again in a few minutes."
-            : "The AI failed to respond. Try again in a moment.")
-        : (isRateLimit
+            : "The AI failed to respond. Try again in a moment."
+          : isRateLimit
             ? "Se acabó la cuota de la IA por ahora. Prueba en unos minutos."
-            : "Falló la IA al responder. Intenta de nuevo en un momento.");
+            : "Falló la IA al responder. Intenta de nuevo en un momento.";
 
-      await message.reply({
-        content: errorMsg,
-        allowedMentions: SAFE_MENTIONS,
-      }).catch(() => {});
+      await message
+        .reply({
+          content: errorMsg,
+          allowedMentions: SAFE_MENTIONS,
+        })
+        .catch(() => {});
     }
   },
 };

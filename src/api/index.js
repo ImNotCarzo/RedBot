@@ -1,11 +1,5 @@
 const http = require("http");
-const {
-  RATE_MAX,
-  PUBLIC_BROWSER_ROUTES,
-  state,
-  setApiContext,
-  clearAllStores,
-} = require("./context");
+const { RATE_MAX, PUBLIC_BROWSER_ROUTES, state, setApiContext, clearAllStores } = require("./context");
 const {
   checkRate,
   json,
@@ -70,7 +64,8 @@ async function handleRequest(req, res) {
   const isDownloadResolve = pathname === "/api/download/resolve";
   const isDownloadFile = pathname === "/api/download/file";
   const isLogoutRoute = pathname === "/auth/logout" || pathname === "/api/auth/logout";
-  const isSessionRoute = isTicketRoute || isDashboardGuildRoute || pathname === "/api/auth/me" || pathname === "/api/dashboard/guilds";
+  const isSessionRoute =
+    isTicketRoute || isDashboardGuildRoute || pathname === "/api/auth/me" || pathname === "/api/dashboard/guilds";
 
   if ((isTicketRoute || isDashboardGuildRoute) && !["GET", "POST", "PUT"].includes(req.method)) {
     return json(res, 405, { error: "Method not allowed" });
@@ -84,7 +79,14 @@ async function handleRequest(req, res) {
   if (isLogoutRoute && req.method !== "POST") {
     return json(res, 405, { error: "Method not allowed" });
   }
-  if (!isTicketRoute && !isDashboardGuildRoute && !isDownloadResolve && !isDownloadFile && !isLogoutRoute && req.method !== "GET") {
+  if (
+    !isTicketRoute &&
+    !isDashboardGuildRoute &&
+    !isDownloadResolve &&
+    !isDownloadFile &&
+    !isLogoutRoute &&
+    req.method !== "GET"
+  ) {
     return json(res, 405, { error: "Method not allowed" });
   }
 
@@ -93,9 +95,10 @@ async function handleRequest(req, res) {
   }
 
   // X-Forwarded-For solo se respeta con TRUST_PROXY=true (detras de un proxy que lo sobrescriba)
-  const ip = (state.apiConfig?.TRUST_PROXY ? req.headers["x-forwarded-for"]?.split(",")[0]?.trim() : null)
-    || req.socket?.remoteAddress
-    || "unknown";
+  const ip =
+    (state.apiConfig?.TRUST_PROXY ? req.headers["x-forwarded-for"]?.split(",")[0]?.trim() : null) ||
+    req.socket?.remoteAddress ||
+    "unknown";
   const { remaining, exceeded } = checkRate(ip);
   res.setHeader("X-RateLimit-Limit", String(RATE_MAX));
   res.setHeader("X-RateLimit-Remaining", String(remaining));

@@ -213,9 +213,10 @@ function evaluateAdapter({ log = null } = {}) {
     'Se perdió el bypass de parseo propio para "dmall" en src/adapter.js'
   );
 
-  const mapDelta = explicitBeforeCount !== null
-    ? `mapa ${explicitBeforeCount}->${explicitAfterCount} (-${explicitBeforeCount - explicitAfterCount} redundantes)`
-    : `mapa ${explicitAfterCount} entradas`;
+  const mapDelta =
+    explicitBeforeCount !== null
+      ? `mapa ${explicitBeforeCount}->${explicitAfterCount} (-${explicitBeforeCount - explicitAfterCount} redundantes)`
+      : `mapa ${explicitAfterCount} entradas`;
   const summary =
     `${comparisons.length}/${comparisons.length} tokens idénticos ${baselineStatus} ` +
     `(${prefixedCmds.length} comandos + ${aliasCount} alias), ${mapDelta}, guard de ambigüedad OK`;
@@ -249,10 +250,18 @@ if (require.main === module) {
   evaluateAdapter({
     log(report) {
       console.log(`=== Comparación Adapter 8a (${report.baselineStatus}) ===`);
-      console.log(`Entradas PREFIXED_TO_SLASH_MAP: ${report.explicitBeforeCount} -> ${report.explicitAfterCount} (-${report.explicitBeforeCount - report.explicitAfterCount} podadas)`);
-      console.log(`Comandos: ${report.prefixedCount} nombres + ${report.aliasCount} alias = ${report.totalTokens} tokens`);
-      console.log(`Desglose comandos: ${report.explicitKept} en mapa (4 ambiguos + 39 renombrados), ${report.prunedToFallback} podados->sufijo, ${report.alreadyFallback} ya sufijo`);
-      console.log(`Tokens comparados: ${report.totalTokens}/${report.totalTokens} idénticos | Diffs: ${report.diffs} | Irresolubles: 0 | Colisiones: 0`);
+      console.log(
+        `Entradas PREFIXED_TO_SLASH_MAP: ${report.explicitBeforeCount} -> ${report.explicitAfterCount} (-${report.explicitBeforeCount - report.explicitAfterCount} podadas)`
+      );
+      console.log(
+        `Comandos: ${report.prefixedCount} nombres + ${report.aliasCount} alias = ${report.totalTokens} tokens`
+      );
+      console.log(
+        `Desglose comandos: ${report.explicitKept} en mapa (4 ambiguos + 39 renombrados), ${report.prunedToFallback} podados->sufijo, ${report.alreadyFallback} ya sufijo`
+      );
+      console.log(
+        `Tokens comparados: ${report.totalTokens}/${report.totalTokens} idénticos | Diffs: ${report.diffs} | Irresolubles: 0 | Colisiones: 0`
+      );
       for (const s of report.syntheticResults) {
         console.log(`[PASS guard sintético] +${s.addedSlashKey} -> "${s.message}"`);
       }

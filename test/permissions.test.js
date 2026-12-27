@@ -35,10 +35,7 @@ test("roleHierarchyCheck valida contexto, rol gestionado, @everyone y jerarquia"
     roleHierarchyCheck(ctx, { id: "r1", position: 1, managed: true }),
     "Ese rol lo gestiona un bot o integración y Discord no deja editarlo."
   );
-  assert.equal(
-    roleHierarchyCheck(ctx, { id: "g1", position: 1, managed: false }),
-    "No puedo editar el rol @everyone"
-  );
+  assert.equal(roleHierarchyCheck(ctx, { id: "g1", position: 1, managed: false }), "No puedo editar el rol @everyone");
   assert.equal(
     roleHierarchyCheck(ctx, { id: "r1", position: 10, managed: false }),
     "No puedo tocar ese rol: está igual o por encima de mi rol más alto."
@@ -53,7 +50,11 @@ test("roleHierarchyCheck valida contexto, rol gestionado, @everyone y jerarquia"
 test("roleHierarchyCheck permite al dueño saltar la jerarquia de usuario y resuelve el bot por cache", () => {
   const ctx = makeCtx({
     member: { id: "owner1", roles: { highest: { position: 1 } } },
-    guild: { id: "g1", ownerId: "owner1", members: { me: null, cache: new Map([["bot1", { roles: { highest: { position: 10 } } }]]) } },
+    guild: {
+      id: "g1",
+      ownerId: "owner1",
+      members: { me: null, cache: new Map([["bot1", { roles: { highest: { position: 10 } } }]]) },
+    },
   });
   assert.equal(roleHierarchyCheck(ctx, { id: "r1", position: 6, managed: false }), null);
 
@@ -63,7 +64,10 @@ test("roleHierarchyCheck permite al dueño saltar la jerarquia de usuario y resu
     client: null,
     bot: null,
   });
-  assert.equal(roleHierarchyCheck(ctxNoBot, { id: "r1", position: 0, managed: false }), "No puedo tocar ese rol: está igual o por encima de mi rol más alto.");
+  assert.equal(
+    roleHierarchyCheck(ctxNoBot, { id: "r1", position: 0, managed: false }),
+    "No puedo tocar ese rol: está igual o por encima de mi rol más alto."
+  );
 });
 
 test("canManageMemberByHierarchy aplica jerarquia de moderacion y excepcion de dueño", () => {
@@ -72,7 +76,10 @@ test("canManageMemberByHierarchy aplica jerarquia de moderacion y excepcion de d
   assert.equal(canManageMemberByHierarchy(ctx, target(4)), true);
   assert.equal(canManageMemberByHierarchy(ctx, target(5)), false);
   assert.equal(canManageMemberByHierarchy(ctx, target(9)), false);
-  assert.equal(canManageMemberByHierarchy({ ...ctx, member: { id: "owner1", roles: { highest: { position: 1 } } } }, target(9)), true);
+  assert.equal(
+    canManageMemberByHierarchy({ ...ctx, member: { id: "owner1", roles: { highest: { position: 1 } } } }, target(9)),
+    true
+  );
   assert.equal(canManageMemberByHierarchy({ guild: ctx.guild, member: null }, target(1)), false);
   assert.equal(canManageMemberByHierarchy(ctx, { roles: {} }), false);
 });
@@ -82,7 +89,10 @@ test("isOwnerOrHasAnyPermission comprueba dueño, permisos de miembro y memberPe
   const perms = [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageGuild];
   assert.equal(isOwnerOrHasAnyPermission(ctx, perms), false);
   assert.equal(
-    isOwnerOrHasAnyPermission({ ...ctx, member: { ...ctx.member, permissions: { has: (p) => p === PermissionFlagsBits.ManageGuild } } }, perms),
+    isOwnerOrHasAnyPermission(
+      { ...ctx, member: { ...ctx.member, permissions: { has: (p) => p === PermissionFlagsBits.ManageGuild } } },
+      perms
+    ),
     true
   );
   assert.equal(
@@ -90,7 +100,14 @@ test("isOwnerOrHasAnyPermission comprueba dueño, permisos de miembro y memberPe
     true
   );
   assert.equal(
-    isOwnerOrHasAnyPermission({ guild: ctx.guild, member: { id: "u2" }, memberPermissions: { has: (p) => p === PermissionFlagsBits.Administrator } }, [PermissionFlagsBits.Administrator]),
+    isOwnerOrHasAnyPermission(
+      {
+        guild: ctx.guild,
+        member: { id: "u2" },
+        memberPermissions: { has: (p) => p === PermissionFlagsBits.Administrator },
+      },
+      [PermissionFlagsBits.Administrator]
+    ),
     true
   );
   assert.equal(isOwnerOrHasAnyPermission({ guild: ctx.guild, member: null }, perms), false);
@@ -109,13 +126,7 @@ test("isTicketStaff reconoce ManageChannels, rol de soporte y APIGuildMember", (
   );
   assert.equal(isTicketStaff({ member: { permissions: { has: () => false }, roles: [] } }, cfg), false);
   assert.equal(isTicketStaff({ member: { permissions: { has: () => false } } }, null), false);
-  assert.equal(
-    isTicketStaff(
-      { member: { roles: ["support1"] }, memberPermissions: { has: () => false } },
-      cfg
-    ),
-    true
-  );
+  assert.equal(isTicketStaff({ member: { roles: ["support1"] }, memberPermissions: { has: () => false } }, cfg), true);
   assert.equal(
     isTicketStaff(
       { member: { roles: [] }, memberPermissions: { has: (p) => p === PermissionFlagsBits.ManageChannels } },

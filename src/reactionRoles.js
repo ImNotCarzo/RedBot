@@ -37,7 +37,9 @@ function scheduleTempRoleExpiry(client, guildId, userId, roleId, expiresAt) {
   scheduleLongTimeout(tempRoleTimers, key, targetMs, async () => {
     try {
       if (isDbReady()) {
-        const doc = await TempRole.findOne({ guildId, userId, roleId }).lean().catch(() => null);
+        const doc = await TempRole.findOne({ guildId, userId, roleId })
+          .lean()
+          .catch(() => null);
         if (!doc) return;
         const docMs = new Date(doc.expiresAt).getTime();
         if (Number.isFinite(docMs) && docMs > Date.now() + 2000) {
@@ -46,7 +48,7 @@ function scheduleTempRoleExpiry(client, guildId, userId, roleId, expiresAt) {
         }
       }
 
-      const guild = client.guilds?.cache?.get(guildId) ?? await client.guilds?.fetch?.(guildId).catch(() => null);
+      const guild = client.guilds?.cache?.get(guildId) ?? (await client.guilds?.fetch?.(guildId).catch(() => null));
       if (guild) {
         const member = await guild.members.fetch(userId).catch(() => null);
         if (member?.roles?.cache?.has(roleId)) {
@@ -77,7 +79,9 @@ async function grantTempRole({ client, guild, member, role, durationMs, source =
 
 async function restoreTempRoles(client) {
   if (!isDbReady()) return;
-  const rows = await TempRole.find().lean().catch(() => []);
+  const rows = await TempRole.find()
+    .lean()
+    .catch(() => []);
   for (const r of rows) {
     scheduleTempRoleExpiry(client, r.guildId, r.userId, r.roleId, r.expiresAt);
   }
@@ -122,8 +126,9 @@ function resolvePanelColor(panel) {
 
 function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {}) {
   const panelColor = resolvePanelColor(panel);
-  const builder = new ComponentsV2Builder({ color: panelColor })
-    .addText(`${V2Text.heading(panel.title || "Roles", 3, 200)}${panel.description ? `\n${panel.description}` : ""}`);
+  const builder = new ComponentsV2Builder({ color: panelColor }).addText(
+    `${V2Text.heading(panel.title || "Roles", 3, 200)}${panel.description ? `\n${panel.description}` : ""}`
+  );
 
   if (panel.entries?.length) {
     builder.addSeparator("small");
@@ -135,9 +140,7 @@ function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {})
         customId: `rr_sel:${panel.panelId}`,
         placeholder: "Selecciona un rol...",
         options: panel.entries.slice(0, 25).map((entry) => {
-          const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji)
-            ? entry.emoji
-            : null;
+          const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji) ? entry.emoji : null;
           return {
             label: V2Text.clip(entry.label || "Rol", 100),
             value: entry.key,
@@ -150,9 +153,7 @@ function buildReactionRolePanelPayload(panel, { omitButtonEmojis = false } = {})
         const chunk = panel.entries.slice(i, i + 5);
         builder.addSpacer("small").addButtonsRow(
           chunk.map((entry) => {
-            const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji)
-              ? entry.emoji
-              : null;
+            const safeEmoji = !omitButtonEmojis && entry.emoji && isValidMenuEmoji(entry.emoji) ? entry.emoji : null;
             return {
               customId: `rr:${panel.panelId}:${entry.key}`,
               ...(safeEmoji ? { emoji: safeEmoji } : {}),
@@ -181,9 +182,11 @@ function resolveGuildRoleByToken(token, guild) {
 
   const lower = clean.toLowerCase();
   const roles = [...guild.roles.cache.values()].filter((r) => r.id !== guild.id && !r.managed);
-  return roles.find((r) => r.name?.toLowerCase() === lower)
-    ?? roles.find((r) => r.name?.toLowerCase().includes(lower))
-    ?? null;
+  return (
+    roles.find((r) => r.name?.toLowerCase() === lower) ??
+    roles.find((r) => r.name?.toLowerCase().includes(lower)) ??
+    null
+  );
 }
 
 function parseBulkReactionRolesText(rawText, guild) {
@@ -203,7 +206,10 @@ function parseBulkReactionRolesText(rawText, guild) {
     let label = null;
 
     if (line.includes("|")) {
-      const parts = line.split("|").map((p) => p.trim()).filter((p) => p.length > 0);
+      const parts = line
+        .split("|")
+        .map((p) => p.trim())
+        .filter((p) => p.length > 0);
       if (parts.length >= 2 && isValidMenuEmoji(parts[0]) && !/^\d{17,22}$/.test(parts[0])) {
         emoji = parts[0];
         role = resolveGuildRoleByToken(parts[1], guild);
@@ -326,7 +332,7 @@ function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, 
   const channelLabel = panel?.channelId ? `<#${panel.channelId}>` : V2Text.code("-");
   const modeLabel = panel?.mode || "normal";
   const displayType = panel?.displayType === "select" ? "select" : "buttons";
-  const styleLabel = displayType === "select" ? (isEn ? "Menu" : "Menú") : (isEn ? "Buttons" : "Botones");
+  const styleLabel = displayType === "select" ? (isEn ? "Menu" : "Menú") : isEn ? "Buttons" : "Botones";
   const colorLabel = resolvePanelColor(panel).toUpperCase();
 
   const builder = new ComponentsV2Builder({ color: resolvePanelColor(panel) })
@@ -369,32 +375,42 @@ function buildReactionRoleBuilderCard({ guild, panel, lang = "es", view = null, 
         maxValues: 10,
       })
       .addSpacer("small")
-      .addButtonsRow([
-        { customId: view.id("bulk"), label: isEn ? "Bulk add" : "Carga rápida", style: "primary" },
-        {
-          customId: view.id("toggledisplay"),
-          label: displayType === "select" ? (isEn ? "Style: Menu" : "Estilo: Menú") : (isEn ? "Style: Buttons" : "Estilo: Botones"),
-          style: "secondary",
-        },
-        { customId: view.id("panelcolor"), label: isEn ? "Color" : "Color", style: "secondary" },
-        {
-          customId: view.id("publish"),
-          label: isEn ? "Publish panel" : "Publicar panel",
-          style: "success",
-          disabled: entries.length === 0,
-        },
-        {
-          customId: view.id("clear"),
-          label: isEn ? "Clear roles" : "Vaciar",
-          style: "danger",
-          disabled: entries.length === 0,
-        },
-        {
-          label: isEn ? "Web Dashboard" : "Dashboard web",
-          style: "link",
-          url: `https://redbot.me/dashboard?tab=reaction-roles&guild=${guild.id}&panel=${encodeURIComponent(panel.panelId)}`,
-        },
-      ], { autoWrap: true });
+      .addButtonsRow(
+        [
+          { customId: view.id("bulk"), label: isEn ? "Bulk add" : "Carga rápida", style: "primary" },
+          {
+            customId: view.id("toggledisplay"),
+            label:
+              displayType === "select"
+                ? isEn
+                  ? "Style: Menu"
+                  : "Estilo: Menú"
+                : isEn
+                  ? "Style: Buttons"
+                  : "Estilo: Botones",
+            style: "secondary",
+          },
+          { customId: view.id("panelcolor"), label: isEn ? "Color" : "Color", style: "secondary" },
+          {
+            customId: view.id("publish"),
+            label: isEn ? "Publish panel" : "Publicar panel",
+            style: "success",
+            disabled: entries.length === 0,
+          },
+          {
+            customId: view.id("clear"),
+            label: isEn ? "Clear roles" : "Vaciar",
+            style: "danger",
+            disabled: entries.length === 0,
+          },
+          {
+            label: isEn ? "Web Dashboard" : "Dashboard web",
+            style: "link",
+            url: `https://redbot.me/dashboard?tab=reaction-roles&guild=${guild.id}&panel=${encodeURIComponent(panel.panelId)}`,
+          },
+        ],
+        { autoWrap: true }
+      );
   }
 
   builder._i18nLang = lang;
@@ -454,7 +470,14 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
     onEnd: "static",
     state: { panel: snapshotPanel(initialPanel), lang, notice },
     render: ({ state, view: activeView, isEnded }) =>
-      buildReactionRoleBuilderCard({ guild, panel: state.panel, lang: state.lang, view: activeView, isEnded, notice: state.notice }),
+      buildReactionRoleBuilderCard({
+        guild,
+        panel: state.panel,
+        lang: state.lang,
+        view: activeView,
+        isEnded,
+        notice: state.notice,
+      }),
     renderStatic: ({ state }) =>
       buildReactionRoleBuilderCard({ guild, panel: state.panel, lang: state.lang, isEnded: true }),
     actions: {
@@ -490,11 +513,14 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
         }
 
         if (added > 0) await doc.save();
-        const nextNotice = added > 0
-          ? (isEn
+        const nextNotice =
+          added > 0
+            ? isEn
               ? `Added ${added} role(s)${skipped ? ` (${skipped} skipped)` : ""}.`
-              : `Se añadieron ${added} rol(es)${skipped ? ` (${skipped} omitidos)` : ""}.`)
-          : (isEn ? "No eligible roles were added (duplicates or hierarchy limit)." : "No se añadió ningún rol válido (duplicados o límite de jerarquía).");
+              : `Se añadieron ${added} rol(es)${skipped ? ` (${skipped} omitidos)` : ""}.`
+            : isEn
+              ? "No eligible roles were added (duplicates or hierarchy limit)."
+              : "No se añadió ningún rol válido (duplicados o límite de jerarquía).";
         if (!added && interaction) {
           await interaction.reply({ content: nextNotice, flags: MessageFlags.Ephemeral }).catch(() => {});
           return false;
@@ -562,42 +588,50 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
       publish: async ({ interaction, view: activeView }) => {
         const doc = await ReactionRolePanel.findOne({ guildId: guild.id, panelId: initialPanel.panelId });
         if (!doc?.entries?.length) {
-          await interaction.reply({
-            content: isEn ? "Add at least one role first." : "Añade al menos un rol al panel antes de publicarlo",
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => {});
+          await interaction
+            .reply({
+              content: isEn ? "Add at least one role first." : "Añade al menos un rol al panel antes de publicarlo",
+              flags: MessageFlags.Ephemeral,
+            })
+            .catch(() => {});
           return false;
         }
         const targetCh =
           guild.channels.cache.get(doc.channelId) ??
-          await guild.channels.fetch(doc.channelId).catch(() => null) ??
+          (await guild.channels.fetch(doc.channelId).catch(() => null)) ??
           ctx.channel;
         if (!targetCh?.isTextBased?.()) {
-          await interaction.reply({
-            content: isEn ? "Invalid channel." : "Canal inválido",
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => {});
+          await interaction
+            .reply({
+              content: isEn ? "Invalid channel." : "Canal inválido",
+              flags: MessageFlags.Ephemeral,
+            })
+            .catch(() => {});
           return false;
         }
         await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
         try {
           const { strippedEmojis } = await publishReactionRolePanel(doc, targetCh);
           const confirmMsg = strippedEmojis
-            ? (isEn
-                ? `Panel \`${doc.panelId}\` published in ${targetCh} (incompatible button emojis omitted).`
-                : `Panel \`${doc.panelId}\` publicado en ${targetCh} (sin emojis incompatibles en los botones).`)
-            : (isEn
-                ? `Panel \`${doc.panelId}\` published in ${targetCh}`
-                : `Panel \`${doc.panelId}\` publicado en ${targetCh}`);
+            ? isEn
+              ? `Panel \`${doc.panelId}\` published in ${targetCh} (incompatible button emojis omitted).`
+              : `Panel \`${doc.panelId}\` publicado en ${targetCh} (sin emojis incompatibles en los botones).`
+            : isEn
+              ? `Panel \`${doc.panelId}\` published in ${targetCh}`
+              : `Panel \`${doc.panelId}\` publicado en ${targetCh}`;
           await interaction.editReply({ content: confirmMsg }).catch(() => {});
           activeView.setState({ panel: snapshotPanel(doc), notice: confirmMsg });
           if (activeView.message?.editable) {
             await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
           }
         } catch {
-          await interaction.editReply({
-            content: isEn ? "Could not publish the panel in that channel (check my permissions)." : "No pude publicar el panel en ese canal (revisa mis permisos).",
-          }).catch(() => {});
+          await interaction
+            .editReply({
+              content: isEn
+                ? "Could not publish the panel in that channel (check my permissions)."
+                : "No pude publicar el panel en ese canal (revisa mis permisos).",
+            })
+            .catch(() => {});
         }
         return false;
       },
@@ -606,9 +640,14 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
         if (!doc) return false;
         doc.displayType = doc.displayType === "select" ? "buttons" : "select";
         await doc.save();
-        const nextNotice = doc.displayType === "select"
-          ? (isEn ? "Panel style changed to dropdown menu." : "Estilo del panel cambiado a menú desplegable.")
-          : (isEn ? "Panel style changed to buttons." : "Estilo del panel cambiado a botones.");
+        const nextNotice =
+          doc.displayType === "select"
+            ? isEn
+              ? "Panel style changed to dropdown menu."
+              : "Estilo del panel cambiado a menú desplegable."
+            : isEn
+              ? "Panel style changed to buttons."
+              : "Estilo del panel cambiado a botones.";
         setState({ panel: snapshotPanel(doc), notice: nextNotice });
       },
       panelcolor: async ({ interaction, state, view: activeView }) => {
@@ -643,8 +682,12 @@ async function sendReactionRoleBuilderView(ctx, initialPanel, { notice = null } 
         await doc.save();
 
         const nextNotice = doc.color
-          ? (isEn ? `Panel color set to ${doc.color.toUpperCase()}.` : `Color del panel actualizado a ${doc.color.toUpperCase()}.`)
-          : (isEn ? "Panel color reset to default." : "Color del panel restablecido al predeterminado.");
+          ? isEn
+            ? `Panel color set to ${doc.color.toUpperCase()}.`
+            : `Color del panel actualizado a ${doc.color.toUpperCase()}.`
+          : isEn
+            ? "Panel color reset to default."
+            : "Color del panel restablecido al predeterminado.";
         activeView.setState({ panel: snapshotPanel(doc), notice: nextNotice });
         if (activeView.message?.editable) {
           await V2Adaptive.executeWithFallback(activeView, (p) => activeView.message.edit(p)).catch(() => {});
@@ -739,7 +782,9 @@ async function handleEmojiReactionRole(bot, reaction, user, isAdding) {
     if (reaction.partial) await reaction.fetch().catch(() => {});
     const message = reaction.message;
     if (message?.partial) await message.fetch().catch(() => {});
-    const panel = await ReactionRolePanel.findOne({ messageId: message.id }).lean().catch(() => null);
+    const panel = await ReactionRolePanel.findOne({ messageId: message.id })
+      .lean()
+      .catch(() => null);
     if (!panel?.entries?.length) return;
 
     const emojiStr = normalizeEmojiKey(reaction.emoji);

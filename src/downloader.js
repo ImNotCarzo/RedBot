@@ -10,8 +10,10 @@ const MAX_HTML_BYTES = 1024 * 1024;
 const MAX_SSR_HTML_BYTES = 5 * 1024 * 1024;
 
 const DISCORD_BOT_UA = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)";
-const BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-const MOBILE_SAFARI_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const MOBILE_SAFARI_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1";
 const ANDROID_UA = "com.google.android.youtube/20.03.32 (Linux; U; Android 14) gzip";
 const DOWNLOAD_CONCURRENCY = 4;
 
@@ -161,9 +163,7 @@ async function extractYouTube(url) {
   if (!videoId) return null;
 
   try {
-    const visitorData =
-      (await fetchVisitorDataFromInnertube()) ||
-      (await fetchVisitorDataFromEmbed(videoId));
+    const visitorData = (await fetchVisitorDataFromInnertube()) || (await fetchVisitorDataFromEmbed(videoId));
 
     if (visitorData) {
       const res = await fetchWithTimeout(
@@ -574,8 +574,8 @@ function extractFacebookVideoId(rawUrl, html = "") {
     const parsed = new URL(rawUrl);
     const vParam = parsed.searchParams.get("v");
     if (vParam && /^\d+$/.test(vParam)) return vParam;
-    const pMatch = parsed.pathname.match(/\/(?:reel|watch|shorts)\/(\d+)/i)
-      || parsed.pathname.match(/\/videos\/(?:[^/]+\/)?(\d+)/i);
+    const pMatch =
+      parsed.pathname.match(/\/(?:reel|watch|shorts)\/(\d+)/i) || parsed.pathname.match(/\/videos\/(?:[^/]+\/)?(\d+)/i);
     if (pMatch?.[1]) return pMatch[1];
   } catch {}
 
@@ -589,10 +589,12 @@ function extractFacebookVideoId(rawUrl, html = "") {
   return null;
 }
 
-const FB_HD_REGEXES = ["browser_native_hd_url", "playable_url_quality_hd", "hd_src_no_ratelimit", "hd_src"].flatMap((key) => [
-  new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"),
-  new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"),
-]);
+const FB_HD_REGEXES = ["browser_native_hd_url", "playable_url_quality_hd", "hd_src_no_ratelimit", "hd_src"].flatMap(
+  (key) => [
+    new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"),
+    new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"),
+  ]
+);
 const FB_SD_REGEXES = ["browser_native_sd_url", "playable_url", "sd_src_no_ratelimit", "sd_src"].flatMap((key) => [
   new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)+)"`, "g"),
   new RegExp(`&quot;${key}&quot;\\s*:\\s*&quot;((?:(?!&quot;).)+)&quot;`, "g"),
@@ -615,7 +617,9 @@ function parseFacebookHtml(html, originalUrl) {
   };
 
   for (const re of FB_HD_REGEXES) pushMatches(re, hdCandidates);
-  for (const m of html.matchAll(/"progressive_url"\s*:\s*"((?:[^"\\]|\\.)+)"[^}]{0,220}?"metadata"\s*:\s*\{[^}]*?"quality"\s*:\s*"([^"]+)"/g)) {
+  for (const m of html.matchAll(
+    /"progressive_url"\s*:\s*"((?:[^"\\]|\\.)+)"[^}]{0,220}?"metadata"\s*:\s*\{[^}]*?"quality"\s*:\s*"([^"]+)"/g
+  )) {
     const normalized = normalizeMediaUrl(m[1]);
     if (!normalized) continue;
     if (/hd/i.test(m[2])) {
@@ -627,7 +631,10 @@ function parseFacebookHtml(html, originalUrl) {
 
   for (const re of FB_SD_REGEXES) pushMatches(re, sdCandidates);
   pushMatches(/"progressive_url"\s*:\s*"((?:[^"\\]|\\.)+)"/g, sdCandidates);
-  pushMatches(/data-store=["'][^"']*?(?:"src"|&quot;src&quot;)\s*(?::|&quot;:&quot;)\s*["']?([^"'&]*fbcdn\.net[^"'&]+)/gi, sdCandidates);
+  pushMatches(
+    /data-store=["'][^"']*?(?:"src"|&quot;src&quot;)\s*(?::|&quot;:&quot;)\s*["']?([^"'&]*fbcdn\.net[^"'&]+)/gi,
+    sdCandidates
+  );
 
   const ogVideo = extractMetaTag(html, "og:video:secure_url") || extractMetaTag(html, "og:video");
   if (ogVideo) {
@@ -657,7 +664,9 @@ function parseFacebookHtml(html, originalUrl) {
     html.match(/"owner"\s*:\s*\{[^}]*?"name"\s*:\s*"((?:[^"\\]|\\.)+)"/);
   const author = ownerMatch ? safeDecodeJsonString(ownerMatch[1]) : "Facebook";
 
-  const thumbMatch = html.match(/"preferred_thumbnail"\s*:\s*\{[^}]*?"image"\s*:\s*\{[^}]*?"uri"\s*:\s*"((?:[^"\\]|\\.)+)"/);
+  const thumbMatch = html.match(
+    /"preferred_thumbnail"\s*:\s*\{[^}]*?"image"\s*:\s*\{[^}]*?"uri"\s*:\s*"((?:[^"\\]|\\.)+)"/
+  );
   const thumbnail =
     (thumbMatch ? normalizeMediaUrl(thumbMatch[1]) : null) ||
     normalizeMediaUrl(extractMetaTag(html, "og:image")) ||
@@ -755,7 +764,9 @@ async function extractFacebookViaFallbackApi(canonicalUrl, originalUrl) {
     if (!videoUrl) return null;
     await assertPublicUrl(videoUrl);
     if (hdUrl && hdUrl !== videoUrl) {
-      await assertPublicUrl(hdUrl).catch(() => { hdUrl = null; });
+      await assertPublicUrl(hdUrl).catch(() => {
+        hdUrl = null;
+      });
     }
 
     const thumbMatch = bodyHtml.match(/<img[^>]+src="(https:\/\/[^"]+)"/i);
@@ -795,7 +806,9 @@ async function extractFacebook(url) {
       try {
         await assertPublicUrl(out.meta.videoUrl);
         if (out.meta.hdVideoUrl) {
-          await assertPublicUrl(out.meta.hdVideoUrl).catch(() => { out.meta.hdVideoUrl = null; });
+          await assertPublicUrl(out.meta.hdVideoUrl).catch(() => {
+            out.meta.hdVideoUrl = null;
+          });
         }
         return out;
       } catch {
@@ -875,9 +888,10 @@ function collectPinterestData(node, ctx, depth = 0) {
       if (!mediaUrl) continue;
       if (/\.mp4(\?|$)/i.test(mediaUrl)) {
         const prioIdx = PIN_QUALITY_PRIORITY.indexOf(key.toUpperCase());
-        const score = (prioIdx >= 0 ? (PIN_QUALITY_PRIORITY.length - prioIdx) * 10_000 : 0)
-          + (Number(entry.height) || 0) * 10
-          + (Number(entry.width) || 0);
+        const score =
+          (prioIdx >= 0 ? (PIN_QUALITY_PRIORITY.length - prioIdx) * 10_000 : 0) +
+          (Number(entry.height) || 0) * 10 +
+          (Number(entry.width) || 0);
         ctx.mp4Candidates.push({
           url: mediaUrl,
           score,
@@ -897,7 +911,10 @@ function collectPinterestData(node, ctx, depth = 0) {
     }
   }
 
-  if (!ctx.title && (typeof node.grid_title === "string" || typeof node.title === "string" || typeof node.name === "string")) {
+  if (
+    !ctx.title &&
+    (typeof node.grid_title === "string" || typeof node.title === "string" || typeof node.name === "string")
+  ) {
     const cand = String(node.grid_title || node.title || node.name || "").trim();
     if (cand && cand.length >= 2) ctx.title = cand;
   }
@@ -945,7 +962,9 @@ function parsePinterestHtml(html, originalUrl) {
   }
 
   // Fallback regex directo sobre v*.pinimg.com/*.mp4 dentro del HTML SSR
-  for (const m of html.matchAll(/https?:(?:\\\/\\\/|\/\/)[a-z0-9-]+\.pinimg\.com(?:\\\/|\/)videos[^\s"'<>]+?\.mp4(?:\?[^\s"'<>]*)?/gi)) {
+  for (const m of html.matchAll(
+    /https?:(?:\\\/\\\/|\/\/)[a-z0-9-]+\.pinimg\.com(?:\\\/|\/)videos[^\s"'<>]+?\.mp4(?:\?[^\s"'<>]*)?/gi
+  )) {
     const mediaUrl = normalizeMediaUrl(m[0]);
     if (!mediaUrl) continue;
     let score = 2000;
@@ -957,7 +976,9 @@ function parsePinterestHtml(html, originalUrl) {
     ctx.mp4Candidates.push({ url: mediaUrl, score, thumbnail: null, duration: null });
   }
 
-  for (const m of html.matchAll(/https?:(?:\\\/\\\/|\/\/)[a-z0-9-]+\.pinimg\.com(?:\\\/|\/)videos[^\s"'<>]+?\.m3u8(?:\?[^\s"'<>]*)?/gi)) {
+  for (const m of html.matchAll(
+    /https?:(?:\\\/\\\/|\/\/)[a-z0-9-]+\.pinimg\.com(?:\\\/|\/)videos[^\s"'<>]+?\.m3u8(?:\?[^\s"'<>]*)?/gi
+  )) {
     const hlsUrl = normalizeMediaUrl(m[0]);
     if (hlsUrl && !ctx.hlsUrls.includes(hlsUrl)) ctx.hlsUrls.push(hlsUrl);
   }
@@ -984,9 +1005,7 @@ function parsePinterestHtml(html, originalUrl) {
     null;
 
   const rawDur = ranked.find((x) => Number.isFinite(x.duration) && x.duration > 0)?.duration;
-  const durationSec = rawDur
-    ? Math.max(1, Math.round(rawDur > 1000 ? rawDur / 1000 : rawDur))
-    : null;
+  const durationSec = rawDur ? Math.max(1, Math.round(rawDur > 1000 ? rawDur / 1000 : rawDur)) : null;
 
   if (!ranked.length) {
     return {
@@ -1087,7 +1106,9 @@ async function extractPinterest(url) {
     try {
       await assertPublicUrl(parsedOut.meta.videoUrl);
       if (parsedOut.meta.hdVideoUrl) {
-        await assertPublicUrl(parsedOut.meta.hdVideoUrl).catch(() => { parsedOut.meta.hdVideoUrl = null; });
+        await assertPublicUrl(parsedOut.meta.hdVideoUrl).catch(() => {
+          parsedOut.meta.hdVideoUrl = null;
+        });
       }
       return parsedOut.meta;
     } catch {
@@ -1106,7 +1127,9 @@ async function extractPinterest(url) {
         if (second.meta?.videoUrl) {
           await assertPublicUrl(second.meta.videoUrl);
           if (second.meta.hdVideoUrl) {
-            await assertPublicUrl(second.meta.hdVideoUrl).catch(() => { second.meta.hdVideoUrl = null; });
+            await assertPublicUrl(second.meta.hdVideoUrl).catch(() => {
+              second.meta.hdVideoUrl = null;
+            });
           }
           return second.meta;
         }
@@ -1182,10 +1205,7 @@ async function extractOpenGraphVideo(fetchUrl, platformLabel = "Web", originalUr
       extractMetaTag(html, "twitter:title") ||
       `Video de ${platformLabel}`;
     const author = extractMetaTag(html, "og:site_name") || null;
-    const thumbnail =
-      extractMetaTag(html, "og:image") ||
-      extractMetaTag(html, "twitter:image") ||
-      null;
+    const thumbnail = extractMetaTag(html, "og:image") || extractMetaTag(html, "twitter:image") || null;
 
     return {
       platform: platformLabel,
@@ -1229,7 +1249,12 @@ async function resolveVideoMetadata(rawUrl) {
     return extractTikTok(rawUrl);
   }
 
-  if (isHost(host, "twitter.com") || isHost(host, "x.com") || isHost(host, "vxtwitter.com") || isHost(host, "fxtwitter.com")) {
+  if (
+    isHost(host, "twitter.com") ||
+    isHost(host, "x.com") ||
+    isHost(host, "vxtwitter.com") ||
+    isHost(host, "fxtwitter.com")
+  ) {
     return extractTwitter(rawUrl);
   }
 
@@ -1368,27 +1393,19 @@ async function downloadMeta(meta, maxBytes) {
 }
 
 function buildDownloadV2Payload(meta, downloadResult) {
-  const builder = new ComponentsV2Builder({ color: RED })
-    .addText(V2Text.subtext(meta.platform))
-    .addSpacer("small");
+  const builder = new ComponentsV2Builder({ color: RED }).addText(V2Text.subtext(meta.platform)).addSpacer("small");
 
   if (!downloadResult.tooLarge && downloadResult.buffer) {
     const fileName = "redbot_video.mp4";
-    builder
-      .addAttachment(downloadResult.buffer, { name: fileName })
-      .addGallery(`attachment://${fileName}`);
+    builder.addAttachment(downloadResult.buffer, { name: fileName }).addGallery(`attachment://${fileName}`);
   } else {
     const sizeMb = downloadResult.size
       ? `${(downloadResult.size / (1024 * 1024)).toFixed(1)} MB`
       : "más del límite permitido";
-    builder.addText(
-      `El video pesa **${sizeMb}** y supera el límite de subida directa de este servidor.`
-    );
+    builder.addText(`El video pesa **${sizeMb}** y supera el límite de subida directa de este servidor.`);
   }
 
-  builder
-    .addSpacer("small")
-    .addButton({ label: "Original", style: "link", url: meta.sourceUrl });
+  builder.addSpacer("small").addButton({ label: "Original", style: "link", url: meta.sourceUrl });
 
   return builder.toPayload({ allowedMentions: { repliedUser: false } });
 }

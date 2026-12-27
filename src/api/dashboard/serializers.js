@@ -1,5 +1,11 @@
 const { RED } = require("../../config");
-const { VALID_CARD_LAYOUTS, VALID_AVATAR_SHAPES, VALID_CARD_POSITIONS, DEFAULT_WELCOME_EMBED, DEFAULT_WELCOME_CARD } = require("./constants");
+const {
+  VALID_CARD_LAYOUTS,
+  VALID_AVATAR_SHAPES,
+  VALID_CARD_POSITIONS,
+  DEFAULT_WELCOME_EMBED,
+  DEFAULT_WELCOME_CARD,
+} = require("./constants");
 
 function sanitizeHexColor(raw, fallback) {
   const s = String(raw ?? "").trim();
@@ -35,12 +41,17 @@ function serializeWelcomeCard(raw, isWelcome = true) {
     enabled: Boolean(c.enabled),
     layout: VALID_CARD_LAYOUTS.has(c.layout) ? c.layout : "classic",
     avatarShape: VALID_AVATAR_SHAPES.has(c.avatarShape) ? c.avatarShape : "circle",
-    font: String(c.font || DEFAULT_WELCOME_CARD.font).trim().slice(0, 48) || DEFAULT_WELCOME_CARD.font,
+    font:
+      String(c.font || DEFAULT_WELCOME_CARD.font)
+        .trim()
+        .slice(0, 48) || DEFAULT_WELCOME_CARD.font,
     bgImage: String(c.bgImage ?? "").slice(0, 500),
     bgPreset: sanitizeSlug(c.bgPreset || "obsidian", 32) || "obsidian",
     bgColor: sanitizeHexColor(c.bgColor, DEFAULT_WELCOME_CARD.bgColor),
     overlayColor: sanitizeHexColor(c.overlayColor, DEFAULT_WELCOME_CARD.overlayColor),
-    overlayOpacity: Number.isFinite(Number(c.overlayOpacity)) ? Math.max(0, Math.min(90, Math.round(Number(c.overlayOpacity)))) : 25,
+    overlayOpacity: Number.isFinite(Number(c.overlayOpacity))
+      ? Math.max(0, Math.min(90, Math.round(Number(c.overlayOpacity))))
+      : 25,
     title: String(c.title ?? (isWelcome ? "WELCOME" : "GOODBYE")).slice(0, 40),
     subtitle: String(c.subtitle ?? "").slice(0, 100),
     titleColor: sanitizeHexColor(c.titleColor, DEFAULT_WELCOME_CARD.titleColor),
@@ -56,7 +67,11 @@ function serializeGreetingBlock(cfg, isWelcome = true) {
   const base = {
     enabled: Boolean(raw.enabled),
     channelId: raw.channelId ?? null,
-    message: raw.message || (isWelcome ? "¡Bienvenido {user} a **{server}**! Contigo somos {memberCount}." : "**{user.tag}** ha salido de **{server}**."),
+    message:
+      raw.message ||
+      (isWelcome
+        ? "¡Bienvenido {user} a **{server}**! Contigo somos {memberCount}."
+        : "**{user.tag}** ha salido de **{server}**."),
     templateName: raw.templateName ?? null,
     embed: serializeWelcomeEmbed(raw.embed),
     card: serializeWelcomeCard(raw.card, isWelcome),
@@ -70,8 +85,12 @@ function serializeGreetingBlock(cfg, isWelcome = true) {
 
 function parseGreetingEmbedPatch(raw, prefix) {
   if (!raw || typeof raw !== "object") return { ok: true, patch: {} };
-  const thumb = String(raw.thumbnail ?? "").trim().slice(0, 500);
-  const img = String(raw.image ?? "").trim().slice(0, 500);
+  const thumb = String(raw.thumbnail ?? "")
+    .trim()
+    .slice(0, 500);
+  const img = String(raw.image ?? "")
+    .trim()
+    .slice(0, 500);
   if (!isValidTemplateMediaUrl(thumb) || !isValidTemplateMediaUrl(img)) {
     return { ok: false, error: "Image and thumbnail URLs must start with http:// or https://." };
   }
@@ -80,8 +99,14 @@ function parseGreetingEmbedPatch(raw, prefix) {
         .slice(0, 6)
         .filter((f) => f && (String(f.name ?? "").trim() || String(f.value ?? "").trim()))
         .map((f) => ({
-          name: String(f.name ?? "").trim().slice(0, 256) || "\u200b",
-          value: String(f.value ?? "").trim().slice(0, 1024) || "\u200b",
+          name:
+            String(f.name ?? "")
+              .trim()
+              .slice(0, 256) || "\u200b",
+          value:
+            String(f.value ?? "")
+              .trim()
+              .slice(0, 1024) || "\u200b",
           inline: Boolean(f.inline),
         }))
     : [];
@@ -91,12 +116,20 @@ function parseGreetingEmbedPatch(raw, prefix) {
       [`${prefix}.embed`]: {
         enabled: Boolean(raw.enabled),
         color: sanitizeHexColor(raw.color, DEFAULT_WELCOME_EMBED.color),
-        authorName: String(raw.authorName ?? "").trim().slice(0, 256),
-        title: String(raw.title ?? "").trim().slice(0, 256),
-        description: String(raw.description ?? "").trim().slice(0, 4000),
+        authorName: String(raw.authorName ?? "")
+          .trim()
+          .slice(0, 256),
+        title: String(raw.title ?? "")
+          .trim()
+          .slice(0, 256),
+        description: String(raw.description ?? "")
+          .trim()
+          .slice(0, 4000),
         thumbnail: thumb,
         image: img,
-        footer: String(raw.footer ?? "").trim().slice(0, 2048),
+        footer: String(raw.footer ?? "")
+          .trim()
+          .slice(0, 2048),
         timestamp: Boolean(raw.timestamp),
         fields,
       },
@@ -106,7 +139,9 @@ function parseGreetingEmbedPatch(raw, prefix) {
 
 function parseGreetingCardPatch(raw, prefix, isWelcome) {
   if (!raw || typeof raw !== "object") return { ok: true, patch: {} };
-  const bgImage = String(raw.bgImage ?? "").trim().slice(0, 500);
+  const bgImage = String(raw.bgImage ?? "")
+    .trim()
+    .slice(0, 500);
   if (bgImage && !isValidTemplateMediaUrl(bgImage)) {
     return { ok: false, error: "Image and thumbnail URLs must start with http:// or https://." };
   }
@@ -219,5 +254,19 @@ function serializeStickyMessage(doc) {
   };
 }
 
-
-module.exports = { sanitizeHexColor, serializeWelcomeEmbed, serializeWelcomeCard, serializeGreetingBlock, parseGreetingEmbedPatch, parseGreetingCardPatch, isValidTemplateMediaUrl, sanitizeSlug, serializePanel, serializeTemplate, serializeCustomCommand, serializeSocialFeed, serializeAutoTimer, serializeStickyMessage };
+module.exports = {
+  sanitizeHexColor,
+  serializeWelcomeEmbed,
+  serializeWelcomeCard,
+  serializeGreetingBlock,
+  parseGreetingEmbedPatch,
+  parseGreetingCardPatch,
+  isValidTemplateMediaUrl,
+  sanitizeSlug,
+  serializePanel,
+  serializeTemplate,
+  serializeCustomCommand,
+  serializeSocialFeed,
+  serializeAutoTimer,
+  serializeStickyMessage,
+};

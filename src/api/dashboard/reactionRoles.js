@@ -84,14 +84,17 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
         return json(res, 400, { error: `Invalid emoji: ${rawEmoji}` });
       }
 
-      const rawKey = typeof raw.key === "string" && /^[a-zA-Z0-9_-]{1,40}$/.test(raw.key)
-        ? raw.key
-        : `r_${Date.now().toString(36)}_${i}`;
+      const rawKey =
+        typeof raw.key === "string" && /^[a-zA-Z0-9_-]{1,40}$/.test(raw.key)
+          ? raw.key
+          : `r_${Date.now().toString(36)}_${i}`;
 
       cleanEntries.push({
         key: rawKey,
         emoji: rawEmoji || null,
-        label: String(raw.label || check.role.name || "Rol").trim().slice(0, 80),
+        label: String(raw.label || check.role.name || "Rol")
+          .trim()
+          .slice(0, 80),
         roleId: check.role.id,
       });
     }
@@ -109,8 +112,13 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
       {
         $set: {
           channelId,
-          title: String(body.title || `Roles: ${panelId}`).trim().slice(0, 200) || `Roles: ${panelId}`,
-          description: String(body.description ?? "").trim().slice(0, 2000),
+          title:
+            String(body.title || `Roles: ${panelId}`)
+              .trim()
+              .slice(0, 200) || `Roles: ${panelId}`,
+          description: String(body.description ?? "")
+            .trim()
+            .slice(0, 2000),
           color,
           displayType,
           mode,
@@ -129,14 +137,10 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
       const targetCh = await getTextChannel(guild, body.channelId || panel.channelId);
       if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
 
-      const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId))
-        ? String(body.messageId)
-        : null;
+      const editMessageId =
+        body.messageId && /^\d{17,22}$/.test(String(body.messageId)) ? String(body.messageId) : null;
       try {
-        const [guildLang, accentColor] = await Promise.all([
-          getLang(guildId),
-          getBotColorInt(guildId),
-        ]);
+        const [guildLang, accentColor] = await Promise.all([getLang(guildId), getBotColorInt(guildId)]);
         const resPub = await runWithGuildContext({ lang: guildLang, accentColor }, () =>
           publishReactionRolePanel(panel, targetCh, { editMessageId })
         );
@@ -166,15 +170,10 @@ async function handleReactionRolesRoute(req, res, guild, session, itemId, action
 
     const targetCh = await getTextChannel(guild, body.channelId || panel.channelId);
     if (!targetCh) return json(res, 400, { error: "Invalid channelId" });
-    const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId))
-      ? String(body.messageId)
-      : null;
+    const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId)) ? String(body.messageId) : null;
 
     try {
-      const [guildLang, accentColor] = await Promise.all([
-        getLang(guildId),
-        getBotColorInt(guildId),
-      ]);
+      const [guildLang, accentColor] = await Promise.all([getLang(guildId), getBotColorInt(guildId)]);
       const resPub = await runWithGuildContext({ lang: guildLang, accentColor }, () =>
         publishReactionRolePanel(panel, targetCh, { editMessageId })
       );

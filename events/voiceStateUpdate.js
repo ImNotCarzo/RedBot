@@ -1,6 +1,10 @@
 const { ChannelType } = require("discord.js");
 const { dispatchAutoRules } = require("../src/automation");
-const { applyVoiceLinksForTransition, handleVoiceHubTransition, scheduleVoiceAutoStatusSync } = require("../src/channelsExtra");
+const {
+  applyVoiceLinksForTransition,
+  handleVoiceHubTransition,
+  scheduleVoiceAutoStatusSync,
+} = require("../src/channelsExtra");
 
 const data = {
   name: "voiceStateUpdate",

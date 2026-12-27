@@ -20,13 +20,10 @@ function buildWelcomeCard(lang, guild) {
   const langLabel = active === "en" ? "English (`en`)" : "Español (`es`)";
 
   return new ComponentsV2Builder({ color: RED })
-    .addSection(
-      [
-        V2Text.heading(t(active, "welcome.title"), 3, 200),
-        V2Text.subtext(guild?.name || "RedBot", 120),
-      ],
-      { thumbnail: guild?.client?.user?.displayAvatarURL?.({ size: 256 }), fallbackToText: true }
-    )
+    .addSection([V2Text.heading(t(active, "welcome.title"), 3, 200), V2Text.subtext(guild?.name || "RedBot", 120)], {
+      thumbnail: guild?.client?.user?.displayAvatarURL?.({ size: 256 }),
+      fallbackToText: true,
+    })
     .addSeparator("small")
     .addText(t(active, "welcome.desc"))
     .addFields([[t(active, "welcome.current"), langLabel]], false)
@@ -68,7 +65,10 @@ async function resolveInitialGuildLang(guild) {
 
   let inviterId = null;
   try {
-    if (guild.members?.me?.permissions?.has?.(PermissionFlagsBits.ViewAuditLog) && typeof guild.fetchAuditLogs === "function") {
+    if (
+      guild.members?.me?.permissions?.has?.(PermissionFlagsBits.ViewAuditLog) &&
+      typeof guild.fetchAuditLogs === "function"
+    ) {
       const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.BotAdd, limit: 3 });
       const botId = guild.client?.user?.id;
       const entry = logs?.entries?.find((e) => !botId || e.target?.id === botId);
@@ -128,10 +128,12 @@ const event = {
         try {
           const liveLang = await getLang(guild.id).catch(() => currentLang);
           if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-            await interaction.reply({
-              content: t(liveLang, "lang.no_perm"),
-              flags: MessageFlags.Ephemeral,
-            }).catch(() => {});
+            await interaction
+              .reply({
+                content: t(liveLang, "lang.no_perm"),
+                flags: MessageFlags.Ephemeral,
+              })
+              .catch(() => {});
             return;
           }
 

@@ -19,7 +19,9 @@ const data = {
     const sub = interaction.options?.getSubcommand?.(false);
     const focused = interaction.options?.getFocused?.(true);
     const fieldName = focused?.name;
-    const query = String(focused?.value ?? "").trim().toLowerCase();
+    const query = String(focused?.value ?? "")
+      .trim()
+      .toLowerCase();
 
     const results = [];
     try {
@@ -44,7 +46,9 @@ const data = {
         const list = await EmbedTemplate.find({ guildId }).select("name title").limit(50).lean();
         for (const item of list) {
           const name = String(item.name ?? "");
-          const title = String(item.title ?? "").replace(/\s+/g, " ").trim();
+          const title = String(item.title ?? "")
+            .replace(/\s+/g, " ")
+            .trim();
           if (!query || name.toLowerCase().includes(query) || title.toLowerCase().includes(query)) {
             results.push({
               name: (title ? `${name} — ${title.slice(0, 60)}` : name).slice(0, 100),
@@ -54,10 +58,15 @@ const data = {
           if (results.length >= 25) break;
         }
       } else if (sub === "timerremove" && fieldName === "id") {
-        const list = await AutoTimer.find({ guildId }).select("timerId intervalMs message templateName").limit(50).lean();
+        const list = await AutoTimer.find({ guildId })
+          .select("timerId intervalMs message templateName")
+          .limit(50)
+          .lean();
         for (const item of list) {
           const timerId = String(item.timerId ?? "");
-          const msg = String(item.message || item.templateName || "").replace(/\s+/g, " ").trim();
+          const msg = String(item.message || item.templateName || "")
+            .replace(/\s+/g, " ")
+            .trim();
           if (!query || timerId.toLowerCase().includes(query) || msg.toLowerCase().includes(query)) {
             const dur = formatDuration(item.intervalMs || 0);
             const snippet = msg ? ` — ${msg.slice(0, 50)}` : "";

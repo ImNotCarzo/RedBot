@@ -18,7 +18,9 @@ const event = {
     await sendWelcomeOrGoodbye(member, "welcome", inviteInfo).catch(() => {});
     await dispatchAutoRules("member_join", { guild: member.guild, member }).catch(() => {});
 
-    const config = await JoinRole.findOne({ guildId }).lean().catch(() => null);
+    const config = await JoinRole.findOne({ guildId })
+      .lean()
+      .catch(() => null);
     if (!config) return;
 
     if (config.ignoreBots && member.user.bot) return;
@@ -40,11 +42,21 @@ const event = {
 
     const me = await fetchBotMember(member.guild);
     if (!me?.permissions?.has("ManageRoles")) {
-      log.warn("Sin permisos para asignar rol automático", { event: "guildMemberAdd", guildId, userId, roleId: role.id });
+      log.warn("Sin permisos para asignar rol automático", {
+        event: "guildMemberAdd",
+        guildId,
+        userId,
+        roleId: role.id,
+      });
       return;
     }
     if (role.position >= me.roles.highest.position) {
-      log.warn("Rol automático por encima de la jerarquía del bot", { event: "guildMemberAdd", guildId, userId, roleId: role.id });
+      log.warn("Rol automático por encima de la jerarquía del bot", {
+        event: "guildMemberAdd",
+        guildId,
+        userId,
+        roleId: role.id,
+      });
       return;
     }
 

@@ -39,7 +39,20 @@ const TRANSLATE_LANGUAGES = [
 ];
 
 const TRANSLATE_REPLY_LANGS = new Set([
-  "es", "en", "pt", "fr", "de", "it", "ja", "ko", "zh", "zh-cn", "zh-tw", "ru", "ar", "nl",
+  "es",
+  "en",
+  "pt",
+  "fr",
+  "de",
+  "it",
+  "ja",
+  "ko",
+  "zh",
+  "zh-cn",
+  "zh-tw",
+  "ru",
+  "ar",
+  "nl",
 ]);
 
 function isDbReady(model = null) {
@@ -72,15 +85,18 @@ function scheduleLongTimeout(timerMap, key, targetTime, onFire) {
     return null;
   }
 
-  const timer = setTimeout(() => {
-    if (timerMap.get(key) !== timer) return;
-    timerMap.delete(key);
-    if (delay > MAX_TIMEOUT_MS) {
-      scheduleLongTimeout(timerMap, key, targetMs, onFire);
-    } else {
-      onFire();
-    }
-  }, Math.min(delay, MAX_TIMEOUT_MS));
+  const timer = setTimeout(
+    () => {
+      if (timerMap.get(key) !== timer) return;
+      timerMap.delete(key);
+      if (delay > MAX_TIMEOUT_MS) {
+        scheduleLongTimeout(timerMap, key, targetMs, onFire);
+      } else {
+        onFire();
+      }
+    },
+    Math.min(delay, MAX_TIMEOUT_MS)
+  );
   timer.unref?.();
   timerMap.set(key, timer);
   return timer;
@@ -93,7 +109,7 @@ function decodeHtmlEntities(str, { stripCdata = false, trim = false } = {}) {
   out = out
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, "\"")
+    .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&#x27;/g, "'")
     .replace(/&#x2F;/g, "/")
@@ -179,7 +195,9 @@ function validateImageAttachment(ctx, attachment) {
 async function fetchBotMember(guild, { force = false } = {}) {
   if (!guild) return null;
   if (force) {
-    return guild.members?.fetchMe?.({ force: true }).catch(() => guild.members?.me ?? null) ?? guild.members?.me ?? null;
+    return (
+      guild.members?.fetchMe?.({ force: true }).catch(() => guild.members?.me ?? null) ?? guild.members?.me ?? null
+    );
   }
   return guild.members?.me ?? guild.members?.fetchMe?.().catch(() => null) ?? null;
 }
@@ -244,9 +262,8 @@ function isObfuscatedChannel(channel) {
   return Boolean(channel?.flags?.has?.(ChannelFlags.ChannelObfuscated)) || channel?.name === "___hidden___";
 }
 
-const GRAPHEME_SEGMENTER = typeof Intl?.Segmenter === "function"
-  ? new Intl.Segmenter("en", { granularity: "grapheme" })
-  : null;
+const GRAPHEME_SEGMENTER =
+  typeof Intl?.Segmenter === "function" ? new Intl.Segmenter("en", { granularity: "grapheme" }) : null;
 const UNSUPPORTED_COMPONENT_EMOJI_SYMBOLS = new Set(["©", "®", "™", "©️", "®️", "™️"]);
 
 function isValidMenuEmoji(raw) {
@@ -257,9 +274,7 @@ function isValidMenuEmoji(raw) {
   if (/\s/.test(s) || /[a-zA-Z]/.test(s)) return false;
   if (UNSUPPORTED_COMPONENT_EMOJI_SYMBOLS.has(s)) return false;
 
-  const segments = GRAPHEME_SEGMENTER
-    ? [...GRAPHEME_SEGMENTER.segment(s)].map((seg) => seg.segment)
-    : [...s];
+  const segments = GRAPHEME_SEGMENTER ? [...GRAPHEME_SEGMENTER.segment(s)].map((seg) => seg.segment) : [...s];
   if (segments.length !== 1) return false;
 
   const g = segments[0];

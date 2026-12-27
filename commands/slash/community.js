@@ -43,7 +43,11 @@ async function runGreetingConfig(ctx, { configKey, kind, title, allowDm = false,
 
   let doc;
   if (Object.keys(setObj).length) {
-    doc = await GuildConfig.findOneAndUpdate({ guildId: ctx.guild.id }, { $set: setObj }, { upsert: true, returnDocument: "after" }).lean();
+    doc = await GuildConfig.findOneAndUpdate(
+      { guildId: ctx.guild.id },
+      { $set: setObj },
+      { upsert: true, returnDocument: "after" }
+    ).lean();
     invalidateGuildConfigCache(ctx.guild.id);
   } else {
     doc = await getGuildConfigCached(ctx.guild.id);
@@ -88,10 +92,17 @@ const data = {
           name: "estado",
           description: "Activar o desactivar",
           required: false,
-          choices: [{ name: "Activar", value: "on" }, { name: "Desactivar", value: "off" }],
+          choices: [
+            { name: "Activar", value: "on" },
+            { name: "Desactivar", value: "off" },
+          ],
         })
         .addChannel({ name: "canal", description: "Canal de bienvenidas", required: false })
-        .addString({ name: "mensaje", description: "Texto ({user}, {server}, {memberCount}, {inviter})", required: false })
+        .addString({
+          name: "mensaje",
+          description: "Texto ({user}, {server}, {memberCount}, {inviter})",
+          required: false,
+        })
         .addString({ name: "embed", description: "Plantilla embed de /auto embedadd (opcional)", required: false })
         .addString({ name: "dm", description: "Mensaje privado opcional al entrar", required: false })
         .addString({
@@ -112,13 +123,19 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "goodbye", description: "Configura o prueba el canal y embed de despedidas (separado de bienvenidas)" }),
+      data: new CommandBuilder({
+        name: "goodbye",
+        description: "Configura o prueba el canal y embed de despedidas (separado de bienvenidas)",
+      }),
       params: new ParamsBuilder()
         .addString({
           name: "estado",
           description: "Activar o desactivar",
           required: false,
-          choices: [{ name: "Activar", value: "on" }, { name: "Desactivar", value: "off" }],
+          choices: [
+            { name: "Activar", value: "on" },
+            { name: "Desactivar", value: "off" },
+          ],
         })
         .addChannel({ name: "canal", description: "Canal dedicado para despedidas", required: false })
         .addString({ name: "mensaje", description: "Texto ({user.tag}, {server}, {memberCount})", required: false })
@@ -139,7 +156,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "birthday", description: "Registra o borra tu fecha de cumpleaños en el servidor" }),
+      data: new CommandBuilder({
+        name: "birthday",
+        description: "Registra o borra tu fecha de cumpleaños en el servidor",
+      }),
       params: new ParamsBuilder()
         .addString({ name: "dia", description: "Día (1-31, omitir para borrar)", required: false })
         .addString({ name: "mes", description: "Mes (1-12)", required: false })
@@ -150,14 +170,24 @@ const data = {
         const monthRaw = ctx.get("mes");
         if (!dayRaw && !monthRaw) {
           await Birthday.deleteOne({ guildId: ctx.guild.id, userId: ctx.user.id });
-          return ctx.send(ComponentsV2Builder.card({ title: "Cumpleaños eliminado", description: "Se eliminó tu fecha guardada.", color: RED }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Cumpleaños eliminado",
+              description: "Se eliminó tu fecha guardada.",
+              color: RED,
+            })
+          );
         }
         const day = Number.parseInt(dayRaw, 10);
         const month = Number.parseInt(monthRaw, 10);
         const year = ctx.get("anio") ? Number.parseInt(ctx.get("anio"), 10) : null;
         if (
-          !Number.isFinite(month) || month < 1 || month > 12 ||
-          !Number.isFinite(day) || day < 1 || day > DAYS_IN_MONTH[month - 1]
+          !Number.isFinite(month) ||
+          month < 1 ||
+          month > 12 ||
+          !Number.isFinite(day) ||
+          day < 1 ||
+          day > DAYS_IN_MONTH[month - 1]
         ) {
           return ctx.ephemeral("Esa fecha no cuadra. Pon un día (1-31) y un mes válidos (1-12).");
         }
@@ -168,11 +198,13 @@ const data = {
           { $set: { day, month, year: validYear } },
           { upsert: true, returnDocument: "after" }
         );
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Cumpleaños guardado",
-          description: `Tu cumpleaños quedó registrado el **${day} de ${MONTHS[month - 1]}**${validYear ? ` (${validYear})` : ""}.`,
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Cumpleaños guardado",
+            description: `Tu cumpleaños quedó registrado el **${day} de ${MONTHS[month - 1]}**${validYear ? ` (${validYear})` : ""}.`,
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
@@ -181,7 +213,8 @@ const data = {
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
         const list = await Birthday.find({ guildId: ctx.guild.id }).sort({ month: 1, day: 1 }).lean();
-        if (!list.length) return ctx.ephemeral("Nadie ha guardado su cumpleaños todavía. Estrena la lista con `/community birthday`.");
+        if (!list.length)
+          return ctx.ephemeral("Nadie ha guardado su cumpleaños todavía. Estrena la lista con `/community birthday`.");
         const rows = list.map((b) => `• **${String(b.day).padStart(2, "0")} ${MONTHS[b.month - 1]}** — <@${b.userId}>`);
         const paginator = createStandardListPaginator({
           items: rows,
@@ -193,7 +226,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "birthdaysetup", description: "Configura el canal, rol temporal (24h) y mensaje de cumpleaños" }),
+      data: new CommandBuilder({
+        name: "birthdaysetup",
+        description: "Configura el canal, rol temporal (24h) y mensaje de cumpleaños",
+      }),
       params: new ParamsBuilder()
         .addChannel({ name: "canal", description: "Canal donde anunciar cumpleaños", required: false })
         .addRole({ name: "rol", description: "Rol temporal de cumpleañero (opcional)", required: false })
@@ -202,7 +238,10 @@ const data = {
           name: "estado",
           description: "Activar o desactivar",
           required: false,
-          choices: [{ name: "Activar", value: "on" }, { name: "Desactivar", value: "off" }],
+          choices: [
+            { name: "Activar", value: "on" },
+            { name: "Desactivar", value: "off" },
+          ],
         }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
@@ -235,37 +274,45 @@ const data = {
           doc = await getGuildConfigCached(ctx.guild.id);
         }
         const cfg = doc?.birthdayConfig ?? {};
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Configuración de cumpleaños",
-          fields: [
-            ["Estado", V2Text.code(cfg.enabled ? "Activado" : "Desactivado")],
-            ["Canal", cfg.channelId ? `<#${cfg.channelId}>` : V2Text.code("Sin configurar")],
-            ["Rol 24h", cfg.roleId ? `<@&${cfg.roleId}>` : V2Text.code("Ninguno")],
-          ],
-          color: cfg.enabled ? GREEN : RED,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Configuración de cumpleaños",
+            fields: [
+              ["Estado", V2Text.code(cfg.enabled ? "Activado" : "Desactivado")],
+              ["Canal", cfg.channelId ? `<#${cfg.channelId}>` : V2Text.code("Sin configurar")],
+              ["Rol 24h", cfg.roleId ? `<@&${cfg.roleId}>` : V2Text.code("Ninguno")],
+            ],
+            color: cfg.enabled ? GREEN : RED,
+          })
+        );
       },
     })
     .addCommand({
       data: new CommandBuilder({ name: "invites", description: "Consulta las invitaciones de un usuario" }),
-      params: new ParamsBuilder().addMember({ name: "usuario", description: "Usuario a consultar (opcional)", required: false }),
+      params: new ParamsBuilder().addMember({
+        name: "usuario",
+        description: "Usuario a consultar (opcional)",
+        required: false,
+      }),
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
         const target = ctx.get("usuario") ?? ctx.member;
         const user = target?.user ?? ctx.user;
         const st = await getMemberInviteStats(ctx.guild.id, user.id);
-        await ctx.send(ComponentsV2Builder.card({
-          title: `Invitaciones de ${user.globalName ?? user.username}`,
-          thumbnail: avatarUrl(user),
-          fields: [
-            ["Total válidas", V2Text.code(st.total)],
-            ["Regulares", V2Text.code(st.regular)],
-            ["Bonus", V2Text.code(st.bonus)],
-            ["Salieron", V2Text.code(st.left)],
-            ["Cuentas nuevas (fake)", V2Text.code(st.fake)],
-          ],
-          color: RED,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: `Invitaciones de ${user.globalName ?? user.username}`,
+            thumbnail: avatarUrl(user),
+            fields: [
+              ["Total válidas", V2Text.code(st.total)],
+              ["Regulares", V2Text.code(st.regular)],
+              ["Bonus", V2Text.code(st.bonus)],
+              ["Salieron", V2Text.code(st.left)],
+              ["Cuentas nuevas (fake)", V2Text.code(st.fake)],
+            ],
+            color: RED,
+          })
+        );
       },
     })
     .addCommand({
@@ -275,12 +322,18 @@ const data = {
         if (!ctx.guild) return noGuildReply(ctx);
         const list = await InviteStat.find({ guildId: ctx.guild.id }).lean();
         const ranked = list
-          .map((s) => ({ userId: s.userId, total: (s.regular || 0) + (s.bonus || 0) - (s.left || 0) - (s.fake || 0), regular: s.regular || 0 }))
+          .map((s) => ({
+            userId: s.userId,
+            total: (s.regular || 0) + (s.bonus || 0) - (s.left || 0) - (s.fake || 0),
+            regular: s.regular || 0,
+          }))
           .filter((x) => x.total > 0)
           .sort((a, b) => b.total - a.total);
         if (!ranked.length) return ctx.ephemeral("Aún no hay invitaciones registradas");
 
-        const rows = ranked.map((r, i) => `**#${i + 1}** <@${r.userId}> — **${r.total}** invitaciones (${r.regular} regulares)`);
+        const rows = ranked.map(
+          (r, i) => `**#${i + 1}** <@${r.userId}> — **${r.total}** invitaciones (${r.regular} regulares)`
+        );
         const paginator = createStandardListPaginator({
           items: rows,
           ownerId: ctx.user?.id,
@@ -301,23 +354,33 @@ const data = {
         if (!ctx.guild) return noGuildReply(ctx);
         const member = ctx.get("usuario");
         const delta = Number.parseInt(ctx.get("cantidad"), 10);
-        if (!Number.isFinite(delta) || delta === 0) return ctx.ephemeral("Pon un número distinto de `0` (positivo para sumar, negativo para restar).");
+        if (!Number.isFinite(delta) || delta === 0)
+          return ctx.ephemeral("Pon un número distinto de `0` (positivo para sumar, negativo para restar).");
         await InviteStat.findOneAndUpdate(
           { guildId: ctx.guild.id, userId: member.id },
           { $inc: { bonus: delta } },
           { upsert: true, returnDocument: "after" }
         );
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Invitaciones actualizadas",
-          description: `Se ajustaron **${delta > 0 ? `+${delta}` : delta}** invitaciones bonus a ${member}.`,
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Invitaciones actualizadas",
+            description: `Se ajustaron **${delta > 0 ? `+${delta}` : delta}** invitaciones bonus a ${member}.`,
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "invitereward", description: "Configura, lista o quita roles de recompensa por invitaciones" }),
+      data: new CommandBuilder({
+        name: "invitereward",
+        description: "Configura, lista o quita roles de recompensa por invitaciones",
+      }),
       params: new ParamsBuilder()
-        .addString({ name: "invitaciones", description: "Cantidad de invitaciones requeridas (omitir para listar)", required: false })
+        .addString({
+          name: "invitaciones",
+          description: "Cantidad de invitaciones requeridas (omitir para listar)",
+          required: false,
+        })
         .addRole({ name: "rol", description: "Rol recompensa (omitir para eliminar)", required: false }),
       plugins: [...ADMIN_PLUGINS, Plugins.hasBotPerms("ManageRoles")],
       async code(ctx) {
@@ -327,18 +390,26 @@ const data = {
         if (!rawInv && !role) {
           const list = await InviteReward.find({ guildId: ctx.guild.id }).sort({ invitesRequired: 1 }).lean();
           if (!list.length) return ctx.ephemeral("No hay recompensas por invitaciones configuradas.");
-          return ctx.send(ComponentsV2Builder.card({
-            title: "Recompensas por invitaciones",
-            description: list.map((r) => `• **${r.invitesRequired} invitaciones** → <@&${r.roleId}>`).join("\n"),
-            color: RED,
-          }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Recompensas por invitaciones",
+              description: list.map((r) => `• **${r.invitesRequired} invitaciones** → <@&${r.roleId}>`).join("\n"),
+              color: RED,
+            })
+          );
         }
         const reqInv = Number.parseInt(rawInv, 10);
         if (!Number.isFinite(reqInv) || reqInv < 1) return ctx.ephemeral("Indica un número >= 1");
 
         if (!role) {
           await InviteReward.deleteOne({ guildId: ctx.guild.id, invitesRequired: reqInv });
-          return ctx.send(ComponentsV2Builder.card({ title: "Recompensa eliminada", description: `Se quitó la recompensa de ${reqInv} invitaciones.`, color: RED }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Recompensa eliminada",
+              description: `Se quitó la recompensa de ${reqInv} invitaciones.`,
+              color: RED,
+            })
+          );
         }
         const roleErr = validateAssignableRole(ctx, role);
         if (roleErr) return ctx.ephemeral(roleErr);
@@ -347,11 +418,13 @@ const data = {
           { $set: { roleId: role.id } },
           { upsert: true, returnDocument: "after" }
         );
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Recompensa por invitaciones",
-          description: `Al alcanzar **${reqInv}** invitaciones se otorgará ${role}.`,
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Recompensa por invitaciones",
+            description: `Al alcanzar **${reqInv}** invitaciones se otorgará ${role}.`,
+            color: GREEN,
+          })
+        );
       },
     }),
 };

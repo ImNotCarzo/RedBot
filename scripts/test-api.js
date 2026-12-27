@@ -63,7 +63,9 @@ function httpRequest(port, { method = "GET", path: reqPath, headers = {}, body =
           const text = Buffer.concat(chunks).toString("utf8");
           let json = null;
           if (String(res.headers["content-type"] || "").includes("application/json")) {
-            try { json = JSON.parse(text); } catch {}
+            try {
+              json = JSON.parse(text);
+            } catch {}
           }
           resolve({ status: res.statusCode, headers: res.headers, text, json });
         });
@@ -251,8 +253,12 @@ function installApiMocks() {
   const userStore = new Map();
 
   const makeQuery = (resolver) => ({
-    select() { return this; },
-    async lean() { return resolver(); },
+    select() {
+      return this;
+    },
+    async lean() {
+      return resolver();
+    },
   });
 
   Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
@@ -358,8 +364,18 @@ function installApiMocks() {
     ownerId: "999111222333444555",
     memberCount: 50,
     iconURL: () => "https://cdn.example/guild.png",
-    channels: { cache: new Map([[CAT_ID, categoryCh], [TEXT_CH_ID, textCh]]) },
-    roles: { cache: new Map([[GUILD_ALLOWED, roleEveryone], [ROLE_ID, roleMain]]) },
+    channels: {
+      cache: new Map([
+        [CAT_ID, categoryCh],
+        [TEXT_CH_ID, textCh],
+      ]),
+    },
+    roles: {
+      cache: new Map([
+        [GUILD_ALLOWED, roleEveryone],
+        [ROLE_ID, roleMain],
+      ]),
+    },
     emojis: { cache: new Map() },
     stickers: { cache: new Map() },
     members: {
@@ -400,8 +416,18 @@ function installApiMocks() {
       createdTimestamp: 1704067200000,
       flags: { has: (f) => f === "VerifiedBot" },
     },
-    guilds: { cache: new Map([[GUILD_ALLOWED, guildAllowed], [GUILD_FORBIDDEN, guildForbidden]]) },
-    channels: { cache: new Map([[CAT_ID, categoryCh], [TEXT_CH_ID, textCh]]) },
+    guilds: {
+      cache: new Map([
+        [GUILD_ALLOWED, guildAllowed],
+        [GUILD_FORBIDDEN, guildForbidden],
+      ]),
+    },
+    channels: {
+      cache: new Map([
+        [CAT_ID, categoryCh],
+        [TEXT_CH_ID, textCh],
+      ]),
+    },
   };
 
   const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
@@ -476,7 +502,10 @@ async function runHttpContractSuite(apiMod, envCtrl) {
     snapshots.optionsStats = snapshotResponse(rOptions);
 
     const r405Stats = await httpRequest(port1, { method: "POST", path: "/api/stats" });
-    assertCondition(r405Stats.status === 405 && r405Stats.headers["x-ratelimit-limit"] === undefined, "POST /api/stats debe dar 405 antes de rate limit/auth");
+    assertCondition(
+      r405Stats.status === 405 && r405Stats.headers["x-ratelimit-limit"] === undefined,
+      "POST /api/stats debe dar 405 antes de rate limit/auth"
+    );
     snapshots.postStats405 = snapshotResponse(r405Stats);
 
     const r405Ticket = await httpRequest(port1, { method: "DELETE", path: `/api/tickets/${GUILD_ALLOWED}` });
@@ -488,15 +517,24 @@ async function runHttpContractSuite(apiMod, envCtrl) {
     snapshots.putLogout405 = snapshotResponse(r405Logout);
 
     const r401Bot = await httpRequest(port1, { path: "/api/bot" });
-    assertCondition(r401Bot.status === 401 && r401Bot.headers["x-ratelimit-remaining"] === "29", "GET /api/bot sin auth debe dar 401 con remaining=29");
+    assertCondition(
+      r401Bot.status === 401 && r401Bot.headers["x-ratelimit-remaining"] === "29",
+      "GET /api/bot sin auth debe dar 401 con remaining=29"
+    );
     snapshots.unauthBot401 = snapshotResponse(r401Bot);
 
     const r401Unknown = await httpRequest(port1, { path: "/api/does-not-exist" });
-    assertCondition(r401Unknown.status === 401 && r401Unknown.headers["x-ratelimit-remaining"] === "28", "Auth debe preceder a 404");
+    assertCondition(
+      r401Unknown.status === 401 && r401Unknown.headers["x-ratelimit-remaining"] === "28",
+      "Auth debe preceder a 404"
+    );
     snapshots.unauthUnknown401 = snapshotResponse(r401Unknown);
 
     const rStats = await httpRequest(port1, { path: "/api/stats" });
-    assertCondition(rStats.status === 200 && rStats.headers["cache-control"] === "public, max-age=15", "/api/stats esperado 200 public");
+    assertCondition(
+      rStats.status === 200 && rStats.headers["cache-control"] === "public, max-age=15",
+      "/api/stats esperado 200 public"
+    );
     assertCondition(rStats.json?.guilds === 2 && rStats.json?.users === 62, "/api/stats métricas incorrectas");
     snapshots.getStatsPublic = snapshotResponse(rStats);
 
@@ -517,7 +555,10 @@ async function runHttpContractSuite(apiMod, envCtrl) {
     snapshots.getBot = snapshotResponse(rBot);
 
     const rHealth = await httpRequest(port1, { path: "/api/health", headers: bearerHeader });
-    assertCondition(rHealth.status === 200 && rHealth.json?.status === "operational", "/api/health esperado 200 operational");
+    assertCondition(
+      rHealth.status === 200 && rHealth.json?.status === "operational",
+      "/api/health esperado 200 operational"
+    );
     snapshots.getHealth = snapshotResponse(rHealth, { key: "health" });
 
     const r404 = await httpRequest(port1, { path: "/api/noexiste", headers: bearerHeader });
@@ -526,7 +567,10 @@ async function runHttpContractSuite(apiMod, envCtrl) {
 
     // Invitación OAuth & Dashboard Login
     const rInvite = await httpRequest(port1, { path: `/invite?guild_id=${GUILD_ALLOWED}` });
-    assertCondition(rInvite.status === 302 && isRedirectTo(rInvite.headers.location, "https://discord.com/oauth2/authorize?"), "/invite esperado 302");
+    assertCondition(
+      rInvite.status === 302 && isRedirectTo(rInvite.headers.location, "https://discord.com/oauth2/authorize?"),
+      "/invite esperado 302"
+    );
     const inviteState = extractCookieValue(rInvite.headers["set-cookie"], "redbot_oauth_state");
     assertCondition(Boolean(inviteState), "Falta cookie redbot_oauth_state en /invite");
     snapshots.getInvite = snapshotResponse(rInvite);
@@ -563,7 +607,10 @@ async function runHttpContractSuite(apiMod, envCtrl) {
       path: `/oauth/callback?code=invcode&state=${encodeURIComponent(inviteState)}&guild_id=${GUILD_ALLOWED}`,
       headers: { Cookie: `redbot_oauth_state=${inviteState}` },
     });
-    assertCondition(rCbInviteOk.status === 200 && rCbInviteOk.text.includes("RedBot has been added"), "Callback invite OK esperado 200");
+    assertCondition(
+      rCbInviteOk.status === 200 && rCbInviteOk.text.includes("RedBot has been added"),
+      "Callback invite OK esperado 200"
+    );
     snapshots.cbInviteOk = snapshotResponse(rCbInviteOk);
 
     // Callback dashboard válido
@@ -582,14 +629,20 @@ async function runHttpContractSuite(apiMod, envCtrl) {
     const sessionCookieHeader = { Cookie: `redbot_session=${encodeURIComponent(sessionToken)}` };
 
     const rMe = await httpRequest(port1, { path: "/api/auth/me", headers: sessionCookieHeader });
-    assertCondition(rMe.status === 200 && rMe.json?.authenticated === true && rMe.headers["cache-control"] === "no-store", "/api/auth/me esperado 200");
+    assertCondition(
+      rMe.status === 200 && rMe.json?.authenticated === true && rMe.headers["cache-control"] === "no-store",
+      "/api/auth/me esperado 200"
+    );
     snapshots.authMe = snapshotResponse(rMe);
 
     const rDashGuilds = await httpRequest(port1, {
       path: "/api/dashboard/guilds",
       headers: { Authorization: `Bearer ${sessionToken}` },
     });
-    assertCondition(rDashGuilds.status === 200 && Array.isArray(rDashGuilds.json?.guilds), "/api/dashboard/guilds esperado 200");
+    assertCondition(
+      rDashGuilds.status === 200 && Array.isArray(rDashGuilds.json?.guilds),
+      "/api/dashboard/guilds esperado 200"
+    );
     snapshots.dashboardGuilds = snapshotResponse(rDashGuilds);
 
     // Rutas de tickets usando SOLO la sesión emitida (sin API_KEY) -> Condición 2a
@@ -600,16 +653,25 @@ async function runHttpContractSuite(apiMod, envCtrl) {
     assertCondition(rTktUnauth.status === 401, "Tickets sin sesión esperado 401");
     snapshots.ticketsUnauth = snapshotResponse(rTktUnauth);
 
-    const rTktForbidden = await httpRequest(port1, { path: `/api/tickets/${GUILD_FORBIDDEN}`, headers: tktSessionHeaders });
+    const rTktForbidden = await httpRequest(port1, {
+      path: `/api/tickets/${GUILD_FORBIDDEN}`,
+      headers: tktSessionHeaders,
+    });
     assertCondition(rTktForbidden.status === 403, "Tickets guild sin ManageGuild esperado 403");
     snapshots.ticketsForbidden = snapshotResponse(rTktForbidden);
 
-    const rTktMissing = await httpRequest(port1, { path: `/api/tickets/${GUILD_MISSING}`, headers: { ...bearerHeader, ...tktIpHeader } });
+    const rTktMissing = await httpRequest(port1, {
+      path: `/api/tickets/${GUILD_MISSING}`,
+      headers: { ...bearerHeader, ...tktIpHeader },
+    });
     assertCondition(rTktMissing.status === 404, "Tickets guild inexistente esperado 404");
     snapshots.ticketsMissing = snapshotResponse(rTktMissing);
 
     const rTktGet = await httpRequest(port1, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: tktSessionHeaders });
-    assertCondition(rTktGet.status === 200 && rTktGet.json?.stats?.open === 3 && rTktGet.json?.stats?.closed === 7, "GET tickets overview esperado 200");
+    assertCondition(
+      rTktGet.status === 200 && rTktGet.json?.stats?.open === 3 && rTktGet.json?.stats?.closed === 7,
+      "GET tickets overview esperado 200"
+    );
     snapshots.ticketsGet = snapshotResponse(rTktGet);
 
     const rTktBadJson = await httpRequest(port1, {
@@ -636,7 +698,10 @@ async function runHttpContractSuite(apiMod, envCtrl) {
       headers: tktSessionHeaders,
       body: { enabled: true, categoryId: CAT_ID, logChannelId: TEXT_CH_ID, supportRoleId: ROLE_ID },
     });
-    assertCondition(rTktPutOk.status === 200 && rTktPutOk.json?.ok === true && rTktPutOk.json?.ticketConfig?.enabled === true, "PUT config esperado 200");
+    assertCondition(
+      rTktPutOk.status === 200 && rTktPutOk.json?.ok === true && rTktPutOk.json?.ticketConfig?.enabled === true,
+      "PUT config esperado 200"
+    );
     snapshots.ticketsPutOk = snapshotResponse(rTktPutOk);
 
     const rTktPanelBad = await httpRequest(port1, {
@@ -654,19 +719,30 @@ async function runHttpContractSuite(apiMod, envCtrl) {
       headers: tktSessionHeaders,
       body: { channelId: TEXT_CH_ID, title: "Soporte", description: "Abre un ticket" },
     });
-    assertCondition(rTktPanelOk.status === 200 && rTktPanelOk.json?.messageId === "777777777777777777", "POST panel esperado 200");
+    assertCondition(
+      rTktPanelOk.status === 200 && rTktPanelOk.json?.messageId === "777777777777777777",
+      "POST panel esperado 200"
+    );
     snapshots.ticketsPanelOk = snapshotResponse(rTktPanelOk);
 
     // Logout por POST + revocación inmediata vista por handleTicketsRoute
-    const rLogoutPostPrimary = await httpRequest(port1, { method: "POST", path: "/auth/logout", headers: tktSessionHeaders });
+    const rLogoutPostPrimary = await httpRequest(port1, {
+      method: "POST",
+      path: "/auth/logout",
+      headers: tktSessionHeaders,
+    });
     assertCondition(
-      rLogoutPostPrimary.status === 200 && rLogoutPostPrimary.json?.ok === true &&
+      rLogoutPostPrimary.status === 200 &&
+        rLogoutPostPrimary.json?.ok === true &&
         normalizeCookies(rLogoutPostPrimary.headers["set-cookie"])[0]?.includes("Max-Age=0"),
       "POST /auth/logout esperado 200 con Max-Age=0"
     );
     snapshots.logoutPostPrimary = snapshotResponse(rLogoutPostPrimary);
 
-    const rRevokedTickets = await httpRequest(port1, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: tktSessionHeaders });
+    const rRevokedTickets = await httpRequest(port1, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: tktSessionHeaders,
+    });
     assertCondition(rRevokedTickets.status === 401, "Token revocado tras logout debe dar 401 en tickets");
     snapshots.revokedTickets401 = snapshotResponse(rRevokedTickets);
 
@@ -760,7 +836,11 @@ function checkSingletonDeclarations() {
   const apiDir = path.join(ROOT, "src/api");
   const isSplit = fs.existsSync(apiDir);
   const filesToScan = isSplit
-    ? fs.readdirSync(apiDir).filter((f) => f.endsWith(".js")).map((f) => path.join(apiDir, f)).concat(path.join(ROOT, "src/api.js"))
+    ? fs
+        .readdirSync(apiDir)
+        .filter((f) => f.endsWith(".js"))
+        .map((f) => path.join(apiDir, f))
+        .concat(path.join(ROOT, "src/api.js"))
     : [path.join(ROOT, "src/api.js")];
 
   const singletons = [
@@ -794,8 +874,14 @@ async function verifySplitModuleSingletons(envCtrl) {
   const httpMod = require(path.join(ROOT, "src/api/http"));
   const apiIndex = require(path.join(ROOT, "src/api"));
 
-  assertCondition(apiIndex === require(path.join(ROOT, "src/api/index")), "src/api.js debe reexportar exactamente src/api/index");
-  assertCondition(httpMod.rateStore === contextMod.rateStore || contextMod.rateStore instanceof Map, "rateStore debe vivir en context.js");
+  assertCondition(
+    apiIndex === require(path.join(ROOT, "src/api/index")),
+    "src/api.js debe reexportar exactamente src/api/index"
+  );
+  assertCondition(
+    httpMod.rateStore === contextMod.rateStore || contextMod.rateStore instanceof Map,
+    "rateStore debe vivir en context.js"
+  );
 
   const { mockClient, silentLogger, resetStores, setTestEnv } = envCtrl;
   resetStores();
@@ -827,13 +913,19 @@ async function verifySplitModuleSingletons(envCtrl) {
       path: "/api/auth/me",
       headers: { Authorization: `Bearer ${token}` },
     });
-    assertCondition(rMe.status === 200 && rMe.json?.user?.id === USER_ID, "Sesión de session.js no fue reconocida en /api/auth/me");
+    assertCondition(
+      rMe.status === 200 && rMe.json?.user?.id === USER_ID,
+      "Sesión de session.js no fue reconocida en /api/auth/me"
+    );
 
     const rTkt = await httpRequest(port, {
       path: `/api/tickets/${GUILD_ALLOWED}`,
       headers: { Cookie: `redbot_session=${encodeURIComponent(token)}` },
     });
-    assertCondition(rTkt.status === 200 && rTkt.json?.guild?.id === GUILD_ALLOWED, "Sesión de session.js no fue reconocida en handleTicketsRoute");
+    assertCondition(
+      rTkt.status === 200 && rTkt.json?.guild?.id === GUILD_ALLOWED,
+      "Sesión de session.js no fue reconocida en handleTicketsRoute"
+    );
 
     const rLogout = await httpRequest(port, {
       method: "POST",
@@ -905,7 +997,10 @@ async function verifyB3LogoutPostOnly(currentApi, baselineApi, envCtrl) {
     );
 
     const rStillAuth = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: sessionHeaders });
-    assertCondition(rStillAuth.status === 200, `B3 #2: GET logout bloqueado no debe revocar sesión (${rStillAuth.status})`);
+    assertCondition(
+      rStillAuth.status === 200,
+      `B3 #2: GET logout bloqueado no debe revocar sesión (${rStillAuth.status})`
+    );
 
     const rPostApi = await httpRequest(port, { method: "POST", path: "/api/auth/logout", headers: sessionHeaders });
     assertCondition(
@@ -916,7 +1011,10 @@ async function verifyB3LogoutPostOnly(currentApi, baselineApi, envCtrl) {
     );
 
     const rAfterRevoke = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: sessionHeaders });
-    assertCondition(rAfterRevoke.status === 401, `B3 #2: tras POST logout la sesión debe devolver 401, obtuvo ${rAfterRevoke.status}`);
+    assertCondition(
+      rAfterRevoke.status === 401,
+      `B3 #2: tras POST logout la sesión debe devolver 401, obtuvo ${rAfterRevoke.status}`
+    );
   } finally {
     await currentApi.stopApi();
   }
@@ -928,7 +1026,10 @@ async function verifyB3LogoutPostOnly(currentApi, baselineApi, envCtrl) {
     try {
       const rBaseGet = await httpRequest(portBase, { method: "GET", path: "/auth/logout" });
       baselineGetStatus = rBaseGet.status;
-      assertCondition(baselineGetStatus === 200, `Baseline ${BASELINE_COMMIT} debía aceptar GET /auth/logout con 200, obtuvo ${baselineGetStatus}`);
+      assertCondition(
+        baselineGetStatus === 200,
+        `Baseline ${BASELINE_COMMIT} debía aceptar GET /auth/logout con 200, obtuvo ${baselineGetStatus}`
+      );
     } finally {
       await baselineApi.stopApi();
     }
@@ -975,8 +1076,18 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
     ownerId: USER_ID,
     memberCount: 20,
     iconURL: () => null,
-    channels: { cache: new Map([[CAT_ID, categoryCh], [TEXT_CH_ID, textCh]]) },
-    roles: { cache: new Map([[GUILD_OWNER, { id: GUILD_OWNER, name: "@everyone", position: 0 }], [ROLE_ID, roleMain]]) },
+    channels: {
+      cache: new Map([
+        [CAT_ID, categoryCh],
+        [TEXT_CH_ID, textCh],
+      ]),
+    },
+    roles: {
+      cache: new Map([
+        [GUILD_OWNER, { id: GUILD_OWNER, name: "@everyone", position: 0 }],
+        [ROLE_ID, roleMain],
+      ]),
+    },
     emojis: { cache: new Map() },
     stickers: { cache: new Map() },
     members: {
@@ -1020,11 +1131,17 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
     };
 
     // 1. GET usa cache (0 fetch); si falta cache hace 1 fetch sin force; PUT/POST SIEMPRE usan force:true
-    const rGetCached = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.1") });
+    const rGetCached = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.1"),
+    });
     assertCondition(rGetCached.status === 200 && fetchCalls.length === 0, "B3 #1: GET con caché no debe llamar fetch");
 
     guildAllowed.members.cache.clear();
-    const rGetMiss = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.1") });
+    const rGetMiss = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.1"),
+    });
     assertCondition(
       rGetMiss.status === 200 && fetchCalls.length === 1 && fetchCalls[0] === USER_ID,
       "B3 #1: GET sin caché debe hacer 1 fetch sin force"
@@ -1044,7 +1161,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
         fetchCalls[1]?.force === true,
       "B3 #1: PUT debe forzar members.fetch({ user, force: true })"
     );
-    assertCondition(contextMod.memberPermCache.size === 0, "B3 #1: memberPermCache no debe cachear aciertos de permiso");
+    assertCondition(
+      contextMod.memberPermCache.size === 0,
+      "B3 #1: memberPermCache no debe cachear aciertos de permiso"
+    );
 
     // 2. Admin degradado: caché stale en PUT/POST -> 403; luego en GET -> 403; y desaparece del listado
     liveMemberResult = makeMockMember(USER_ID, []);
@@ -1055,7 +1175,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
       headers: headersFor("10.1.0.2"),
       body: { enabled: false },
     });
-    assertCondition(rPutDemoted.status === 403, `B3 #1: admin degradado en PUT esperado 403, obtuvo ${rPutDemoted.status}`);
+    assertCondition(
+      rPutDemoted.status === 403,
+      `B3 #1: admin degradado en PUT esperado 403, obtuvo ${rPutDemoted.status}`
+    );
 
     const rPanelDemoted = await httpRequest(port, {
       method: "POST",
@@ -1063,15 +1186,23 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
       headers: headersFor("10.1.0.2"),
       body: { channelId: TEXT_CH_ID, title: "X" },
     });
-    assertCondition(rPanelDemoted.status === 403, `B3 #1: admin degradado en POST panel esperado 403, obtuvo ${rPanelDemoted.status}`);
+    assertCondition(
+      rPanelDemoted.status === 403,
+      `B3 #1: admin degradado en POST panel esperado 403, obtuvo ${rPanelDemoted.status}`
+    );
 
-    const rGetDemoted = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.2") });
-    assertCondition(rGetDemoted.status === 403, `B3 #1: admin degradado en GET esperado 403, obtuvo ${rGetDemoted.status}`);
+    const rGetDemoted = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.2"),
+    });
+    assertCondition(
+      rGetDemoted.status === 403,
+      `B3 #1: admin degradado en GET esperado 403, obtuvo ${rGetDemoted.status}`
+    );
 
     const rListDemoted = await httpRequest(port, { path: "/api/dashboard/guilds", headers: headersFor("10.1.0.2") });
     assertCondition(
-      rListDemoted.status === 200 &&
-        !rListDemoted.json?.guilds?.some((g) => g.id === GUILD_ALLOWED),
+      rListDemoted.status === 200 && !rListDemoted.json?.guilds?.some((g) => g.id === GUILD_ALLOWED),
       "B3 #1: admin degradado debe desaparecer de /api/dashboard/guilds"
     );
     const rMeDemoted = await httpRequest(port, { path: "/api/auth/me", headers: headersFor("10.1.0.2") });
@@ -1084,12 +1215,21 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
     guildAllowed.members.cache.clear();
     fetchCalls = [];
     fetchError = Object.assign(new Error("Unknown Member"), { code: 10007 });
-    const rLeftGet1 = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.3") });
+    const rLeftGet1 = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.3"),
+    });
     assertCondition(rLeftGet1.status === 403 && fetchCalls.length === 1, "B3 #1: miembro 10007 esperado 403");
     assertCondition(contextMod.memberPermCache.size === 1, "B3 #1: ausencia 10007 debe cachearse en memberPermCache");
 
-    const rLeftGet2 = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.3") });
-    assertCondition(rLeftGet2.status === 403 && fetchCalls.length === 1, "B3 #1: ausencia cacheada no debe repetir fetch por 60s");
+    const rLeftGet2 = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.3"),
+    });
+    assertCondition(
+      rLeftGet2.status === 403 && fetchCalls.length === 1,
+      "B3 #1: ausencia cacheada no debe repetir fetch por 60s"
+    );
 
     const rLeftPut = await httpRequest(port, {
       method: "PUT",
@@ -1123,7 +1263,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
       headers: headersFor("10.1.0.4"),
       body: { enabled: true },
     });
-    assertCondition(r503Put.status === 503 && contextMod.memberPermCache.size === 0, "B3 #1: fallo 5xx en PUT esperado 503 sin caché");
+    assertCondition(
+      r503Put.status === 503 && contextMod.memberPermCache.size === 0,
+      "B3 #1: fallo 5xx en PUT esperado 503 sin caché"
+    );
 
     const r503List = await httpRequest(port, { path: "/api/dashboard/guilds", headers: headersFor("10.1.0.4") });
     assertCondition(
@@ -1133,13 +1276,25 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
 
     // Timeout / error transitorio en siguiente intento y recuperación inmediata
     fetchError = Object.assign(new Error("Request timed out"), { code: "ETIMEDOUT" });
-    const rTimeout503 = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.4") });
-    assertCondition(rTimeout503.status === 503 && contextMod.memberPermCache.size === 0, "B3 #1: timeout esperado 503 sin caché");
+    const rTimeout503 = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.4"),
+    });
+    assertCondition(
+      rTimeout503.status === 503 && contextMod.memberPermCache.size === 0,
+      "B3 #1: timeout esperado 503 sin caché"
+    );
 
     fetchError = null;
     liveMemberResult = makeMockMember(USER_ID, ["Administrator"]); // Administrator sin ManageGuild
-    const rRecoveredAdmin = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: headersFor("10.1.0.4") });
-    assertCondition(rRecoveredAdmin.status === 200 && contextMod.memberPermCache.size === 0, "B3 #1: recuperación inmediata con Administrator debe dar 200");
+    const rRecoveredAdmin = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: headersFor("10.1.0.4"),
+    });
+    assertCondition(
+      rRecoveredAdmin.status === 200 && contextMod.memberPermCache.size === 0,
+      "B3 #1: recuperación inmediata con Administrator debe dar 200"
+    );
 
     // 5. Administrator sin ManageGuild permitido en lectura, escritura y listado
     const rAdminWrite = await httpRequest(port, {
@@ -1148,7 +1303,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
       headers: headersFor("10.1.0.5"),
       body: { enabled: true },
     });
-    assertCondition(rAdminWrite.status === 200, `B3 #1: Administrator sin ManageGuild en PUT esperado 200, obtuvo ${rAdminWrite.status}`);
+    assertCondition(
+      rAdminWrite.status === 200,
+      `B3 #1: Administrator sin ManageGuild en PUT esperado 200, obtuvo ${rAdminWrite.status}`
+    );
 
     const rAdminList = await httpRequest(port, { path: "/api/dashboard/guilds", headers: headersFor("10.1.0.5") });
     const adminEntry = rAdminList.json?.guilds?.find((g) => g.id === GUILD_ALLOWED);
@@ -1170,7 +1328,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
     assertCondition(ownerEntry?.botPresent === true, "B3 #1: servidor propio debe listarse con botPresent:true");
 
     // 7. Sesión válida con el bot ausente: sin acceso en lecturas ni escrituras y nunca botPresent:true
-    const rAbsentGet = await httpRequest(port, { path: `/api/tickets/${GUILD_ABSENT}`, headers: headersFor("10.1.0.7") });
+    const rAbsentGet = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ABSENT}`,
+      headers: headersFor("10.1.0.7"),
+    });
     const rAbsentPut = await httpRequest(port, {
       method: "PUT",
       path: `/api/tickets/${GUILD_ABSENT}/config`,
@@ -1188,7 +1349,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
       `B3 #1: bot ausente debe devolver 403 en GET/PUT/POST, obtuvo ${rAbsentGet.status}/${rAbsentPut.status}/${rAbsentPost.status}`
     );
     const absentEntry = rAdminList.json?.guilds?.find((g) => g.id === GUILD_ABSENT);
-    assertCondition(absentEntry && absentEntry.botPresent === false, "B3 #1: bot ausente solo puede aparecer con botPresent:false");
+    assertCondition(
+      absentEntry && absentEntry.botPresent === false,
+      "B3 #1: bot ausente solo puede aparecer con botPresent:false"
+    );
 
     // 8. Verificar que el orden (OPTIONS 204 -> 405 -> 429 -> 401 -> 404) y rate limit siguen idénticos
     const rlHeaders = headersFor("10.1.0.99");
@@ -1231,7 +1395,10 @@ async function verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl) {
         headers: { Cookie: `redbot_session=${encodeURIComponent(baseToken)}` },
       });
       baselineDemotedStatus = rBaseTickets.status;
-      assertCondition(baselineDemotedStatus === 200, `Baseline ${BASELINE_COMMIT} debía permitir 200 por adminGuildIds`);
+      assertCondition(
+        baselineDemotedStatus === 200,
+        `Baseline ${BASELINE_COMMIT} debía permitir 200 por adminGuildIds`
+      );
     } finally {
       await baselineApi.stopApi();
       resetStores();
@@ -1267,10 +1434,16 @@ async function verifyDashboardV050Parity(currentApi, envCtrl) {
   const origFetchLatest = feedsMod.fetchLatestForFeed;
 
   const makeQ = (val) => ({
-    select() { return this; },
-    sort() { return this; },
+    select() {
+      return this;
+    },
+    sort() {
+      return this;
+    },
     lean: async () => val,
-    then(res, rej) { return Promise.resolve(val).then(res, rej); },
+    then(res, rej) {
+      return Promise.resolve(val).then(res, rej);
+    },
   });
 
   resetStores();
@@ -1304,15 +1477,21 @@ async function verifyDashboardV050Parity(currentApi, envCtrl) {
       headers: tHeaders,
       body: {
         formEnabled: true,
-        formQuestions: ["Motivo", "   ", "Una pregunta muy larga que supera los cuarenta y cinco caracteres permitidos", "Prioridad", "Extra ignorada"],
+        formQuestions: [
+          "Motivo",
+          "   ",
+          "Una pregunta muy larga que supera los cuarenta y cinco caracteres permitidos",
+          "Prioridad",
+          "Extra ignorada",
+        ],
       },
     });
     assertCondition(rTktForm.status === 200, `Tickets form config esperado 200, obtuvo ${rTktForm.status}`);
     assertCondition(
       rTktForm.json?.ticketConfig?.formEnabled === true &&
-      Array.isArray(rTktForm.json?.ticketConfig?.formQuestions) &&
-      rTktForm.json.ticketConfig.formQuestions.length === 3 &&
-      rTktForm.json.ticketConfig.formQuestions[1].length <= 45,
+        Array.isArray(rTktForm.json?.ticketConfig?.formQuestions) &&
+        rTktForm.json.ticketConfig.formQuestions.length === 3 &&
+        rTktForm.json.ticketConfig.formQuestions[1].length <= 45,
       `Tickets form sanitization incorrecta: ${JSON.stringify(rTktForm.json?.ticketConfig)}`
     );
 
@@ -1333,10 +1512,10 @@ async function verifyDashboardV050Parity(currentApi, envCtrl) {
     });
     assertCondition(
       rRrOk.status === 200 &&
-      rRrOk.json?.panel?.displayType === "select" &&
-      rRrOk.json?.panel?.color === "#23a55a" &&
-      rrSaved[0]?.displayType === "select" &&
-      rrSaved[0]?.color === "#23a55a",
+        rRrOk.json?.panel?.displayType === "select" &&
+        rRrOk.json?.panel?.color === "#23a55a" &&
+        rrSaved[0]?.displayType === "select" &&
+        rrSaved[0]?.color === "#23a55a",
       `RR select/color respuesta inválida: ${JSON.stringify(rRrOk.json)}`
     );
 
@@ -1357,8 +1536,8 @@ async function verifyDashboardV050Parity(currentApi, envCtrl) {
     });
     assertCondition(
       rFeedOk.status === 200 &&
-      rFeedOk.json?.feed?.mentionRoleId === ROLE_ID &&
-      feedSaved[0]?.mentionRoleId === ROLE_ID,
+        rFeedOk.json?.feed?.mentionRoleId === ROLE_ID &&
+        feedSaved[0]?.mentionRoleId === ROLE_ID,
       `Feed mentionRoleId respuesta inválida: ${JSON.stringify(rFeedOk.json)}`
     );
   } finally {
@@ -1475,8 +1654,14 @@ async function verifySecurityHardening(currentApi, envCtrl) {
         String(rLogoutAllowed.headers["set-cookie"] || "").includes("Priority=High"),
       `Seguridad: logout con Origin permitido esperado 200 con Priority=High, obtuvo ${rLogoutAllowed.status}`
     );
-    const rAfterAllowedLogout = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: cookieAllowed });
-    assertCondition(rAfterAllowedLogout.status === 401, "Seguridad: la sesion debe quedar revocada tras logout permitido");
+    const rAfterAllowedLogout = await httpRequest(port, {
+      path: `/api/tickets/${GUILD_ALLOWED}`,
+      headers: cookieAllowed,
+    });
+    assertCondition(
+      rAfterAllowedLogout.status === 401,
+      "Seguridad: la sesion debe quedar revocada tras logout permitido"
+    );
 
     const tokenEvil = await issueSession(port);
     const cookieEvil = { Cookie: `redbot_session=${encodeURIComponent(tokenEvil)}` };
@@ -1553,7 +1738,10 @@ async function verifyHealthObservability(currentApi, envCtrl) {
       headers: { Authorization: `Bearer ${TEST_API_KEY}`, "X-Request-Id": "req-health-12345" },
     });
     assertCondition(rHealth.status === 200, `Health: esperado 200, obtuvo ${rHealth.status}`);
-    assertCondition(rHealth.json?.ok === true, "Fase 3: /api/health debe incluir ok true cuando operativo y DB conectada");
+    assertCondition(
+      rHealth.json?.ok === true,
+      "Fase 3: /api/health debe incluir ok true cuando operativo y DB conectada"
+    );
     assertCondition(
       rHealth.json?.requestId === "req-health-12345" && rHealth.headers["x-request-id"] === "req-health-12345",
       "Fase 3: /api/health debe reflejar el requestId entrante en body y header"
@@ -1617,9 +1805,13 @@ async function runApiTests({ verbose = false } = {}) {
 
     if (verbose) {
       console.log(`=== Test HTTP API (${modeLabel}, ${vsLabel}) ===`);
-      console.log(`Escenarios comparados: ${snapshotKeys.length}/${snapshotKeys.length} idénticos (${snapshotKeys.join(", ")})`);
+      console.log(
+        `Escenarios comparados: ${snapshotKeys.length}/${snapshotKeys.length} idénticos (${snapshotKeys.join(", ")})`
+      );
       console.log(`Declaraciones únicas: ${JSON.stringify(singletonInfo.counts)}`);
-      console.log(`Módulos split (session -> tickets + EPHEMERAL_SESSION_SECRET): ${splitChecks.tested ? "OK" : "N/A (aún monolito)"}`);
+      console.log(
+        `Módulos split (session -> tickets + EPHEMERAL_SESSION_SECRET): ${splitChecks.tested ? "OK" : "N/A (aún monolito)"}`
+      );
       console.log(
         `B3 #2 logout solo POST: GET /auth/logout y GET /api/auth/logout -> 405 (diff intencional vs ${BASELINE_COMMIT} GET->${b3LogoutCheck.baselineGetStatus ?? "N/A"}), POST -> 200 y revoca`
       );
@@ -1628,7 +1820,7 @@ async function runApiTests({ verbose = false } = {}) {
       );
       console.log(
         `Handles tras stopApi(): TCPServerWrap ${currentRun.resourcesBefore.TCPServerWrap} -> ${currentRun.resourcesAfter.TCPServerWrap}, ` +
-        `Timeout ${currentRun.resourcesBefore.Timeout} -> ${currentRun.resourcesAfter.Timeout}`
+          `Timeout ${currentRun.resourcesBefore.Timeout} -> ${currentRun.resourcesAfter.Timeout}`
       );
       console.log(`[OK] ${summary}`);
     }

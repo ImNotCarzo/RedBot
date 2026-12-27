@@ -22,8 +22,10 @@ function testB2Bug1DecodeHtmlEntities() {
     "B2 #1: &amp; no debe provocar doble desescape de &quot;"
   );
   assertCondition(
-    decodeHtmlEntities("<![CDATA[ A &amp; B &lt;C&gt; &quot;D&quot; &#39;E&#x27; &#x2F; ]]>", { stripCdata: true, trim: true }) ===
-      'A & B <C> "D" \'E\' /',
+    decodeHtmlEntities("<![CDATA[ A &amp; B &lt;C&gt; &quot;D&quot; &#39;E&#x27; &#x2F; ]]>", {
+      stripCdata: true,
+      trim: true,
+    }) === "A & B <C> \"D\" 'E' /",
     "B2 #1: entidades HTML estándar o stripCdata/trim rotos"
   );
 }
@@ -49,7 +51,9 @@ async function testB2Bug7TicketClaimFilter() {
     invalidateGuildConfigCache("g_tkt_7");
 
     GuildConfig.findOne = () => ({
-      select() { return this; },
+      select() {
+        return this;
+      },
       lean: async () => ({ guildId: "g_tkt_7", lang: "es", ticketConfig: { welcomeMessage: "Hola" } }),
     });
     Ticket.findOne = () => ({
@@ -77,9 +81,13 @@ async function testB2Bug7TicketClaimFilter() {
       user: { id: "u_staff_7" },
       memberPermissions: { has: (p) => p === PermissionFlagsBits.ManageChannels },
       member: { id: "u_staff_7", roles: [] },
-      update: async () => { updateReplyText = "updated"; },
+      update: async () => {
+        updateReplyText = "updated";
+      },
       followUp: async () => {},
-      reply: async (p) => { ephemeralReplyText = p?.content ?? p; },
+      reply: async (p) => {
+        ephemeralReplyText = p?.content ?? p;
+      },
     });
 
     await buttonData.code({}, makeInteraction());
@@ -154,7 +162,12 @@ async function testB2Bug4SendLogTransientErrors() {
 
     for (const [label, err] of transientErrors) {
       const gid = `g_log_${label}`;
-      const ok = await sendLog(makeMockGuild(gid, async () => { throw err; }), { title: "test" });
+      const ok = await sendLog(
+        makeMockGuild(gid, async () => {
+          throw err;
+        }),
+        { title: "test" }
+      );
       assertCondition(ok === false, `B2 #4 (${label}): sendLog debió devolver false`);
       assertCondition(logDeleteCount === 0, `B2 #4 (${label}): no debió borrar Log ante error no-10003`);
     }
@@ -163,10 +176,15 @@ async function testB2Bug4SendLogTransientErrors() {
     const gidDeleted = "g_log_10003";
     const findBefore = logFindCount;
     const ok10003 = await sendLog(
-      makeMockGuild(gidDeleted, async () => { throw Object.assign(new Error("Unknown Channel"), { code: 10003 }); }),
+      makeMockGuild(gidDeleted, async () => {
+        throw Object.assign(new Error("Unknown Channel"), { code: 10003 });
+      }),
       { title: "test" }
     );
-    assertCondition(ok10003 === false && logDeleteCount === 1, "B2 #4 (10003): debió borrar Log ante Unknown Channel 10003");
+    assertCondition(
+      ok10003 === false && logDeleteCount === 1,
+      "B2 #4 (10003): debió borrar Log ante Unknown Channel 10003"
+    );
     assertCondition(logFindCount === findBefore + 1, "B2 #4 (10003): debió consultar Log inicialmente");
     await getLogChannelId(gidDeleted);
     assertCondition(logFindCount === findBefore + 2, "B2 #4 (10003): no invalidó logChannelCache tras borrar");
@@ -220,7 +238,10 @@ async function testB2Bug5ErrorRulesBaselineComparison() {
     ["3. NotOwner", () => makeErr(Errors.NotOwner)],
     ["4. MissingPermission", () => makeErr(Errors.MissingPermission, { permissions: ["BanMembers"] })],
     ["5b. MissingBotPermission explicit", () => makeErr(Errors.MissingBotPermission, { permissions: ["ManageRoles"] })],
-    ["6. MissingChannelPermission", () => makeErr(Errors.MissingChannelPermission, { permissions: ["ManageMessages"] })],
+    [
+      "6. MissingChannelPermission",
+      () => makeErr(Errors.MissingChannelPermission, { permissions: ["ManageMessages"] }),
+    ],
     ["7. OnlyForIDs", () => makeErr(Errors.OnlyForIDs)],
     ["8. CommandInCooldown", () => makeErr(Errors.CommandInCooldown, { timeLeft: 4200 })],
     ["9. MissingRequiredParam", () => makeErr(Errors.MissingRequiredParam, { param: { name: "usuario" } })],
@@ -243,8 +264,12 @@ async function testB2Bug5ErrorRulesBaselineComparison() {
   }
 
   // Regla 5 (caso 50013 cuando EmbedLinks SÍ está presente): diferencia intencional
-  const base50013 = await runCase(baseErrorEvent, Object.assign(new Error("Missing Permissions"), { code: 50013 }), { hasEmbedLinks: true });
-  const curr50013 = await runCase(currErrorEvent, Object.assign(new Error("Missing Permissions"), { code: 50013 }), { hasEmbedLinks: true });
+  const base50013 = await runCase(baseErrorEvent, Object.assign(new Error("Missing Permissions"), { code: 50013 }), {
+    hasEmbedLinks: true,
+  });
+  const curr50013 = await runCase(currErrorEvent, Object.assign(new Error("Missing Permissions"), { code: 50013 }), {
+    hasEmbedLinks: true,
+  });
   assertCondition(
     typeof base50013 === "string" && base50013.includes("EmbedLinks"),
     `B2 #5: baseline debía reportar EmbedLinks (${base50013})`
@@ -255,8 +280,16 @@ async function testB2Bug5ErrorRulesBaselineComparison() {
   );
 
   // Cuando EmbedLinks realmente falta, sigue reportándose igual que baseline
-  const baseMissingEmbed = await runCase(baseErrorEvent, Object.assign(new Error("Missing Permissions"), { code: 50013 }), { hasEmbedLinks: false });
-  const currMissingEmbed = await runCase(currErrorEvent, Object.assign(new Error("Missing Permissions"), { code: 50013 }), { hasEmbedLinks: false });
+  const baseMissingEmbed = await runCase(
+    baseErrorEvent,
+    Object.assign(new Error("Missing Permissions"), { code: 50013 }),
+    { hasEmbedLinks: false }
+  );
+  const currMissingEmbed = await runCase(
+    currErrorEvent,
+    Object.assign(new Error("Missing Permissions"), { code: 50013 }),
+    { hasEmbedLinks: false }
+  );
   assertCondition(
     baseMissingEmbed === currMissingEmbed && String(currMissingEmbed).includes("EmbedLinks"),
     "B2 #5: cuando falta EmbedLinks real, debe seguir reportando EmbedLinks"
@@ -273,10 +306,19 @@ async function testB2Bug6MemberHasRole() {
   const { data: ticketInteractionModules } = require(path.join(ROOT, "commands/interactions/ticketActions"));
   const buttonData = ticketInteractionModules[0];
 
-  assertCondition(memberHasRole({ roles: { cache: new Set(["r1"]) } }, "r1") === true, "B2 #6: GuildMember cached falló");
-  assertCondition(memberHasRole({ roles: ["r1", "sup_role_1"] }, "sup_role_1") === true, "B2 #6: APIGuildMember roles[] falló");
+  assertCondition(
+    memberHasRole({ roles: { cache: new Set(["r1"]) } }, "r1") === true,
+    "B2 #6: GuildMember cached falló"
+  );
+  assertCondition(
+    memberHasRole({ roles: ["r1", "sup_role_1"] }, "sup_role_1") === true,
+    "B2 #6: APIGuildMember roles[] falló"
+  );
   assertCondition(memberHasRole({ roles: ["r1"] }, "missing") === false, "B2 #6: APIGuildMember falso positivo");
-  assertCondition(memberHasRole(null, "r1") === false && memberHasRole({ roles: [] }, null) === false, "B2 #6: nulidad falló");
+  assertCondition(
+    memberHasRole(null, "r1") === false && memberHasRole({ roles: [] }, null) === false,
+    "B2 #6: nulidad falló"
+  );
 
   assertCondition(
     runTagScript("{if(hasrole:sup_role_1):OK|NO}", { member: { roles: ["sup_role_1"] } }).text === "OK",
@@ -294,7 +336,9 @@ async function testB2Bug6MemberHasRole() {
     invalidateGuildConfigCache("g_tkt_6");
 
     GuildConfig.findOne = () => ({
-      select() { return this; },
+      select() {
+        return this;
+      },
       lean: async () => ({
         guildId: "g_tkt_6",
         lang: "es",
@@ -317,18 +361,21 @@ async function testB2Bug6MemberHasRole() {
       return { matchedCount: 1, modifiedCount: 1 };
     };
 
-    await buttonData.code({}, {
-      guildId: "g_tkt_6",
-      guild: { id: "g_tkt_6", name: "Test" },
-      channelId: "ch_tkt_6",
-      customId: "tkt:claim",
-      user: { id: "u_support_api" },
-      memberPermissions: { has: () => false },
-      member: { id: "u_support_api", roles: ["sup_role_1"] },
-      update: async () => {},
-      followUp: async () => {},
-      reply: async () => {},
-    });
+    await buttonData.code(
+      {},
+      {
+        guildId: "g_tkt_6",
+        guild: { id: "g_tkt_6", name: "Test" },
+        channelId: "ch_tkt_6",
+        customId: "tkt:claim",
+        user: { id: "u_support_api" },
+        memberPermissions: { has: () => false },
+        member: { id: "u_support_api", roles: ["sup_role_1"] },
+        update: async () => {},
+        followUp: async () => {},
+        reply: async () => {},
+      }
+    );
 
     assertCondition(claimCalled, "B2 #6: ticketActions no reconoció supportRoleId en APIGuildMember no cacheado");
   } finally {
@@ -404,8 +451,12 @@ async function testB2Bug3AutoRuleMentions() {
       guild,
       member: { id: "u_owner", permissions: { has: () => true } },
       get: (k) => (Object.prototype.hasOwnProperty.call(params, k) ? params[k] : null),
-      ephemeral: async (msg) => { throw new Error(`ephemeral inesperado: ${msg}`); },
-      send: async (c) => { sentCard = c; },
+      ephemeral: async (msg) => {
+        throw new Error(`ephemeral inesperado: ${msg}`);
+      },
+      send: async (c) => {
+        sentCard = c;
+      },
     });
 
     assertCondition(
@@ -422,7 +473,9 @@ async function testB2Bug3AutoRuleMentions() {
       guild,
       member: { id: "u_owner", permissions: { has: () => true } },
       get: (k) => (Object.prototype.hasOwnProperty.call(params, k) ? params[k] : null),
-      ephemeral: async (msg) => { throw new Error(`ephemeral inesperado: ${msg}`); },
+      ephemeral: async (msg) => {
+        throw new Error(`ephemeral inesperado: ${msg}`);
+      },
       send: async () => {},
     });
     assertCondition(
@@ -458,14 +511,18 @@ async function testB2Bug3AutoRuleMentions() {
       user: { id: "u_target", bot: false, username: "target" },
       roles: {
         cache: new Set([triggerRoleId]),
-        add: async (role) => { addedRoles.push(role.id); },
+        add: async (role) => {
+          addedRoles.push(role.id);
+        },
       },
     };
     const legacyChannel = {
       id: targetChId,
       name: "general",
       isTextBased: () => true,
-      send: async (p) => { sentMessages.push(p.content); },
+      send: async (p) => {
+        sentMessages.push(p.content);
+      },
     };
     guild.channels.cache.set(targetChId, legacyChannel);
 
@@ -504,25 +561,67 @@ async function testB2Bug2WarnModCaseSync() {
   const origCaseDeleteMany = ModCase.deleteMany;
 
   let warnStore = [
-    { guildId: "g_mod_2", userId: "u_mod_2", warnId: "W11111", moderator: "m1", reason: "Spam", createdAt: new Date("2026-01-01T10:00:00Z") },
-    { guildId: "g_mod_2", userId: "u_mod_2", warnId: "W22222", moderator: "m1", reason: "Flood", createdAt: new Date("2026-01-02T10:00:00Z") },
+    {
+      guildId: "g_mod_2",
+      userId: "u_mod_2",
+      warnId: "W11111",
+      moderator: "m1",
+      reason: "Spam",
+      createdAt: new Date("2026-01-01T10:00:00Z"),
+    },
+    {
+      guildId: "g_mod_2",
+      userId: "u_mod_2",
+      warnId: "W22222",
+      moderator: "m1",
+      reason: "Flood",
+      createdAt: new Date("2026-01-02T10:00:00Z"),
+    },
   ];
   let caseStore = [
-    { guildId: "g_mod_2", userId: "u_mod_2", caseId: "W11111", type: "warn", moderator: "m1", reason: "Spam", createdAt: new Date("2026-01-01T10:00:00Z") },
-    { guildId: "g_mod_2", userId: "u_mod_2", caseId: "W22222", type: "warn", moderator: "m1", reason: "Flood", createdAt: new Date("2026-01-02T10:00:00Z") },
-    { guildId: "g_mod_2", userId: "u_mod_2", caseId: "M33333", type: "mute", moderator: "m1", reason: "Mute previo", createdAt: new Date("2026-01-03T10:00:00Z") },
+    {
+      guildId: "g_mod_2",
+      userId: "u_mod_2",
+      caseId: "W11111",
+      type: "warn",
+      moderator: "m1",
+      reason: "Spam",
+      createdAt: new Date("2026-01-01T10:00:00Z"),
+    },
+    {
+      guildId: "g_mod_2",
+      userId: "u_mod_2",
+      caseId: "W22222",
+      type: "warn",
+      moderator: "m1",
+      reason: "Flood",
+      createdAt: new Date("2026-01-02T10:00:00Z"),
+    },
+    {
+      guildId: "g_mod_2",
+      userId: "u_mod_2",
+      caseId: "M33333",
+      type: "mute",
+      moderator: "m1",
+      reason: "Mute previo",
+      createdAt: new Date("2026-01-03T10:00:00Z"),
+    },
   ];
 
   const makeQuery = (arr) => ({
-    sort() { return this; },
+    sort() {
+      return this;
+    },
     lean: async () => [...arr],
   });
 
   try {
     Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
 
-    Warn.find = ({ guildId, userId }) => makeQuery(warnStore.filter((d) => d.guildId === guildId && d.userId === userId));
-    ModCase.find = ({ guildId, userId }) => makeQuery(caseStore.filter((d) => d.guildId === guildId && d.userId === userId));
+    Warn.find = ({ guildId, userId }) =>
+      makeQuery(warnStore.filter((d) => d.guildId === guildId && d.userId === userId));
+    ModCase.find = ({ guildId, userId }) =>
+      makeQuery(caseStore.filter((d) => d.guildId === guildId && d.userId === userId));
 
     Warn.findOneAndDelete = async ({ guildId, warnId }) => {
       const idx = warnStore.findIndex((d) => d.guildId === guildId && d.warnId === warnId);
@@ -541,7 +640,9 @@ async function testB2Bug2WarnModCaseSync() {
     };
     ModCase.deleteMany = async ({ guildId, userId, type }) => {
       const before = caseStore.length;
-      caseStore = caseStore.filter((d) => !(d.guildId === guildId && d.userId === userId && (!type || d.type === type)));
+      caseStore = caseStore.filter(
+        (d) => !(d.guildId === guildId && d.userId === userId && (!type || d.type === type))
+      );
       return { deletedCount: before - caseStore.length };
     };
 
@@ -594,8 +695,18 @@ async function testB2Bug8ModDossierHierarchy() {
 
   try {
     Object.defineProperty(mongoose.connection, "readyState", { value: 1, configurable: true, writable: true });
-    Warn.find = () => ({ sort() { return this; }, lean: async () => [] });
-    ModCase.find = () => ({ sort() { return this; }, lean: async () => [] });
+    Warn.find = () => ({
+      sort() {
+        return this;
+      },
+      lean: async () => [],
+    });
+    ModCase.find = () => ({
+      sort() {
+        return this;
+      },
+      lean: async () => [],
+    });
     Warn.create = async () => {
       warnCreateCalls++;
       return {};
@@ -608,12 +719,22 @@ async function testB2Bug8ModDossierHierarchy() {
     };
     const makeTargetMember = () => ({
       id: "u_target_8",
-      user: { id: "u_target_8", bot: false, tag: "Target#0008", username: "Target", displayAvatarURL: () => "https://cdn.example.com/a.png" },
+      user: {
+        id: "u_target_8",
+        bot: false,
+        tag: "Target#0008",
+        username: "Target",
+        displayAvatarURL: () => "https://cdn.example.com/a.png",
+      },
       moderatable: true,
       kickable: true,
       roles: { highest: { position: targetPos } },
-      timeout: async () => { timeoutCalls++; },
-      kick: async () => { kickCalls++; },
+      timeout: async () => {
+        timeoutCalls++;
+      },
+      kick: async () => {
+        kickCalls++;
+      },
     });
     const botMember = {
       id: "bot_8",
@@ -627,7 +748,10 @@ async function testB2Bug8ModDossierHierarchy() {
       ownerId: "u_owner_8",
       members: {
         me: botMember,
-        cache: new Map([["bot_8", botMember], ["u_mod_8", modMember]]),
+        cache: new Map([
+          ["bot_8", botMember],
+          ["u_mod_8", modMember],
+        ]),
         fetchMe: async () => botMember,
         fetch: async (id) => {
           if (id === "u_mod_8") return modMember;
@@ -649,7 +773,14 @@ async function testB2Bug8ModDossierHierarchy() {
       guild,
       user: { id: "u_mod_8", tag: "Mod#0008", username: "Mod" },
       member: modMember,
-      targetUser: { id: "u_target_8", bot: false, tag: "Target#0008", username: "Target", createdTimestamp: 1_700_000_000_000, displayAvatarURL: () => "https://cdn.example.com/a.png" },
+      targetUser: {
+        id: "u_target_8",
+        bot: false,
+        tag: "Target#0008",
+        username: "Target",
+        createdTimestamp: 1_700_000_000_000,
+        displayAvatarURL: () => "https://cdn.example.com/a.png",
+      },
       targetMember: makeTargetMember(),
       deferReply: async () => {},
       editReply: async () => ({
@@ -677,8 +808,12 @@ async function testB2Bug8ModDossierHierarchy() {
       member: modMember,
       replied: false,
       deferred: false,
-      reply: async (p) => { muteReplies.push(p?.content ?? p); },
-      deferUpdate: async () => { throw new Error("No debía hacer deferUpdate en mute inválido"); },
+      reply: async (p) => {
+        muteReplies.push(p?.content ?? p);
+      },
+      deferUpdate: async () => {
+        throw new Error("No debía hacer deferUpdate en mute inválido");
+      },
     });
     assertCondition(
       timeoutCalls === 0 && String(muteReplies[0]).includes("rol igual o por encima del tuyo"),
@@ -705,8 +840,12 @@ async function testB2Bug8ModDossierHierarchy() {
           getTextInputValue: () => "Motivo test",
           getCheckbox: () => false,
         },
-        reply: async (p) => { kickReplies.push(p?.content ?? p); },
-        deferReply: async () => { throw new Error("No debía hacer deferReply en kick inválido"); },
+        reply: async (p) => {
+          kickReplies.push(p?.content ?? p);
+        },
+        deferReply: async () => {
+          throw new Error("No debía hacer deferReply en kick inválido");
+        },
       }),
     });
     assertCondition(
@@ -734,8 +873,12 @@ async function testB2Bug8ModDossierHierarchy() {
           getTextInputValue: () => "Motivo warn",
           getCheckbox: () => false,
         },
-        reply: async (p) => { warnReplies.push(p?.content ?? p); },
-        deferUpdate: async () => { throw new Error("No debía hacer deferUpdate en warn inválido"); },
+        reply: async (p) => {
+          warnReplies.push(p?.content ?? p);
+        },
+        deferUpdate: async () => {
+          throw new Error("No debía hacer deferUpdate en warn inválido");
+        },
       }),
     });
     assertCondition(

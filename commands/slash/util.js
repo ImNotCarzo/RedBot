@@ -10,7 +10,13 @@ const {
   V2Text,
   V2View,
 } = require("gralonium");
-const { extractFirstUrl, getGuildUploadLimitBytes, resolveVideoMetadata, downloadMeta, buildDownloadV2Payload } = require("../../src/downloader");
+const {
+  extractFirstUrl,
+  getGuildUploadLimitBytes,
+  resolveVideoMetadata,
+  downloadMeta,
+  buildDownloadV2Payload,
+} = require("../../src/downloader");
 const { RED, GREEN, YELLOW, USER_APP_CONFIG } = require("../../src/config");
 const { getPrefix, setPrefix, setAfk, sendLog, setLang, setUserLang, resolveContextLang } = require("../../src/guild");
 const { getCurrentLang, normalizeLang, runWithLang, t } = require("../../src/i18n");
@@ -46,7 +52,16 @@ const log = new Logger("CMD_UTIL");
 
 const cleanVersion = (v) => `v${String(v ?? "").replace(/^v/i, "")}`;
 
-function buildCompactCard({ title, subtitle = null, body = null, footer = null, color = RED, thumbnailUrl = null, thumbnailSize = "small", links = [] }) {
+function buildCompactCard({
+  title,
+  subtitle = null,
+  body = null,
+  footer = null,
+  color = RED,
+  thumbnailUrl = null,
+  thumbnailSize = "small",
+  links = [],
+}) {
   const builder = new ComponentsV2Builder({ color });
   const header = subtitle
     ? `${V2Text.heading(title, 3, 180)}\n${V2Text.subtext(subtitle, 180)}`
@@ -82,10 +97,10 @@ function buildCompactCard({ title, subtitle = null, body = null, footer = null, 
 
 function buildDmStatusCard({ title, guildName, iconUrl = null, rows = [], filters = [], color = RED }) {
   const builder = new ComponentsV2Builder({ color })
-    .addSection(
-      [`${V2Text.heading(title, 3, 120)}\n${V2Text.subtext(guildName, 80)}`],
-      { thumbnail: iconUrl, fallbackToText: true }
-    )
+    .addSection([`${V2Text.heading(title, 3, 120)}\n${V2Text.subtext(guildName, 80)}`], {
+      thumbnail: iconUrl,
+      fallbackToText: true,
+    })
     .addSeparator("small")
     .addFields(rows);
 
@@ -119,597 +134,602 @@ const data = {
     ...USER_APP_CONFIG,
   })
 
-  // ── PING ──────────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "ping",
-      description: "Latencia actual del bot y conexión API",
-    }),
-    params: new ParamsBuilder(),
+    // ── PING ──────────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "ping",
+        description: "Latencia actual del bot y conexión API",
+      }),
+      params: new ParamsBuilder(),
 
-    async code(ctx) {
-      try {
-        const before = Date.now();
-        const sent = await ctx.send(new ComponentsV2Builder({ color: RED }).addText(THINKING_TEXT));
-        const msgPing = Date.now() - before;
-        const apiPing = Math.max(0, ctx.bot?.ws?.ping ?? 0);
+      async code(ctx) {
+        try {
+          const before = Date.now();
+          const sent = await ctx.send(new ComponentsV2Builder({ color: RED }).addText(THINKING_TEXT));
+          const msgPing = Date.now() - before;
+          const apiPing = Math.max(0, ctx.bot?.ws?.ping ?? 0);
 
-        const result = buildCompactCard({
-          title: "Pong!",
-          body: V2Text.fields([
-            ["Mensaje", V2Text.code(`${msgPing}ms`)],
-            ["API", V2Text.code(`${apiPing}ms`)],
-          ]),
-          color: RED,
-        });
+          const result = buildCompactCard({
+            title: "Pong!",
+            body: V2Text.fields([
+              ["Mensaje", V2Text.code(`${msgPing}ms`)],
+              ["API", V2Text.code(`${apiPing}ms`)],
+            ]),
+            color: RED,
+          });
 
-        await sent.edit(result.toPayload());
-      } catch (err) {
-        log.error("[util ping]", { err: err?.message ?? String(err) });
-        handleCommandError(ctx, err);
-      }
-    },
-  })
+          await sent.edit(result.toPayload());
+        } catch (err) {
+          log.error("[util ping]", { err: err?.message ?? String(err) });
+          handleCommandError(ctx, err);
+        }
+      },
+    })
 
-  // ── BOTINFO ───────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "botinfo",
-      description: "Información técnica y estadísticas del bot",
-    }),
-    params: new ParamsBuilder(),
+    // ── BOTINFO ───────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "botinfo",
+        description: "Información técnica y estadísticas del bot",
+      }),
+      params: new ParamsBuilder(),
 
-    async code(ctx) {
-      try {
-        const bot = ctx.bot;
-        if (!bot?.user) return ctx.ephemeral("Error al obtener la información");
+      async code(ctx) {
+        try {
+          const bot = ctx.bot;
+          if (!bot?.user) return ctx.ephemeral("Error al obtener la información");
 
-        const servers = bot.guilds.cache.size;
-        const users = bot.guilds.cache.reduce((acc, g) => acc + g.memberCount, 0);
-        const createdAt = Math.floor(bot.user.createdTimestamp / 1000);
+          const servers = bot.guilds.cache.size;
+          const users = bot.guilds.cache.reduce((acc, g) => acc + g.memberCount, 0);
+          const createdAt = Math.floor(bot.user.createdTimestamp / 1000);
 
-        const generalRows = [
-          ["ID", V2Text.code(bot.user.id)],
-          ["Versión", V2Text.code(cleanVersion(botVersion))],
-          ["Creación", `<t:${createdAt}:D> (<t:${createdAt}:R>)`],
-        ];
-        const statsRows = [
-          ["Servidores", V2Text.code(num(servers))],
-          ["Usuarios", V2Text.code(num(users))],
-          ["Tiempo activo", V2Text.code(formatUptime(bot.uptime ?? 0))],
-        ];
-        const extraRows = [
-          ["Creador", V2Text.code("carzo.")],
-          ["Node.js", V2Text.code(process.version)],
-          ["discord.js", V2Text.code(cleanVersion(djsVersion))],
-          ["Gralonium", V2Text.code(cleanVersion(graloniumVersion))],
-        ];
+          const generalRows = [
+            ["ID", V2Text.code(bot.user.id)],
+            ["Versión", V2Text.code(cleanVersion(botVersion))],
+            ["Creación", `<t:${createdAt}:D> (<t:${createdAt}:R>)`],
+          ];
+          const statsRows = [
+            ["Servidores", V2Text.code(num(servers))],
+            ["Usuarios", V2Text.code(num(users))],
+            ["Tiempo activo", V2Text.code(formatUptime(bot.uptime ?? 0))],
+          ];
+          const extraRows = [
+            ["Creador", V2Text.code("carzo.")],
+            ["Node.js", V2Text.code(process.version)],
+            ["discord.js", V2Text.code(cleanVersion(djsVersion))],
+            ["Gralonium", V2Text.code(cleanVersion(graloniumVersion))],
+          ];
 
-        const builder = new ComponentsV2Builder({ color: RED })
-          .addSection(
-            [V2Text.heading(bot.user.username, 3, 100), V2Text.sectionBlock("General", generalRows)],
-            { thumbnail: bot.user.displayAvatarURL({ size: 1024 }) }
-          )
-          .addSectionBlock("Estadísticas", statsRows, { separator: true })
-          .addSectionBlock("Extra", extraRows, { separator: true })
-          .addSpacer("small")
-          .addButtonsRow([
-            { label: "Invitar", style: "link", url: INVITE_URL },
-            { label: "Soporte", style: "link", url: SUPPORT_URL },
-          ]);
+          const builder = new ComponentsV2Builder({ color: RED })
+            .addSection([V2Text.heading(bot.user.username, 3, 100), V2Text.sectionBlock("General", generalRows)], {
+              thumbnail: bot.user.displayAvatarURL({ size: 1024 }),
+            })
+            .addSectionBlock("Estadísticas", statsRows, { separator: true })
+            .addSectionBlock("Extra", extraRows, { separator: true })
+            .addSpacer("small")
+            .addButtonsRow([
+              { label: "Invitar", style: "link", url: INVITE_URL },
+              { label: "Soporte", style: "link", url: SUPPORT_URL },
+            ]);
 
-        await ctx.send(builder);
-      } catch (err) {
-        log.error("[util botinfo]", { err: err?.message ?? String(err) });
-        handleCommandError(ctx, err);
-      }
-    },
-  })
+          await ctx.send(builder);
+        } catch (err) {
+          log.error("[util botinfo]", { err: err?.message ?? String(err) });
+          handleCommandError(ctx, err);
+        }
+      },
+    })
 
-  // ── INVITE ────────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "invite",
-      description: "Enlaces de invitación y servidor de soporte",
-    }),
-    params: new ParamsBuilder(),
+    // ── INVITE ────────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "invite",
+        description: "Enlaces de invitación y servidor de soporte",
+      }),
+      params: new ParamsBuilder(),
 
-    async code(ctx) {
-      try {
-        const card = buildCompactCard({
-          title: ctx.bot?.user?.username ?? "RedBot",
-          subtitle: cleanVersion(botVersion),
-          body: "Invítame a tu servidor o únete al servidor de soporte.",
-          thumbnailUrl: ctx.bot?.user?.displayAvatarURL?.({ size: 256 }) ?? null,
-          color: RED,
-          links: [
-            { label: "Invitar", url: INVITE_URL },
-            { label: "Soporte", url: SUPPORT_URL },
-          ],
-        });
-        await ctx.send(card);
-      } catch (err) {
-        log.error("[util invite]", { err: err?.message ?? String(err) });
-        handleCommandError(ctx, err);
-      }
-    },
-  })
+      async code(ctx) {
+        try {
+          const card = buildCompactCard({
+            title: ctx.bot?.user?.username ?? "RedBot",
+            subtitle: cleanVersion(botVersion),
+            body: "Invítame a tu servidor o únete al servidor de soporte.",
+            thumbnailUrl: ctx.bot?.user?.displayAvatarURL?.({ size: 256 }) ?? null,
+            color: RED,
+            links: [
+              { label: "Invitar", url: INVITE_URL },
+              { label: "Soporte", url: SUPPORT_URL },
+            ],
+          });
+          await ctx.send(card);
+        } catch (err) {
+          log.error("[util invite]", { err: err?.message ?? String(err) });
+          handleCommandError(ctx, err);
+        }
+      },
+    })
 
-  // ── SETPREFIX ─────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "setprefix",
-      description: "Configura o consulta el prefix del servidor",
-    }),
-    params: new ParamsBuilder()
-      .addString({
+    // ── SETPREFIX ─────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "setprefix",
+        description: "Configura o consulta el prefix del servidor",
+      }),
+      params: new ParamsBuilder().addString({
         name: "nuevo",
         description: "Nuevo prefix (omitir para ver el actual)",
         required: false,
       }),
 
-    plugins: [Plugins.hasPerms("Administrator")],
+      plugins: [Plugins.hasPerms("Administrator")],
 
-    async code(ctx) {
-      try {
-        if (!ctx.guild) return noGuildReply(ctx);
+      async code(ctx) {
+        try {
+          if (!ctx.guild) return noGuildReply(ctx);
 
-        const nuevo = ctx.get("nuevo")?.trim();
-        const guildIcon = ctx.guild.iconURL({ size: 256 });
+          const nuevo = ctx.get("nuevo")?.trim();
+          const guildIcon = ctx.guild.iconURL({ size: 256 });
 
-        if (!nuevo) {
-          const prefix = await getPrefix(ctx.guild.id);
-          return ctx.send(
+          if (!nuevo) {
+            const prefix = await getPrefix(ctx.guild.id);
+            return ctx.send(
+              buildCompactCard({
+                title: "Prefix actual",
+                subtitle: ctx.guild.name,
+                body: V2Text.fields([["Prefix", V2Text.code(prefix)]]),
+                thumbnailUrl: guildIcon,
+                color: RED,
+              })
+            );
+          }
+
+          if (nuevo.length > 3) {
+            return ctx.ephemeral("El prefijo admite máximo 3 caracteres.");
+          }
+
+          const anterior = await getPrefix(ctx.guild.id);
+          await setPrefix(ctx.guild.id, nuevo);
+
+          await ctx.send(
             buildCompactCard({
-              title: "Prefix actual",
+              title: "Prefix actualizado",
               subtitle: ctx.guild.name,
-              body: V2Text.fields([["Prefix", V2Text.code(prefix)]]),
+              body: V2Text.fields([
+                ["Anterior", V2Text.code(anterior)],
+                ["Nuevo", V2Text.code(nuevo)],
+              ]),
               thumbnailUrl: guildIcon,
-              color: RED,
+              color: GREEN,
             })
           );
+        } catch (err) {
+          log.error("[util setprefix]", { err: err?.message ?? String(err) });
+          handleCommandError(ctx, err);
         }
+      },
+    })
 
-        if (nuevo.length > 3) {
-          return ctx.ephemeral("El prefijo admite máximo 3 caracteres.");
-        }
-
-        const anterior = await getPrefix(ctx.guild.id);
-        await setPrefix(ctx.guild.id, nuevo);
-
-        await ctx.send(
-          buildCompactCard({
-            title: "Prefix actualizado",
-            subtitle: ctx.guild.name,
-            body: V2Text.fields([
-              ["Anterior", V2Text.code(anterior)],
-              ["Nuevo", V2Text.code(nuevo)],
-            ]),
-            thumbnailUrl: guildIcon,
-            color: GREEN,
-          })
-        );
-      } catch (err) {
-        log.error("[util setprefix]", { err: err?.message ?? String(err) });
-        handleCommandError(ctx, err);
-      }
-    },
-  })
-
-  // ── AFK ───────────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "afk",
-      description: "Activa tu estado AFK (ausente) en el servidor",
-    }),
-    params: new ParamsBuilder()
-      .addString({
+    // ── AFK ───────────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "afk",
+        description: "Activa tu estado AFK (ausente) en el servidor",
+      }),
+      params: new ParamsBuilder().addString({
         name: "razon",
         description: "Motivo de ausencia (opcional)",
         required: false,
       }),
 
-    async code(ctx) {
-      try {
-        await ctx.defer();
-        if (!ctx.guild) return noGuildReply(ctx);
+      async code(ctx) {
+        try {
+          await ctx.defer();
+          if (!ctx.guild) return noGuildReply(ctx);
 
-        const invoker = ctx.user;
-        const customReason = ctx.get("razon")?.trim();
-        const reason = customReason ? V2Text.clip(customReason, 256) : "Sin motivo";
+          const invoker = ctx.user;
+          const customReason = ctx.get("razon")?.trim();
+          const reason = customReason ? V2Text.clip(customReason, 256) : "Sin motivo";
 
-        const saved = await setAfk(ctx.guild.id, invoker.id, reason);
-        const sinceTs = Math.floor(new Date(saved?.createdAt ?? Date.now()).getTime() / 1000);
+          const saved = await setAfk(ctx.guild.id, invoker.id, reason);
+          const sinceTs = Math.floor(new Date(saved?.createdAt ?? Date.now()).getTime() / 1000);
 
-        await ctx.send(
-          buildCompactCard({
-            title: invoker.username,
-            body: V2Text.fields([
-              ["Motivo", V2Text.clip(reason, 256)],
-              ["Desde", `<t:${sinceTs}:R>`],
-            ]),
-            footer: "Ahora estás AFK",
-            thumbnailUrl: invoker.displayAvatarURL({ size: 256 }),
-            color: RED,
-          })
-        );
-      } catch (err) {
-        log.error("[util afk]", { err: err?.message ?? String(err) });
-        handleCommandError(ctx, err);
-      }
-    },
-  })
+          await ctx.send(
+            buildCompactCard({
+              title: invoker.username,
+              body: V2Text.fields([
+                ["Motivo", V2Text.clip(reason, 256)],
+                ["Desde", `<t:${sinceTs}:R>`],
+              ]),
+              footer: "Ahora estás AFK",
+              thumbnailUrl: invoker.displayAvatarURL({ size: 256 }),
+              color: RED,
+            })
+          );
+        } catch (err) {
+          log.error("[util afk]", { err: err?.message ?? String(err) });
+          handleCommandError(ctx, err);
+        }
+      },
+    })
 
-  // ── JUMBO ─────────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "jumbo",
-      description: "Amplía un emoji personalizado o estándar en alta resolución",
-    }),
-    params: new ParamsBuilder()
-      .addString({
+    // ── JUMBO ─────────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "jumbo",
+        description: "Amplía un emoji personalizado o estándar en alta resolución",
+      }),
+      params: new ParamsBuilder().addString({
         name: "emoji",
         description: "Emoji personalizado o estándar a ampliar",
         required: true,
       }),
 
-    async code(ctx) {
-      await ctx.defer();
-      try {
-        const raw = (ctx.get("emoji") ?? "").trim();
-        if (!raw) {
-          return ctx.ephemeral("Debes ingresar un emoji válido");
-        }
+      async code(ctx) {
+        await ctx.defer();
+        try {
+          const raw = (ctx.get("emoji") ?? "").trim();
+          if (!raw) {
+            return ctx.ephemeral("Debes ingresar un emoji válido");
+          }
 
-        const customMatch = raw.match(/<(a)?:([a-zA-Z0-9_]+):(\d{17,20})>/);
-        if (customMatch) {
-          const animated = Boolean(customMatch[1]);
-          const name = customMatch[2];
-          const id = customMatch[3];
-          const ext = animated ? "gif" : "png";
-          const url = `https://cdn.discordapp.com/emojis/${id}.${ext}?size=4096&quality=lossless`;
+          const customMatch = raw.match(/<(a)?:([a-zA-Z0-9_]+):(\d{17,20})>/);
+          if (customMatch) {
+            const animated = Boolean(customMatch[1]);
+            const name = customMatch[2];
+            const id = customMatch[3];
+            const ext = animated ? "gif" : "png";
+            const url = `https://cdn.discordapp.com/emojis/${id}.${ext}?size=4096&quality=lossless`;
+
+            return ctx.send(
+              buildJumboCard({
+                title: `:${V2Text.clip(name, 80)}:`,
+                subtitle: `ID ${id} · ${ext.toUpperCase()}`,
+                imageUrl: url,
+              })
+            );
+          }
+
+          const chars = [...raw];
+          if (!chars.length || chars.length > 10 || /^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]+$/.test(raw)) {
+            return ctx.ephemeral("Debes ingresar un emoji válido");
+          }
+
+          const rawCps = chars.map((c) => c.codePointAt(0).toString(16));
+          const filteredCps = rawCps.includes("200d") ? rawCps : rawCps.filter((cp) => cp !== "fe0f");
+          if (!filteredCps.length) {
+            return ctx.ephemeral("Debes ingresar un emoji válido");
+          }
+
+          const twemojiUrl = `https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/${filteredCps.join("-")}.png`;
+          const checkRes = await fetchWithTimeout(twemojiUrl, { method: "HEAD" }, 5000).catch(() => null);
+          if (!checkRes?.ok) {
+            return ctx.ephemeral("No pude encontrar ese emoji");
+          }
+
+          const highResUrl = `https://emojicdn.elk.sh/${encodeURIComponent(raw)}?style=twitter`;
+          const codepoints = filteredCps.map((cp) => `U+${cp.toUpperCase()}`).join(" ");
 
           return ctx.send(
             buildJumboCard({
-              title: `:${V2Text.clip(name, 80)}:`,
-              subtitle: `ID ${id} · ${ext.toUpperCase()}`,
-              imageUrl: url,
+              title: raw,
+              subtitle: `Código ${codepoints} · PNG`,
+              imageUrl: highResUrl,
             })
           );
+        } catch (err) {
+          log.error("[util jumbo]", { err: err?.message ?? String(err) });
+          handleCommandError(ctx, err);
         }
+      },
+    })
 
-        const chars = [...raw];
-        if (!chars.length || chars.length > 10 || /^[a-zA-Z0-9\s!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]+$/.test(raw)) {
-          return ctx.ephemeral("Debes ingresar un emoji válido");
-        }
-
-        const rawCps = chars.map((c) => c.codePointAt(0).toString(16));
-        const filteredCps = rawCps.includes("200d") ? rawCps : rawCps.filter((cp) => cp !== "fe0f");
-        if (!filteredCps.length) {
-          return ctx.ephemeral("Debes ingresar un emoji válido");
-        }
-
-        const twemojiUrl = `https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/${filteredCps.join("-")}.png`;
-        const checkRes = await fetchWithTimeout(twemojiUrl, { method: "HEAD" }, 5000).catch(() => null);
-        if (!checkRes?.ok) {
-          return ctx.ephemeral("No pude encontrar ese emoji");
-        }
-
-        const highResUrl = `https://emojicdn.elk.sh/${encodeURIComponent(raw)}?style=twitter`;
-        const codepoints = filteredCps.map((cp) => `U+${cp.toUpperCase()}`).join(" ");
-
-        return ctx.send(
-          buildJumboCard({
-            title: raw,
-            subtitle: `Código ${codepoints} · PNG`,
-            imageUrl: highResUrl,
-          })
-        );
-      } catch (err) {
-        log.error("[util jumbo]", { err: err?.message ?? String(err) });
-        handleCommandError(ctx, err);
-      }
-    },
-  })
-
-  // ── TRANSLATE ─────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "translate",
-      description: "Traduce texto a otro idioma",
-    }),
-    params: new ParamsBuilder()
-      .addString({
-        name: "texto",
-        description: "Texto a traducir",
-        required: true,
-      })
-      .addString({
-        name: "idioma",
-        description: "Idioma destino (ej: es, en, fr, de)",
-        required: false,
-        autocomplete: true,
+    // ── TRANSLATE ─────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "translate",
+        description: "Traduce texto a otro idioma",
       }),
+      params: new ParamsBuilder()
+        .addString({
+          name: "texto",
+          description: "Texto a traducir",
+          required: true,
+        })
+        .addString({
+          name: "idioma",
+          description: "Idioma destino (ej: es, en, fr, de)",
+          required: false,
+          autocomplete: true,
+        }),
 
-    async code(ctx) {
-      await ctx.defer();
-      const texto = String(ctx.get("texto") ?? "").trim().slice(0, 3000);
-      if (!texto) return ctx.ephemeral("Escribe el texto que quieres traducir.");
-      const idioma = ctx.get("idioma") ?? getCurrentLang();
+      async code(ctx) {
+        await ctx.defer();
+        const texto = String(ctx.get("texto") ?? "")
+          .trim()
+          .slice(0, 3000);
+        if (!texto) return ctx.ephemeral("Escribe el texto que quieres traducir.");
+        const idioma = ctx.get("idioma") ?? getCurrentLang();
 
-      try {
-        const { translate } = require("@vitalets/google-translate-api");
-        const result = await translate(texto, { to: idioma });
+        try {
+          const { translate } = require("@vitalets/google-translate-api");
+          const result = await translate(texto, { to: idioma });
 
-        const origen = result.raw?.src ?? "auto";
-        const traduccion = result.text;
+          const origen = result.raw?.src ?? "auto";
+          const traduccion = result.text;
 
-        if (!traduccion) {
-          return ctx.ephemeral("No se pudo generar la traducción");
+          if (!traduccion) {
+            return ctx.ephemeral("No se pudo generar la traducción");
+          }
+
+          const builder = new ComponentsV2Builder({ color: RED })
+            .addText(
+              `${V2Text.heading("Traducción", 3)}\n${V2Text.subtext(`${formatLanguageLabel(origen)} → ${formatLanguageLabel(idioma)}`)}`
+            )
+            .addSeparator("small")
+            .addText(`**Original**\n${V2Text.quote(texto, 1300)}`)
+            .addSpacer("small")
+            .addText(`**Resultado**\n${V2Text.quote(traduccion, 2100)}`);
+
+          await ctx.send(builder);
+        } catch (err) {
+          log.error("[util translate]", { err: err?.message ?? String(err) });
+          if (err.name === "TooManyRequestsError") {
+            return ctx.ephemeral("Google Translate está saturado, intenta en unos segundos");
+          }
+          await ctx.ephemeral("No pude conectar con el traductor. Intenta de nuevo en un momento.");
         }
+      },
+    })
 
-        const builder = new ComponentsV2Builder({ color: RED })
-          .addText(`${V2Text.heading("Traducción", 3)}\n${V2Text.subtext(`${formatLanguageLabel(origen)} → ${formatLanguageLabel(idioma)}`)}`)
-          .addSeparator("small")
-          .addText(`**Original**\n${V2Text.quote(texto, 1300)}`)
-          .addSpacer("small")
-          .addText(`**Resultado**\n${V2Text.quote(traduccion, 2100)}`);
-
-        await ctx.send(builder);
-      } catch (err) {
-        log.error("[util translate]", { err: err?.message ?? String(err) });
-        if (err.name === "TooManyRequestsError") {
-          return ctx.ephemeral("Google Translate está saturado, intenta en unos segundos");
-        }
-        await ctx.ephemeral("No pude conectar con el traductor. Intenta de nuevo en un momento.");
-      }
-    },
-  })
-
-  // ── DOWNLOAD ──────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "download",
-      description: "Descarga un video desde un enlace (TikTok, X, Instagram, Reddit)",
-      cooldown: { seconds: 8, bucket: "USER" },
-    }),
-    params: new ParamsBuilder()
-      .addString({
+    // ── DOWNLOAD ──────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "download",
+        description: "Descarga un video desde un enlace (TikTok, X, Instagram, Reddit)",
+        cooldown: { seconds: 8, bucket: "USER" },
+      }),
+      params: new ParamsBuilder().addString({
         name: "url",
         description: "URL o enlace del video",
         required: true,
       }),
 
-    async code(ctx) {
-      await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
-      const rawInput = ctx.get("url");
-      const url = extractFirstUrl(rawInput);
+      async code(ctx) {
+        await ctx.defer({ thinking: true, thinkingText: THINKING_TEXT, color: RED });
+        const rawInput = ctx.get("url");
+        const url = extractFirstUrl(rawInput);
 
-      if (!url) {
-        return ctx.ephemeral("Debes proporcionar un enlace válido (`https://...`)");
-      }
-
-      try {
-        const meta = await resolveVideoMetadata(url);
-        if (!meta?.videoUrl) {
-          log.warn("[util download] sin video extraíble", { url });
-          return ctx.ephemeral("No encontré ningún video en ese enlace. Revisa que sea público.");
+        if (!url) {
+          return ctx.ephemeral("Debes proporcionar un enlace válido (`https://...`)");
         }
-
-        const maxBytes = getGuildUploadLimitBytes(ctx.guild);
-        const downloadResult = await downloadMeta(meta, maxBytes);
-        const payload = buildDownloadV2Payload(meta, downloadResult);
 
         try {
-          await ctx.send(payload);
-        } catch (sendErr) {
-          if (sendErr?.code === 40005 || sendErr?.status === 413) {
-            const fallbackPayload = buildDownloadV2Payload(meta, {
-              tooLarge: true,
-              size: downloadResult.size,
-            });
-            return await ctx.send(fallbackPayload);
+          const meta = await resolveVideoMetadata(url);
+          if (!meta?.videoUrl) {
+            log.warn("[util download] sin video extraíble", { url });
+            return ctx.ephemeral("No encontré ningún video en ese enlace. Revisa que sea público.");
           }
-          throw sendErr;
-        }
-      } catch (err) {
-        const errMsg = err?.message ?? String(err);
-        if (errMsg.includes("URL resolved to HTML")) {
-          log.warn("[util download] enlace no es stream directo", { url });
-          return ctx.ephemeral("El enlace no apunta a un video descargable directo. Prueba con otro enlace o publicación pública.");
-        }
-        log.error("[util download]", { err: errMsg });
-        return ctx.ephemeral("No se pudo descargar el video en este momento. Intenta con otro enlace.");
-      }
-    },
-  })
 
-  // ── DMALL ─────────────────────────────────────
-  .addCommand({
-    data: new CommandBuilder({
-      name: "dm",
-      description: "Envía un anuncio por DM a los miembros del servidor",
-    }),
-    params: new ParamsBuilder()
-      .addString({
-        name: "titulo",
-        description: "Título del anuncio",
-        required: true,
-      })
-      .addString({
-        name: "texto",
-        description: "Contenido del mensaje",
-        required: true,
-      })
-      .addRole({
-        name: "solo_rol",
-        description: "Filtrar solo miembros con este rol",
-        required: false,
-      })
-      .addRole({
-        name: "excluir_rol",
-        description: "Excluir miembros con este rol",
-        required: false,
-      })
-      .addMember({
-        name: "excluir_usuario",
-        description: "Excluir un usuario específico",
-        required: false,
-      })
-      .addAttachment({
-        name: "imagen",
-        description: "Imagen opcional para el anuncio",
-        required: false,
+          const maxBytes = getGuildUploadLimitBytes(ctx.guild);
+          const downloadResult = await downloadMeta(meta, maxBytes);
+          const payload = buildDownloadV2Payload(meta, downloadResult);
+
+          try {
+            await ctx.send(payload);
+          } catch (sendErr) {
+            if (sendErr?.code === 40005 || sendErr?.status === 413) {
+              const fallbackPayload = buildDownloadV2Payload(meta, {
+                tooLarge: true,
+                size: downloadResult.size,
+              });
+              return await ctx.send(fallbackPayload);
+            }
+            throw sendErr;
+          }
+        } catch (err) {
+          const errMsg = err?.message ?? String(err);
+          if (errMsg.includes("URL resolved to HTML")) {
+            log.warn("[util download] enlace no es stream directo", { url });
+            return ctx.ephemeral(
+              "El enlace no apunta a un video descargable directo. Prueba con otro enlace o publicación pública."
+            );
+          }
+          log.error("[util download]", { err: errMsg });
+          return ctx.ephemeral("No se pudo descargar el video en este momento. Intenta con otro enlace.");
+        }
+      },
+    })
+
+    // ── DMALL ─────────────────────────────────────
+    .addCommand({
+      data: new CommandBuilder({
+        name: "dm",
+        description: "Envía un anuncio por DM a los miembros del servidor",
       }),
+      params: new ParamsBuilder()
+        .addString({
+          name: "titulo",
+          description: "Título del anuncio",
+          required: true,
+        })
+        .addString({
+          name: "texto",
+          description: "Contenido del mensaje",
+          required: true,
+        })
+        .addRole({
+          name: "solo_rol",
+          description: "Filtrar solo miembros con este rol",
+          required: false,
+        })
+        .addRole({
+          name: "excluir_rol",
+          description: "Excluir miembros con este rol",
+          required: false,
+        })
+        .addMember({
+          name: "excluir_usuario",
+          description: "Excluir un usuario específico",
+          required: false,
+        })
+        .addAttachment({
+          name: "imagen",
+          description: "Imagen opcional para el anuncio",
+          required: false,
+        }),
 
-    plugins: [Plugins.hasPerms("Administrator")],
+      plugins: [Plugins.hasPerms("Administrator")],
 
-    async code(ctx) {
-      if (!ctx.guild) return noGuildReply(ctx);
+      async code(ctx) {
+        if (!ctx.guild) return noGuildReply(ctx);
 
-      const titulo = ctx.get("titulo");
-      const texto = ctx.get("texto");
-      const soloRol = ctx.get("solo_rol");
-      const rolExcluido = ctx.get("excluir_rol");
-      const usuarioExcluido = ctx.get("excluir_usuario");
-      const imagen = ctx.get("imagen");
+        const titulo = ctx.get("titulo");
+        const texto = ctx.get("texto");
+        const soloRol = ctx.get("solo_rol");
+        const rolExcluido = ctx.get("excluir_rol");
+        const usuarioExcluido = ctx.get("excluir_usuario");
+        const imagen = ctx.get("imagen");
 
-      if (imagen && !isValidImageAttachment(imagen)) {
-        return ctx.ephemeral("La imagen adjunta debe ser jpg, png, gif o webp de máximo 8MB");
-      }
+        if (imagen && !isValidImageAttachment(imagen)) {
+          return ctx.ephemeral("La imagen adjunta debe ser jpg, png, gif o webp de máximo 8MB");
+        }
 
-      await ctx.defer({ ephemeral: true });
+        await ctx.defer({ ephemeral: true });
 
-      const sendStatus = async (builder) => {
-        try {
-          return await ctx.send(builder);
-        } catch {
-          if (ctx.channel?.send) {
-            return ctx.channel.send(builder.toPayload());
+        const sendStatus = async (builder) => {
+          try {
+            return await ctx.send(builder);
+          } catch {
+            if (ctx.channel?.send) {
+              return ctx.channel.send(builder.toPayload());
+            }
+            return null;
           }
-          return null;
-        }
-      };
+        };
 
-      const author = ctx.user;
-      const excludedUser = usuarioExcluido?.user ?? usuarioExcluido ?? null;
-      const embed = buildDmAllEmbed({ titulo, texto, author, guild: ctx.guild, imagenUrl: imagen?.url });
-      const guildIcon = ctx.guild.iconURL({ size: 256 });
-      const displayFilters = [
-        soloRol ? ["Solo rol", `${soloRol}`] : null,
-        rolExcluido ? ["Rol excluido", `${rolExcluido}`] : null,
-        excludedUser ? ["Usuario excluido", `${excludedUser.tag}`] : null,
-      ].filter(Boolean);
-
-      const executeBroadcast = async () => {
-        const result = await broadcastDm({
-          guild: ctx.guild,
-          embed,
-          soloRolId: soloRol?.id,
-          excluirRolId: rolExcluido?.id,
-          excluirUserId: excludedUser?.id,
-          onProgress: (done, total) => {
-            const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-            return sendStatus(
-              buildDmStatusCard({
-                title: "Enviando DM masivo",
-                guildName: ctx.guild.name,
-                iconUrl: guildIcon,
-                rows: [["Progreso", `${V2Text.code(`${num(done)} / ${num(total)}`)} (${pct}%)`]],
-                filters: displayFilters,
-                color: RED,
-              })
-            ).catch(() => null);
-          },
-        });
-
-        if (!result) {
-          return sendStatus(
-            buildCompactCard({
-              title: "DM masivo en curso",
-              subtitle: ctx.guild.name,
-              body: "Ya hay un envío activo en este servidor, espera a que termine.",
-              thumbnailUrl: guildIcon,
-              color: YELLOW,
-            })
-          ).catch(() => null);
-        }
-
-        const { enviados, fallidos, total } = result;
-        const filtrosLog = [
-          soloRol ? `Solo rol: ${soloRol} (\`${soloRol.id}\`)` : null,
-          rolExcluido ? `Rol excluido: ${rolExcluido} (\`${rolExcluido.id}\`)` : null,
-          excludedUser ? `Usuario excluido: ${excludedUser.tag} (\`${excludedUser.id}\`)` : null,
+        const author = ctx.user;
+        const excludedUser = usuarioExcluido?.user ?? usuarioExcluido ?? null;
+        const embed = buildDmAllEmbed({ titulo, texto, author, guild: ctx.guild, imagenUrl: imagen?.url });
+        const guildIcon = ctx.guild.iconURL({ size: 256 });
+        const displayFilters = [
+          soloRol ? ["Solo rol", `${soloRol}`] : null,
+          rolExcluido ? ["Rol excluido", `${rolExcluido}`] : null,
+          excludedUser ? ["Usuario excluido", `${excludedUser.tag}`] : null,
         ].filter(Boolean);
 
-        await sendLog(ctx.guild, buildDmAllLogEmbed({ author, enviados, fallidos, titulo, texto, filtros: filtrosLog })).catch(() => null);
+        const executeBroadcast = async () => {
+          const result = await broadcastDm({
+            guild: ctx.guild,
+            embed,
+            soloRolId: soloRol?.id,
+            excluirRolId: rolExcluido?.id,
+            excluirUserId: excludedUser?.id,
+            onProgress: (done, total) => {
+              const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+              return sendStatus(
+                buildDmStatusCard({
+                  title: "Enviando DM masivo",
+                  guildName: ctx.guild.name,
+                  iconUrl: guildIcon,
+                  rows: [["Progreso", `${V2Text.code(`${num(done)} / ${num(total)}`)} (${pct}%)`]],
+                  filters: displayFilters,
+                  color: RED,
+                })
+              ).catch(() => null);
+            },
+          });
 
-        await sendStatus(
-          buildDmStatusCard({
-            title: "DM masivo completado",
-            guildName: ctx.guild.name,
-            iconUrl: guildIcon,
-            rows: [
-              ["Enviados", V2Text.code(num(enviados))],
-              ["Fallidos", V2Text.code(num(fallidos))],
-              ["Total", V2Text.code(num(total))],
-            ],
-            filters: displayFilters,
-            color: enviados === 0 && fallidos > 0 ? YELLOW : GREEN,
-          })
-        ).catch(() => null);
-      };
+          if (!result) {
+            return sendStatus(
+              buildCompactCard({
+                title: "DM masivo en curso",
+                subtitle: ctx.guild.name,
+                body: "Ya hay un envío activo en este servidor, espera a que termine.",
+                thumbnailUrl: guildIcon,
+                color: YELLOW,
+              })
+            ).catch(() => null);
+          }
 
-      const filterSummary = displayFilters.length
-        ? `\n${displayFilters.map(([k, v]) => `• **${k}:** ${v}`).join("\n")}`
-        : "";
-      const confirmView = new V2View({
-        authorId: author?.id,
-        timeout: 2 * 60_000,
-        isEphemeral: true,
-        thirdPartyMode: "reject",
-        thirdPartyMessage: THIRD_PARTY_MESSAGE,
-        onEnd: "static",
-        state: { status: "pending" },
-        render: ({ view }) =>
-          ComponentsV2Builder.confirm({
-            title: "¿Enviar DM masivo?",
-            message: `Título: **${V2Text.clip(titulo, 80)}**${filterSummary}`,
-            warning: "Se enviará un mensaje privado a los miembros que coincidan.",
-            confirmId: view.id("confirm"),
-            cancelId: view.id("cancel"),
-            confirmLabel: "Confirmar",
-            cancelLabel: "Cancelar",
-            cancelStyle: "secondary",
-            color: YELLOW,
-          }),
-        renderStatic: ({ state }) =>
-          ComponentsV2Builder.card({
-            description: state.status === "cancelled"
-              ? "Envío masivo cancelado."
-              : state.status === "confirmed"
-                ? "Iniciando envío masivo..."
-                : "Confirmación expirada.",
-            color: state.status === "confirmed" ? GREEN : RED,
-          }),
-        actions: {
-          cancel: ({ setState, view }) => {
-            setState({ status: "cancelled" });
-            view.stop("cancelled");
-            return false;
+          const { enviados, fallidos, total } = result;
+          const filtrosLog = [
+            soloRol ? `Solo rol: ${soloRol} (\`${soloRol.id}\`)` : null,
+            rolExcluido ? `Rol excluido: ${rolExcluido} (\`${rolExcluido.id}\`)` : null,
+            excludedUser ? `Usuario excluido: ${excludedUser.tag} (\`${excludedUser.id}\`)` : null,
+          ].filter(Boolean);
+
+          await sendLog(
+            ctx.guild,
+            buildDmAllLogEmbed({ author, enviados, fallidos, titulo, texto, filtros: filtrosLog })
+          ).catch(() => null);
+
+          await sendStatus(
+            buildDmStatusCard({
+              title: "DM masivo completado",
+              guildName: ctx.guild.name,
+              iconUrl: guildIcon,
+              rows: [
+                ["Enviados", V2Text.code(num(enviados))],
+                ["Fallidos", V2Text.code(num(fallidos))],
+                ["Total", V2Text.code(num(total))],
+              ],
+              filters: displayFilters,
+              color: enviados === 0 && fallidos > 0 ? YELLOW : GREEN,
+            })
+          ).catch(() => null);
+        };
+
+        const filterSummary = displayFilters.length
+          ? `\n${displayFilters.map(([k, v]) => `• **${k}:** ${v}`).join("\n")}`
+          : "";
+        const confirmView = new V2View({
+          authorId: author?.id,
+          timeout: 2 * 60_000,
+          isEphemeral: true,
+          thirdPartyMode: "reject",
+          thirdPartyMessage: THIRD_PARTY_MESSAGE,
+          onEnd: "static",
+          state: { status: "pending" },
+          render: ({ view }) =>
+            ComponentsV2Builder.confirm({
+              title: "¿Enviar DM masivo?",
+              message: `Título: **${V2Text.clip(titulo, 80)}**${filterSummary}`,
+              warning: "Se enviará un mensaje privado a los miembros que coincidan.",
+              confirmId: view.id("confirm"),
+              cancelId: view.id("cancel"),
+              confirmLabel: "Confirmar",
+              cancelLabel: "Cancelar",
+              cancelStyle: "secondary",
+              color: YELLOW,
+            }),
+          renderStatic: ({ state }) =>
+            ComponentsV2Builder.card({
+              description:
+                state.status === "cancelled"
+                  ? "Envío masivo cancelado."
+                  : state.status === "confirmed"
+                    ? "Iniciando envío masivo..."
+                    : "Confirmación expirada.",
+              color: state.status === "confirmed" ? GREEN : RED,
+            }),
+          actions: {
+            cancel: ({ setState, view }) => {
+              setState({ status: "cancelled" });
+              view.stop("cancelled");
+              return false;
+            },
+            confirm: async ({ interaction, setState, view }) => {
+              setState({ status: "confirmed" });
+              view.stop("confirmed");
+              await interaction.deferUpdate().catch(() => {});
+              await executeBroadcast();
+              return false;
+            },
           },
-          confirm: async ({ interaction, setState, view }) => {
-            setState({ status: "confirmed" });
-            view.stop("confirmed");
-            await interaction.deferUpdate().catch(() => {});
-            await executeBroadcast();
-            return false;
-          },
-        },
-      });
-      await confirmView.send(ctx, { ephemeral: true });
-    },
-  }),
+        });
+        await confirmView.send(ctx, { ephemeral: true });
+      },
+    }),
 };
 
 // ─────────────────────────────────────────────
@@ -798,7 +818,7 @@ const pollCommand = {
       });
 
       if (ctx.interaction?.followUp && sent?.id && sent?.channelId && ctx.user?.id) {
-        const lang = ctx.guild?.id ? (await resolveContextLang({ guildId: ctx.guild.id, userId: ctx.user?.id })) : "es";
+        const lang = ctx.guild?.id ? await resolveContextLang({ guildId: ctx.guild.id, userId: ctx.user?.id }) : "es";
         const isEn = lang === "en";
         const controlCard = buildPollControlCard({
           question: pregunta,
@@ -811,9 +831,7 @@ const pollCommand = {
           ended: false,
           lang,
         });
-        await ctx.interaction
-          .followUp(controlCard.toPayload({ ephemeral: true }))
-          .catch(() => null);
+        await ctx.interaction.followUp(controlCard.toPayload({ ephemeral: true })).catch(() => null);
       }
     } catch (err) {
       log.error("[util poll]", { err: err?.message ?? String(err) });
@@ -843,7 +861,9 @@ const remindCommand = {
   async code(ctx) {
     try {
       const duration = parseDuration(String(ctx.get("tiempo") ?? ""));
-      const texto = String(ctx.get("texto") ?? "").trim().slice(0, 500);
+      const texto = String(ctx.get("texto") ?? "")
+        .trim()
+        .slice(0, 500);
 
       if (!duration || duration < 10_000 || duration > 365 * 86_400_000) {
         return ctx.ephemeral("Tiempo inválido. Usa `30s`, `10m`, `2h`, `1d` o `1w` (entre 10s y 365d)");
@@ -866,7 +886,9 @@ const remindCommand = {
       });
 
       if (result.error === "limit") {
-        return ctx.ephemeral(`Ya tienes ${result.max} recordatorios activos (el máximo). Borra alguno con \`/util reminders\`.`);
+        return ctx.ephemeral(
+          `Ya tienes ${result.max} recordatorios activos (el máximo). Borra alguno con \`/util reminders\`.`
+        );
       }
       if (result.error === "db") {
         return ctx.ephemeral("La base de datos no está disponible en este momento. Intenta de nuevo en unos segundos.");
@@ -1087,21 +1109,19 @@ const setlangCommand = {
 
       const rawArg = (ctx.get("idioma") ?? "").trim().toLowerCase();
       const subtitle = isGuild ? ctx.guild.name : (ctx.user?.username ?? "DM");
-      const thumb = isGuild
-        ? ctx.guild.iconURL({ size: 256 })
-        : ctx.user?.displayAvatarURL?.({ size: 256 }) ?? null;
+      const thumb = isGuild ? ctx.guild.iconURL({ size: 256 }) : (ctx.user?.displayAvatarURL?.({ size: 256 }) ?? null);
 
       if (!rawArg) {
         const buildLangPanel = (activeLang, activeView = null, ended = false) => {
           const isEn = activeLang === "en";
           const langLabel = isEn ? "English (`en`)" : "Español (`es`)";
           const desc = isGuild
-            ? (isEn
-                ? "Select the bot's language for this server using the buttons below."
-                : "Selecciona el idioma del bot en este servidor usando los botones.")
-            : (isEn
-                ? "Select your personal language for DMs and User Apps using the buttons below."
-                : "Selecciona tu idioma personal para DMs y User Apps usando los botones.");
+            ? isEn
+              ? "Select the bot's language for this server using the buttons below."
+              : "Selecciona el idioma del bot en este servidor usando los botones."
+            : isEn
+              ? "Select your personal language for DMs and User Apps using the buttons below."
+              : "Selecciona tu idioma personal para DMs y User Apps usando los botones.";
 
           const builder = new ComponentsV2Builder({ color: RED });
           builder._i18nLang = activeLang;
@@ -1151,10 +1171,12 @@ const setlangCommand = {
             lang: async ({ parts, interaction, setState, state, view: activeView }) => {
               const target = parts[0] === "en" ? "en" : "es";
               if (isGuild && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
-                await interaction.reply({
-                  content: t(state.lang, "lang.no_perm"),
-                  flags: MessageFlags.Ephemeral,
-                }).catch(() => {});
+                await interaction
+                  .reply({
+                    content: t(state.lang, "lang.no_perm"),
+                    flags: MessageFlags.Ephemeral,
+                  })
+                  .catch(() => {});
                 return false;
               }
               const updated = isGuild
@@ -1176,9 +1198,9 @@ const setlangCommand = {
 
       const updatedMsg = isGuild
         ? t(nextLang, "lang.updated")
-        : (nextLang === "en"
-            ? "Your personal language was changed to **English** (`en`) for DMs and User Apps."
-            : "Tu idioma personal fue cambiado a **Español** (`es`) para DMs y User Apps.");
+        : nextLang === "en"
+          ? "Your personal language was changed to **English** (`en`) for DMs and User Apps."
+          : "Tu idioma personal fue cambiado a **Español** (`es`) para DMs y User Apps.";
 
       await runWithLang(nextLang, () =>
         ctx.send(

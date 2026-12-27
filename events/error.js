@@ -17,10 +17,8 @@ function isDiscordPermError(err) {
   return (
     err?.code === 50013 ||
     err?.code === 50006 ||
-    (typeof err?.message === "string" && (
-      err.message.includes("Missing Permissions") ||
-      err.message.includes("Cannot send an empty message")
-    ))
+    (typeof err?.message === "string" &&
+      (err.message.includes("Missing Permissions") || err.message.includes("Cannot send an empty message")))
   );
 }
 
@@ -58,9 +56,7 @@ const ERROR_RULES = [
   },
   {
     match: (err) =>
-      is(err, Errors.MissingBotPermission) ||
-      is(err, Errors.MissingBotChannelPermission) ||
-      isDiscordPermError(err),
+      is(err, Errors.MissingBotPermission) || is(err, Errors.MissingBotChannelPermission) || isDiscordPermError(err),
     key: "error.missing_bot_perm",
     vars: ({ ctx, err, client, requiredFallback }) => {
       const missing = resolveMissingBotPermissions(ctx, err, client);

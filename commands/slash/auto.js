@@ -1,5 +1,13 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags } = require("discord.js");
-const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2ModalBuilder, V2Text } = require("gralonium");
+const {
+  GroupBuilder,
+  CommandBuilder,
+  ParamsBuilder,
+  Plugins,
+  ComponentsV2Builder,
+  V2ModalBuilder,
+  V2Text,
+} = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const {
   MAX_CUSTOM_COMMANDS,
@@ -47,10 +55,17 @@ const data = {
     as_slash: true,
   })
     .addCommand({
-      data: new CommandBuilder({ name: "cmdadd", description: "Crea un comando personalizado o auto-respuesta con TagScript (hasta 500)" }),
+      data: new CommandBuilder({
+        name: "cmdadd",
+        description: "Crea un comando personalizado o auto-respuesta con TagScript (hasta 500)",
+      }),
       params: new ParamsBuilder()
         .addString({ name: "disparador", description: "Nombre del comando o texto activador", required: true })
-        .addString({ name: "respuesta", description: "Texto / TagScript ({user}, {server}, {if(...)}, {embed:...})", required: true })
+        .addString({
+          name: "respuesta",
+          description: "Texto / TagScript ({user}, {server}, {if(...)}, {embed:...})",
+          required: true,
+        })
         .addString({
           name: "tipo",
           description: "Cómo se activa",
@@ -62,12 +77,22 @@ const data = {
             { name: "Regex", value: "regex" },
           ],
         })
-        .addString({ name: "embed", description: "Nombre de plantilla embed a adjuntar (opcional)", required: false, autocomplete: true }),
+        .addString({
+          name: "embed",
+          description: "Nombre de plantilla embed a adjuntar (opcional)",
+          required: false,
+          autocomplete: true,
+        }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const trigger = String(ctx.get("disparador") ?? "").trim().toLowerCase().slice(0, 64);
-        const response = String(ctx.get("respuesta") ?? "").trim().slice(0, 2000);
+        const trigger = String(ctx.get("disparador") ?? "")
+          .trim()
+          .toLowerCase()
+          .slice(0, 64);
+        const response = String(ctx.get("respuesta") ?? "")
+          .trim()
+          .slice(0, 2000);
         const matchType = ctx.get("tipo") || "exact";
         const templateName = ctx.get("embed") ? String(ctx.get("embed")).trim().toLowerCase() : null;
 
@@ -104,29 +129,40 @@ const data = {
         );
         invalidateCustomCommandsCache(ctx.guild.id);
 
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Comando personalizado guardado",
-          fields: [
-            ["Disparador", V2Text.code(trigger)],
-            ["Tipo", V2Text.code(matchType)],
-            templateName ? ["Embed", V2Text.code(templateName)] : null,
-            ["Respuesta", V2Text.clip(response, 300)],
-          ].filter(Boolean),
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Comando personalizado guardado",
+            fields: [
+              ["Disparador", V2Text.code(trigger)],
+              ["Tipo", V2Text.code(matchType)],
+              templateName ? ["Embed", V2Text.code(templateName)] : null,
+              ["Respuesta", V2Text.clip(response, 300)],
+            ].filter(Boolean),
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
       data: new CommandBuilder({ name: "cmdremove", description: "Elimina un comando personalizado" }),
-      params: new ParamsBuilder().addString({ name: "disparador", description: "Nombre/activador a eliminar", required: true, autocomplete: true }),
+      params: new ParamsBuilder().addString({
+        name: "disparador",
+        description: "Nombre/activador a eliminar",
+        required: true,
+        autocomplete: true,
+      }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const trigger = String(ctx.get("disparador") ?? "").trim().toLowerCase();
+        const trigger = String(ctx.get("disparador") ?? "")
+          .trim()
+          .toLowerCase();
         const res = await CustomCommand.deleteOne({ guildId: ctx.guild.id, trigger });
         if (!res.deletedCount) return ctx.ephemeral("No encontré ese comando personalizado");
         invalidateCustomCommandsCache(ctx.guild.id);
-        await ctx.send(ComponentsV2Builder.card({ title: "Comando eliminado", description: `Se borró \`${trigger}\`.`, color: RED }));
+        await ctx.send(
+          ComponentsV2Builder.card({ title: "Comando eliminado", description: `Se borró \`${trigger}\`.`, color: RED })
+        );
       },
     })
     .addCommand({
@@ -137,7 +173,9 @@ const data = {
         const list = await CustomCommand.find({ guildId: ctx.guild.id }).sort({ trigger: 1 }).lean();
         if (!list.length) return ctx.ephemeral("No hay comandos personalizados en este servidor");
 
-        const rows = list.map((c) => `• \`${c.trigger}\` (${c.matchType})${c.templateName ? ` · Embed \`${c.templateName}\`` : ""}`);
+        const rows = list.map(
+          (c) => `• \`${c.trigger}\` (${c.matchType})${c.templateName ? ` · Embed \`${c.templateName}\`` : ""}`
+        );
         const paginator = createStandardListPaginator({
           items: rows,
           ownerId: ctx.user?.id,
@@ -148,7 +186,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "embedadd", description: "Guarda una plantilla de Embed reutilizable (hasta 500)" }),
+      data: new CommandBuilder({
+        name: "embedadd",
+        description: "Guarda una plantilla de Embed reutilizable (hasta 500)",
+      }),
       params: new ParamsBuilder()
         .addString({ name: "nombre", description: "Nombre corto de la plantilla (sin espacios)", required: true })
         .addString({ name: "descripcion", description: "Contenido principal (soporta TagScript)", required: true })
@@ -160,7 +201,11 @@ const data = {
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const name = String(ctx.get("nombre") ?? "").trim().toLowerCase().replace(/\s+/g, "-").slice(0, 64);
+        const name = String(ctx.get("nombre") ?? "")
+          .trim()
+          .toLowerCase()
+          .replace(/\s+/g, "-")
+          .slice(0, 64);
         if (!name) return ctx.ephemeral("Indica un nombre válido");
         const exists = await EmbedTemplate.findOne({ guildId: ctx.guild.id, name }).lean();
         if (!exists) {
@@ -196,19 +241,29 @@ const data = {
           { upsert: true, returnDocument: "after" }
         ).lean();
 
-        const preview = renderEmbedTemplate(doc, { user: ctx.user, member: ctx.member, guild: ctx.guild, channel: ctx.channel });
+        const preview = renderEmbedTemplate(doc, {
+          user: ctx.user,
+          member: ctx.member,
+          guild: ctx.guild,
+          channel: ctx.channel,
+        });
         await ctx.send({ content: `Plantilla \`${name}\` guardada:`, embeds: [preview] });
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "embedview", description: "Previsualiza o envía una plantilla de Embed guardada" }),
+      data: new CommandBuilder({
+        name: "embedview",
+        description: "Previsualiza o envía una plantilla de Embed guardada",
+      }),
       params: new ParamsBuilder()
         .addString({ name: "nombre", description: "Nombre de la plantilla", required: true, autocomplete: true })
         .addChannel({ name: "canal", description: "Canal donde enviarla (opcional)", required: false }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const name = String(ctx.get("nombre") ?? "").trim().toLowerCase();
+        const name = String(ctx.get("nombre") ?? "")
+          .trim()
+          .toLowerCase();
         const doc = await EmbedTemplate.findOne({ guildId: ctx.guild.id, name }).lean();
         if (!doc) return ctx.ephemeral("No encontré esa plantilla embed");
         const renderCtx = { user: ctx.user, member: ctx.member, guild: ctx.guild, channel: ctx.channel };
@@ -242,12 +297,14 @@ const data = {
         collector.on("collect", async (interaction) => {
           if (interaction.customId !== editBtnId) return;
           if (interaction.user.id !== ctx.user.id) {
-            await interaction.reply({
-              content: isEn
-                ? "Only whoever opened this preview can edit this template."
-                : "Solo quien abrió la vista previa puede editar esta plantilla.",
-              flags: MessageFlags.Ephemeral,
-            }).catch(() => {});
+            await interaction
+              .reply({
+                content: isEn
+                  ? "Only whoever opened this preview can edit this template."
+                  : "Solo quien abrió la vista previa puede editar esta plantilla.",
+                flags: MessageFlags.Ephemeral,
+              })
+              .catch(() => {});
             return;
           }
 
@@ -304,9 +361,10 @@ const data = {
           const nextTitle = String(fields.titulo ?? "").slice(0, 256);
           const nextDesc = String(fields.descripcion ?? "").slice(0, 4000);
           const nextFooter = String(fields.footer ?? "").slice(0, 2048);
-          const nextColor = typeof fields.color === "number"
-            ? `#${fields.color.toString(16).padStart(6, "0")}`
-            : currentDoc.color || RED;
+          const nextColor =
+            typeof fields.color === "number"
+              ? `#${fields.color.toString(16).padStart(6, "0")}`
+              : currentDoc.color || RED;
 
           const updated = await EmbedTemplate.findOneAndUpdate(
             { guildId: ctx.guild.id, name },
@@ -319,23 +377,29 @@ const data = {
               },
             },
             { returnDocument: "after" }
-          ).lean().catch(() => null);
+          )
+            .lean()
+            .catch(() => null);
 
           if (!updated) {
-            await submitted.reply({
-              content: isEn ? "Template not found." : "No encontré esa plantilla embed",
-              flags: MessageFlags.Ephemeral,
-            }).catch(() => {});
+            await submitted
+              .reply({
+                content: isEn ? "Template not found." : "No encontré esa plantilla embed",
+                flags: MessageFlags.Ephemeral,
+              })
+              .catch(() => {});
             return;
           }
 
           currentDoc = updated;
           const nextEmbed = renderEmbedTemplate(currentDoc, renderCtx);
           await sent.edit({ embeds: [nextEmbed], components: [makeRow(false)] }).catch(() => {});
-          await submitted.reply({
-            content: isEn ? "Embed template updated." : "Plantilla embed actualizada.",
-            flags: MessageFlags.Ephemeral,
-          }).catch(() => {});
+          await submitted
+            .reply({
+              content: isEn ? "Embed template updated." : "Plantilla embed actualizada.",
+              flags: MessageFlags.Ephemeral,
+            })
+            .catch(() => {});
         });
 
         collector.on("end", () => {
@@ -345,14 +409,23 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "embedremove", description: "Elimina una plantilla de Embed" }),
-      params: new ParamsBuilder().addString({ name: "nombre", description: "Nombre de la plantilla", required: true, autocomplete: true }),
+      params: new ParamsBuilder().addString({
+        name: "nombre",
+        description: "Nombre de la plantilla",
+        required: true,
+        autocomplete: true,
+      }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const name = String(ctx.get("nombre") ?? "").trim().toLowerCase();
+        const name = String(ctx.get("nombre") ?? "")
+          .trim()
+          .toLowerCase();
         const res = await EmbedTemplate.deleteOne({ guildId: ctx.guild.id, name });
         if (!res.deletedCount) return ctx.ephemeral("No encontré esa plantilla embed");
-        await ctx.send(ComponentsV2Builder.card({ title: "Plantilla eliminada", description: `Se borró \`${name}\`.`, color: RED }));
+        await ctx.send(
+          ComponentsV2Builder.card({ title: "Plantilla eliminada", description: `Se borró \`${name}\`.`, color: RED })
+        );
       },
     })
     .addCommand({
@@ -373,12 +446,20 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "timeradd", description: "Crea un mensaje automático recurrente en un canal (hasta 100)" }),
+      data: new CommandBuilder({
+        name: "timeradd",
+        description: "Crea un mensaje automático recurrente en un canal (hasta 100)",
+      }),
       params: new ParamsBuilder()
         .addChannel({ name: "canal", description: "Canal destino", required: true })
         .addString({ name: "intervalo", description: "Cada cuánto enviar (ej: 15m, 1h, 6h, 1d)", required: true })
         .addString({ name: "mensaje", description: "Texto del mensaje (opcional si indicas embed)", required: false })
-        .addString({ name: "embed", description: "Nombre de plantilla embed (opcional)", required: false, autocomplete: true }),
+        .addString({
+          name: "embed",
+          description: "Nombre de plantilla embed (opcional)",
+          required: false,
+          autocomplete: true,
+        }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -388,7 +469,9 @@ const data = {
         if (!intervalMs || intervalMs < 60_000 || intervalMs > 30 * 86_400_000) {
           return ctx.ephemeral("El intervalo debe estar entre `1m` y `30d`");
         }
-        const message = String(ctx.get("mensaje") ?? "").trim().slice(0, 2000);
+        const message = String(ctx.get("mensaje") ?? "")
+          .trim()
+          .slice(0, 2000);
         const templateName = ctx.get("embed") ? String(ctx.get("embed")).trim().toLowerCase() : null;
         if (!message && !templateName) return ctx.ephemeral("Debes indicar un mensaje o una plantilla embed");
 
@@ -407,37 +490,61 @@ const data = {
           enabled: true,
         });
 
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Mensaje automático creado",
-          fields: [
-            ["ID", V2Text.code(timerId)],
-            ["Canal", `${channel}`],
-            ["Cada", V2Text.code(formatDuration(intervalMs))],
-          ],
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Mensaje automático creado",
+            fields: [
+              ["ID", V2Text.code(timerId)],
+              ["Canal", `${channel}`],
+              ["Cada", V2Text.code(formatDuration(intervalMs))],
+            ],
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "timerremove", description: "Elimina un mensaje automático recurrente por su ID" }),
-      params: new ParamsBuilder().addString({ name: "id", description: "ID del temporizador", required: true, autocomplete: true }),
+      data: new CommandBuilder({
+        name: "timerremove",
+        description: "Elimina un mensaje automático recurrente por su ID",
+      }),
+      params: new ParamsBuilder().addString({
+        name: "id",
+        description: "ID del temporizador",
+        required: true,
+        autocomplete: true,
+      }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const timerId = String(ctx.get("id") ?? "").trim().toUpperCase();
+        const timerId = String(ctx.get("id") ?? "")
+          .trim()
+          .toUpperCase();
         const res = await AutoTimer.deleteOne({ guildId: ctx.guild.id, timerId });
-        if (!res.deletedCount) return ctx.ephemeral("No existe ningún temporizador con ese ID. Consulta los activos con `/auto timerlist`.");
-        await ctx.send(ComponentsV2Builder.card({ title: "Temporizador eliminado", description: `Se borró \`${timerId}\`.`, color: RED }));
+        if (!res.deletedCount)
+          return ctx.ephemeral("No existe ningún temporizador con ese ID. Consulta los activos con `/auto timerlist`.");
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Temporizador eliminado",
+            description: `Se borró \`${timerId}\`.`,
+            color: RED,
+          })
+        );
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "timerlist", description: "Lista los mensajes automáticos recurrentes del servidor" }),
+      data: new CommandBuilder({
+        name: "timerlist",
+        description: "Lista los mensajes automáticos recurrentes del servidor",
+      }),
       params: new ParamsBuilder(),
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
         const list = await AutoTimer.find({ guildId: ctx.guild.id }).lean();
         if (!list.length) return ctx.ephemeral("No hay mensajes recurrentes configurados");
-        const rows = list.map((t) => `• \`${t.timerId}\` en <#${t.channelId}> cada \`${formatDuration(t.intervalMs)}\``);
+        const rows = list.map(
+          (t) => `• \`${t.timerId}\` en <#${t.channelId}> cada \`${formatDuration(t.intervalMs)}\``
+        );
         const paginator = createStandardListPaginator({
           items: rows,
           ownerId: ctx.user?.id,
@@ -448,7 +555,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "ruleadd", description: "Crea una regla lógica de automatización del servidor (hasta 50)" }),
+      data: new CommandBuilder({
+        name: "ruleadd",
+        description: "Crea una regla lógica de automatización del servidor (hasta 50)",
+      }),
       params: new ParamsBuilder()
         .addString({ name: "nombre", description: "Nombre corto de la regla", required: true })
         .addString({
@@ -487,12 +597,19 @@ const data = {
             { name: "Borrar mensaje", value: "delete_message" },
           ],
         })
-        .addString({ name: "valor_condicion", description: "Valor para la condición (texto, ID o días)", required: false })
+        .addString({
+          name: "valor_condicion",
+          description: "Valor para la condición (texto, ID o días)",
+          required: false,
+        })
         .addString({ name: "valor_accion", description: "Texto, ID de rol o canalId|mensaje", required: false }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const name = String(ctx.get("nombre") ?? "").trim().toLowerCase().slice(0, 64);
+        const name = String(ctx.get("nombre") ?? "")
+          .trim()
+          .toLowerCase()
+          .slice(0, 64);
         if (!name) return ctx.ephemeral("Indica un nombre válido");
         const conditionType = ctx.get("condicion");
         let conditionValue = String(ctx.get("valor_condicion") ?? "").slice(0, 200);
@@ -548,28 +665,42 @@ const data = {
         );
         invalidateAutoRulesCache(ctx.guild.id);
 
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Regla de automatización guardada",
-          description: `Regla \`${name}\` activa para evento \`${ctx.get("evento")}\`.`,
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Regla de automatización guardada",
+            description: `Regla \`${name}\` activa para evento \`${ctx.get("evento")}\`.`,
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
       data: new CommandBuilder({ name: "ruleremove", description: "Elimina una regla lógica de automatización" }),
-      params: new ParamsBuilder().addString({ name: "nombre", description: "Nombre de la regla", required: true, autocomplete: true }),
+      params: new ParamsBuilder().addString({
+        name: "nombre",
+        description: "Nombre de la regla",
+        required: true,
+        autocomplete: true,
+      }),
       plugins: ADMIN_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
-        const name = String(ctx.get("nombre") ?? "").trim().toLowerCase();
+        const name = String(ctx.get("nombre") ?? "")
+          .trim()
+          .toLowerCase();
         const res = await AutoRule.deleteOne({ guildId: ctx.guild.id, name });
         if (!res.deletedCount) return ctx.ephemeral("No encontré esa regla");
         invalidateAutoRulesCache(ctx.guild.id);
-        await ctx.send(ComponentsV2Builder.card({ title: "Regla eliminada", description: `Se eliminó \`${name}\`.`, color: RED }));
+        await ctx.send(
+          ComponentsV2Builder.card({ title: "Regla eliminada", description: `Se eliminó \`${name}\`.`, color: RED })
+        );
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "rulelist", description: "Lista las reglas lógicas de automatización del servidor" }),
+      data: new CommandBuilder({
+        name: "rulelist",
+        description: "Lista las reglas lógicas de automatización del servidor",
+      }),
       params: new ParamsBuilder(),
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);

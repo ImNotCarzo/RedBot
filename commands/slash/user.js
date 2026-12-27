@@ -17,7 +17,13 @@ const {
   formatRoleColorInfo,
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
-const { buildImageCard, buildListCard, canUseCollapsible, sendWithCollapsibleFallback, slicePage } = require("../../src/shared/ui");
+const {
+  buildImageCard,
+  buildListCard,
+  canUseCollapsible,
+  sendWithCollapsibleFallback,
+  slicePage,
+} = require("../../src/shared/ui");
 const { checkTargetChannelAccess } = require("../../src/shared/utils");
 const { resolveMemberFlexible: resolveMember } = require("../../src/adapter");
 const { RED, DARK, BADGE_NAMES, USER_APP_CONFIG } = require("../../src/config");
@@ -52,7 +58,9 @@ async function resolveUser(ctx, input) {
   const invoker = ctx.user;
   if (!input) return invoker ?? null;
   if (typeof input === "object") return input.user ?? input;
-  const match = String(input).trim().match(/^(?:<@!?)?(\d{17,20})>?$/);
+  const match = String(input)
+    .trim()
+    .match(/^(?:<@!?)?(\d{17,20})>?$/);
   const client = ctx.bot ?? ctx.data?.client;
   if (match && client?.users) return client.users.fetch(match[1]).catch(() => null);
   return null;
@@ -93,7 +101,14 @@ function buildRolesCard(member, user, roles, pageIndex, totalPages, { controls =
   });
 }
 
-function buildPermsCard(user, perms, pageIndex, totalPages, color, { controls = null, subtitle = null, extraFooter = null } = {}) {
+function buildPermsCard(
+  user,
+  perms,
+  pageIndex,
+  totalPages,
+  color,
+  { controls = null, subtitle = null, extraFooter = null } = {}
+) {
   const pageFooter = totalPages > 1 ? `Página ${pageIndex + 1}/${totalPages}` : null;
   const footer = [pageFooter, extraFooter].filter(Boolean).join(" · ") || null;
   return buildListCard({
@@ -141,7 +156,7 @@ async function sendImageSwitcher(
 
   const renderImage = ({ state, view, isEnded }) => {
     const isServer = state.type === "server";
-    const imageUrl = hasDistinct ? (isServer ? serverUrl : globalUrl) : (serverUrl || globalUrl);
+    const imageUrl = hasDistinct ? (isServer ? serverUrl : globalUrl) : serverUrl || globalUrl;
     const title = hasDistinct ? (isServer ? serverTitle : globalTitle) : singleTitle;
     const builder = buildUserImageCard(user, {
       title,
@@ -232,7 +247,9 @@ function buildUserInfoCard({ user, member = null, color = RED, useCollapsible = 
 
   if (member) {
     const joinedTs = member.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null;
-    const isMuted = Boolean(member.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now());
+    const isMuted = Boolean(
+      member.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now()
+    );
     const clientStatus = member.presence?.clientStatus;
     const deviceLabels = [];
     if (clientStatus?.desktop) deviceLabels.push("Escritorio");
@@ -303,7 +320,7 @@ function buildExtendedFields(member, user) {
 
   const activeDecData = member?.avatarDecorationData ?? user.avatarDecorationData ?? null;
   const avatarDecURL = member
-    ? member.displayAvatarDecorationURL?.({ size: 4096 }) ?? user.avatarDecorationURL?.({ size: 4096 })
+    ? (member.displayAvatarDecorationURL?.({ size: 4096 }) ?? user.avatarDecorationURL?.({ size: 4096 }))
     : user.avatarDecorationURL?.({ size: 4096 });
   const nameplate = member?.collectibles?.nameplate ?? user.collectibles?.nameplate ?? null;
 
@@ -340,7 +357,11 @@ const data = {
   })
     .addCommand({
       data: new CommandBuilder({ name: "info", description: "Información general de un usuario" }),
-      params: new ParamsBuilder().addMember({ name: "usuario", description: "Usuario a consultar (opcional)", required: false }),
+      params: new ParamsBuilder().addMember({
+        name: "usuario",
+        description: "Usuario a consultar (opcional)",
+        required: false,
+      }),
 
       async code(ctx) {
         await ctx.defer();
@@ -419,17 +440,34 @@ const data = {
             } else if (state.tab === "roles" || state.tab === "permissions") {
               const items = getTabItems(state.tab);
               const sliced = slicePage(items, state.pageIndex, PAGE_SIZE);
-              const controls = !isEnded && sliced.totalPages > 1
-                ? [
-                    { label: "◀", customId: view.id("page", "prev"), style: "secondary", disabled: sliced.pageIndex <= 0 },
-                    { label: "▶", customId: view.id("page", "next"), style: "secondary", disabled: sliced.pageIndex >= sliced.totalPages - 1 },
-                  ]
-                : null;
-              builder = state.tab === "roles"
-                ? buildRolesCard(fullMember, user, sliced.items, sliced.pageIndex, sliced.totalPages, { controls })
-                : buildPermsCard(user, sliced.items, sliced.pageIndex, sliced.totalPages, colorRol, { controls });
+              const controls =
+                !isEnded && sliced.totalPages > 1
+                  ? [
+                      {
+                        label: "◀",
+                        customId: view.id("page", "prev"),
+                        style: "secondary",
+                        disabled: sliced.pageIndex <= 0,
+                      },
+                      {
+                        label: "▶",
+                        customId: view.id("page", "next"),
+                        style: "secondary",
+                        disabled: sliced.pageIndex >= sliced.totalPages - 1,
+                      },
+                    ]
+                  : null;
+              builder =
+                state.tab === "roles"
+                  ? buildRolesCard(fullMember, user, sliced.items, sliced.pageIndex, sliced.totalPages, { controls })
+                  : buildPermsCard(user, sliced.items, sliced.pageIndex, sliced.totalPages, colorRol, { controls });
             } else {
-              builder = buildUserInfoCard({ user, member: fullMember, color: colorRol, useCollapsible: Boolean(state.useCollapsible) });
+              builder = buildUserInfoCard({
+                user,
+                member: fullMember,
+                color: colorRol,
+                useCollapsible: Boolean(state.useCollapsible),
+              });
             }
 
             if (!isEnded) {
@@ -463,15 +501,24 @@ const data = {
                 if (!selected) return false;
 
                 if (selected === "banner" && !getBannerUrl()) {
-                  await interaction.reply({ content: "Este usuario no tiene ningún banner configurado.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({
+                      content: "Este usuario no tiene ningún banner configurado.",
+                      flags: MessageFlags.Ephemeral,
+                    })
+                    .catch(() => {});
                   return false;
                 }
                 if (selected === "roles" && !sortedRoles.length) {
-                  await interaction.reply({ content: "Este usuario todavía no tiene roles.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "Este usuario todavía no tiene roles.", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                   return false;
                 }
                 if (selected === "permissions" && !perms.length) {
-                  await interaction.reply({ content: "Este usuario no tiene permisos", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "Este usuario no tiene permisos", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                   return false;
                 }
 
@@ -485,7 +532,11 @@ const data = {
                 if (state.tab === "avatar") {
                   const target =
                     state.avType === "server" && hasDistinctAvatar && guild?.id
-                      ? { targetType: "server_avatar", targetId: `${guild.id}:${user.id}`, title: `Historial de avatar (${user.username})` }
+                      ? {
+                          targetType: "server_avatar",
+                          targetId: `${guild.id}:${user.id}`,
+                          title: `Historial de avatar (${user.username})`,
+                        }
                       : { targetType: "avatar", targetId: user.id, title: `Historial de avatar (${user.username})` };
                   await replyWithImageHistory(interaction, { ...target, color: colorRol });
                   return false;
@@ -526,7 +577,11 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "avatar", description: "Avatar de un usuario en alta resolución" }),
-      params: new ParamsBuilder().addMember({ name: "usuario", description: "Usuario a consultar (opcional)", required: false }),
+      params: new ParamsBuilder().addMember({
+        name: "usuario",
+        description: "Usuario a consultar (opcional)",
+        required: false,
+      }),
 
       async code(ctx) {
         await ctx.defer();
@@ -564,7 +619,11 @@ const data = {
             ],
             historyTarget: (type) =>
               type === "server" && hasDistinctAvatar && ctx.guild?.id
-                ? { targetType: "server_avatar", targetId: `${ctx.guild.id}:${user.id}`, title: `Historial de avatar (${user.username})` }
+                ? {
+                    targetType: "server_avatar",
+                    targetId: `${ctx.guild.id}:${user.id}`,
+                    title: `Historial de avatar (${user.username})`,
+                  }
                 : { targetType: "avatar", targetId: user.id, title: `Historial de avatar (${user.username})` },
           });
         } catch (err) {
@@ -575,7 +634,11 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "banner", description: "Banner de un usuario en alta resolución" }),
-      params: new ParamsBuilder().addMember({ name: "usuario", description: "Usuario a consultar (opcional)", required: false }),
+      params: new ParamsBuilder().addMember({
+        name: "usuario",
+        description: "Usuario a consultar (opcional)",
+        required: false,
+      }),
 
       async code(ctx) {
         await ctx.defer();
@@ -624,7 +687,11 @@ const data = {
     })
     .addCommand({
       data: new CommandBuilder({ name: "roles", description: "Lista de roles de un usuario" }),
-      params: new ParamsBuilder().addMember({ name: "usuario", description: "Usuario a consultar (opcional)", required: false }),
+      params: new ParamsBuilder().addMember({
+        name: "usuario",
+        description: "Usuario a consultar (opcional)",
+        required: false,
+      }),
 
       code(ctx) {
         return sendMemberListCommand(ctx, {
@@ -637,10 +704,17 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "permissions", description: "Lista de permisos de un usuario (en el servidor o en un canal)" }),
+      data: new CommandBuilder({
+        name: "permissions",
+        description: "Lista de permisos de un usuario (en el servidor o en un canal)",
+      }),
       params: new ParamsBuilder()
         .addMember({ name: "usuario", description: "Usuario a consultar (opcional)", required: false })
-        .addChannel({ name: "canal", description: "Canal específico para ver permisos efectivos (opcional)", required: false }),
+        .addChannel({
+          name: "canal",
+          description: "Canal específico para ver permisos efectivos (opcional)",
+          required: false,
+        }),
 
       async code(ctx) {
         const canal = ctx.get("canal") ?? null;

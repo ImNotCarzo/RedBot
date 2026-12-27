@@ -91,10 +91,7 @@ function classifyReasoningMode(historial, { hasImage = false, wantsSearch = fals
     algebraicMoveRe.test(lastUserMsg.trim()) ||
     naturalMoveRe.test(lastUserMsg);
 
-  const isMathOrCode =
-    mathLogicRe.test(lastUserMsg) ||
-    mathExprRe.test(lastUserMsg) ||
-    codeRe.test(lastUserMsg);
+  const isMathOrCode = mathLogicRe.test(lastUserMsg) || mathExprRe.test(lastUserMsg) || codeRe.test(lastUserMsg);
 
   if (isBoardOrGame || isMathOrCode) return "high";
   if (hasImage || wantsSearch || list.length >= 8) return "medium";
@@ -129,7 +126,9 @@ function isRetriableAIError(err) {
 }
 
 function escapePromptTagContent(str) {
-  return String(str ?? "").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(str ?? "")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function cooldownKey(keyIdx, model) {
@@ -253,9 +252,7 @@ async function generateWithFallback(params, customChain = null, { fixedClient = 
   for (let step = 1; step <= maxSteps; step++) {
     const activeKeyIdx = currentKey;
     const effectiveTimeoutMs =
-      requestParams.model === "gemma-4-31b-it"
-        ? Math.min(timeoutMs, GEMMA_31B_MAX_TIMEOUT_MS)
-        : timeoutMs;
+      requestParams.model === "gemma-4-31b-it" ? Math.min(timeoutMs, GEMMA_31B_MAX_TIMEOUT_MS) : timeoutMs;
     try {
       const client = fixedClient || getAI();
       return await withTimeout(client.models.generateContent(requestParams), effectiveTimeoutMs, "AI timeout");
@@ -418,7 +415,10 @@ function extractSearchQuery(text) {
   if (!text || typeof text !== "string") return null;
   const cleaned = text
     .replace(/<@!?\d+>/g, "")
-    .replace(/^(hola|buenas|hey|oye|ey|bot|redbot|dime|sabes|por favor|me dices|cuentame|cuéntame|busca|buscar|que sabes de|qué sabes de|que paso con|qué pasó con)[\s,:.!¡¿?]+/gi, "")
+    .replace(
+      /^(hola|buenas|hey|oye|ey|bot|redbot|dime|sabes|por favor|me dices|cuentame|cuéntame|busca|buscar|que sabes de|qué sabes de|que paso con|qué pasó con)[\s,:.!¡¿?]+/gi,
+      ""
+    )
     .replace(/[¿?¡!]/g, "")
     .trim();
 
@@ -430,16 +430,26 @@ function shouldSearchWeb(text) {
   const t = text.toLowerCase().trim();
   if (t.length < 4) return false;
 
-  if (/^(hola+|buenas+|hey|que tal|qué tal|como estas|cómo estás|quien eres|quién eres|gracias|chau|adios|adiós|jaja+|xd+|ok|dale|bueno|bien|mal)[\s!.,?]*$/i.test(t)) {
+  if (
+    /^(hola+|buenas+|hey|que tal|qué tal|como estas|cómo estás|quien eres|quién eres|gracias|chau|adios|adiós|jaja+|xd+|ok|dale|bueno|bien|mal)[\s!.,?]*$/i.test(
+      t
+    )
+  ) {
     return false;
   }
 
-  if (/^(hola\s+)?(que|qué|cual|cuál)\s+(dia|día|fecha|hora|año)\s+(es|era|fue|será|sera|estamos)\s*(hoy|ayer|mañana|manana|anteayer|ahora)?[\s?]*$/i.test(t)) {
+  if (
+    /^(hola\s+)?(que|qué|cual|cuál)\s+(dia|día|fecha|hora|año)\s+(es|era|fue|será|sera|estamos)\s*(hoy|ayer|mañana|manana|anteayer|ahora)?[\s?]*$/i.test(
+      t
+    )
+  ) {
     return false;
   }
 
   // Solo busca en la web cuando el mensaje pide informacion actual o factual, no en cada charla
-  return /(noticia|actual|último|ultimo|reciente|precio|cotizaci|clima|resultado|quién es|quien es|qué pasó|que paso|cuándo|cuando sale|estreno|lanzamiento|202\d|presidente|campe[óo]n|sale el|salió|salio)/i.test(t);
+  return /(noticia|actual|último|ultimo|reciente|precio|cotizaci|clima|resultado|quién es|quien es|qué pasó|que paso|cuándo|cuando sale|estreno|lanzamiento|202\d|presidente|campe[óo]n|sale el|salió|salio)/i.test(
+    t
+  );
 }
 
 async function performWebSearch(query) {
@@ -480,7 +490,10 @@ async function performWebSearch(query) {
         const data = JSON.parse(wpRaw);
         const searchResults = data?.query?.search ?? [];
         for (const item of searchResults.slice(0, 2)) {
-          const cleanSnippet = decodeHtmlEntities((item.snippet || "").replace(/<[^>]+>/g, ""), { stripCdata: true, trim: true });
+          const cleanSnippet = decodeHtmlEntities((item.snippet || "").replace(/<[^>]+>/g, ""), {
+            stripCdata: true,
+            trim: true,
+          });
           if (cleanSnippet) {
             snippets.push(`[Wikipedia - ${item.title}]: ${cleanSnippet}`);
           }
@@ -501,7 +514,7 @@ async function generateChatReply(
   const resolvedLang = normalizeLang(lang);
   const normalizedHistory = toGeminiHistory(historial);
   const lastUserMsg = Array.isArray(historial)
-    ? [...historial].reverse().find((m) => m && m.role === "user")?.content ?? ""
+    ? ([...historial].reverse().find((m) => m && m.role === "user")?.content ?? "")
     : "";
 
   const wantsSearch = useSearch !== null ? Boolean(useSearch) : shouldSearchWeb(lastUserMsg);
@@ -612,7 +625,10 @@ Inspecciona con precisión coordenadas, etiquetas, posiciones en cuadrícula y t
     selectedChain
   );
 
-  return response.text?.trim() || (resolvedLang === "en" ? "I couldn't generate a response" : "No pude generar una respuesta");
+  return (
+    response.text?.trim() ||
+    (resolvedLang === "en" ? "I couldn't generate a response" : "No pude generar una respuesta")
+  );
 }
 
 function sessionKey(userId, scope = "global") {
@@ -659,7 +675,10 @@ async function compactSessionMemory(fullKey, targetEpoch, prevSummary, evicted) 
   try {
     const evictedText = (Array.isArray(evicted) ? evicted : [])
       .filter((m) => m && typeof m.content === "string" && m.content.trim())
-      .map((m) => `${m.role === "assistant" ? "RedBot" : "Usuario"}: ${m.content.replace(/\s+/g, " ").trim().slice(0, 350)}`)
+      .map(
+        (m) =>
+          `${m.role === "assistant" ? "RedBot" : "Usuario"}: ${m.content.replace(/\s+/g, " ").trim().slice(0, 350)}`
+      )
       .join("\n");
 
     const prompt =
@@ -682,10 +701,7 @@ async function compactSessionMemory(fullKey, targetEpoch, prevSummary, evicted) 
 
     live.summary = refined.trim().slice(0, MAX_SUMMARY_CHARS);
     if (AiSession?.db?.readyState === 1) {
-      AiSession.updateOne(
-        { sessionKey: fullKey },
-        { $set: { summary: live.summary } }
-      ).catch(() => {});
+      AiSession.updateOne({ sessionKey: fullKey }, { $set: { summary: live.summary } }).catch(() => {});
     }
   } catch {
     // El resumen determinista de respaldo ya quedó guardado inmediatamente
@@ -708,7 +724,7 @@ function setConversacion(rawUserId, historial, lastBotMessageId = null, scope = 
   const rawList = Array.isArray(historial) ? historial : [];
   const prevSummary = typeof meta?.summary === "string" ? meta.summary : (current?.summary ?? "");
   const lastImageUrl = meta?.lastImageUrl !== undefined ? meta.lastImageUrl : (current?.lastImageUrl ?? null);
-  const epoch = current?.epoch ?? (++sessionEpochCounter);
+  const epoch = current?.epoch ?? ++sessionEpochCounter;
 
   let trimmed;
   let summary = prevSummary;
@@ -863,7 +879,11 @@ async function generateText(prompt, systemInstruction = null, options = {}) {
 
 function parseJsonResponseText(raw) {
   if (!raw || typeof raw !== "string") return null;
-  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
   try {
     return JSON.parse(cleaned);
   } catch {
@@ -892,12 +912,7 @@ async function generateJson(prompt, { systemInstruction = null, temperature = 0.
 }
 
 async function generateVision(prompt, image, options = {}) {
-  const {
-    temperature = 0.25,
-    thinkingMode = "medium",
-    useReasoningChain = true,
-    timeoutMs = 22_000,
-  } = options || {};
+  const { temperature = 0.25, thinkingMode = "medium", useReasoningChain = true, timeoutMs = 22_000 } = options || {};
   const chain = useReasoningChain ? REASONING_CHAIN : FALLBACK_CHAIN;
   const imagePart = typeof image === "string" ? await fetchImageAsInlineData(image) : image;
   const response = await generateWithFallback(
@@ -952,7 +967,9 @@ Instrucciones estrictas:
       }
 
       if (current.state !== "ACTIVE") {
-        throw new Error(`El procesamiento del archivo multimedia no se completó en Gemini (${current.state || "UNKNOWN"}).`);
+        throw new Error(
+          `El procesamiento del archivo multimedia no se completó en Gemini (${current.state || "UNKNOWN"}).`
+        );
       }
 
       filePart = {
@@ -1025,7 +1042,7 @@ async function transcribeMedia(attachment, { maxBytes = 25 * 1024 * 1024 } = {})
   let text;
   const groq = !isMov ? getGroqClient() : null;
   if (isMov || !groq) {
-    text = await generateTranscription(buffer, isMov ? "video/quicktime" : (cleanContentType || "audio/mpeg"));
+    text = await generateTranscription(buffer, isMov ? "video/quicktime" : cleanContentType || "audio/mpeg");
   } else {
     try {
       const resolvedMime = cleanContentType || "audio/ogg";

@@ -23,7 +23,9 @@ function isPrivateIPv4(ip) {
 }
 
 function parseIPv6Hextets(rawIp) {
-  const clean = String(rawIp || "").split("%")[0].toLowerCase();
+  const clean = String(rawIp || "")
+    .split("%")[0]
+    .toLowerCase();
   if (!clean) return null;
 
   let normalized = clean;
@@ -129,7 +131,9 @@ try {
   publicAgent = new Agent({
     connect: {
       lookup(hostname, opts, cb) {
-        const cleanHost = String(hostname || "").replace(/^\[|\]$/g, "").toLowerCase();
+        const cleanHost = String(hostname || "")
+          .replace(/^\[|\]$/g, "")
+          .toLowerCase();
         if (BLOCKED_HOSTNAMES.has(cleanHost) || BLOCKED_SUFFIXES.some((s) => cleanHost.endsWith(s))) {
           return cb(new Error("Host no permitido"));
         }
@@ -150,7 +154,10 @@ try {
     },
   });
 } catch (err) {
-  console.warn("[SECURITY] undici no disponible; proteccion anti-DNS-rebinding desactivada:", err?.message ?? String(err));
+  console.warn(
+    "[SECURITY] undici no disponible; proteccion anti-DNS-rebinding desactivada:",
+    err?.message ?? String(err)
+  );
 }
 
 async function closePublicAgent() {

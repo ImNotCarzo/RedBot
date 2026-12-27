@@ -54,18 +54,39 @@ test("verifyMutationOrigin permite GET y peticiones sin cookie o sin Origin/Refe
   assert.equal(verifyMutationOrigin({ method: "GET", headers: { ...foreign, cookie } }, CONFIG), true);
   assert.equal(verifyMutationOrigin({ method: "POST", headers: { ...foreign } }, CONFIG), true);
   assert.equal(verifyMutationOrigin({ method: "POST", headers: { cookie } }, CONFIG), true);
-  assert.equal(verifyMutationOrigin({ method: "PUT", headers: { authorization: "Bearer x", origin: "https://evil.example" } }, CONFIG), true);
+  assert.equal(
+    verifyMutationOrigin(
+      { method: "PUT", headers: { authorization: "Bearer x", origin: "https://evil.example" } },
+      CONFIG
+    ),
+    true
+  );
 });
 
 test("verifyMutationOrigin bloquea mutaciones con cookie y Origin/Referer ajeno y acepta allowlist", () => {
   const cookie = "redbot_session=abc";
   const base = { method: "POST", headers: { cookie } };
-  assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://redbot.me" } }, CONFIG), true);
-  assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://www.redbot.me" } }, CONFIG), true);
-  assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://evil.example" } }, CONFIG), false);
+  assert.equal(
+    verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://redbot.me" } }, CONFIG),
+    true
+  );
+  assert.equal(
+    verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://www.redbot.me" } }, CONFIG),
+    true
+  );
+  assert.equal(
+    verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://evil.example" } }, CONFIG),
+    false
+  );
   assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "null" } }, CONFIG), false);
-  assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, referer: "https://redbot.me/tickets" } }, CONFIG), true);
-  assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, referer: "https://evil.example/x" } }, CONFIG), false);
+  assert.equal(
+    verifyMutationOrigin({ ...base, headers: { ...base.headers, referer: "https://redbot.me/tickets" } }, CONFIG),
+    true
+  );
+  assert.equal(
+    verifyMutationOrigin({ ...base, headers: { ...base.headers, referer: "https://evil.example/x" } }, CONFIG),
+    false
+  );
   assert.equal(verifyMutationOrigin({ ...base, headers: { ...base.headers, referer: "not a url" } }, CONFIG), false);
   // Origin tiene prioridad sobre Referer
   assert.equal(
@@ -85,7 +106,10 @@ test("verifyMutationOrigin bloquea mutaciones con cookie y Origin/Referer ajeno 
   );
   // Wildcard permite cualquier origen (solo desarrollo; produccion lo rechaza en validateEnv)
   assert.equal(
-    verifyMutationOrigin({ ...base, headers: { ...base.headers, origin: "https://evil.example" } }, { API_CORS_ORIGIN: "*" }),
+    verifyMutationOrigin(
+      { ...base, headers: { ...base.headers, origin: "https://evil.example" } },
+      { API_CORS_ORIGIN: "*" }
+    ),
     true
   );
 });
@@ -103,12 +127,18 @@ test("isSecureRequest combina socket, TRUST_PROXY y redirect https", () => {
   try {
     state.apiConfig = { TRUST_PROXY: false };
     assert.equal(isSecureRequest({ socket: { encrypted: true }, headers: {} }, "http://127.0.0.1/cb"), true);
-    assert.equal(isSecureRequest({ socket: {}, headers: { "x-forwarded-proto": "https" } }, "http://127.0.0.1/cb"), false);
+    assert.equal(
+      isSecureRequest({ socket: {}, headers: { "x-forwarded-proto": "https" } }, "http://127.0.0.1/cb"),
+      false
+    );
     assert.equal(isSecureRequest({ socket: {}, headers: {} }, "https://redbot.me/cb"), true);
     assert.equal(isSecureRequest({ socket: {}, headers: {} }, "http://127.0.0.1/cb"), false);
 
     state.apiConfig = { TRUST_PROXY: true };
-    assert.equal(isSecureRequest({ socket: {}, headers: { "x-forwarded-proto": "https" } }, "http://127.0.0.1/cb"), true);
+    assert.equal(
+      isSecureRequest({ socket: {}, headers: { "x-forwarded-proto": "https" } }, "http://127.0.0.1/cb"),
+      true
+    );
   } finally {
     state.apiConfig = previousConfig;
   }

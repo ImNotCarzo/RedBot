@@ -51,11 +51,15 @@ function clearGuildInviteCache(guildId) {
 
 async function syncInviteRewards(member, inviterId) {
   if (!member?.guild?.id || !inviterId || !isDbReady()) return;
-  const stat = await InviteStat.findOne({ guildId: member.guild.id, userId: inviterId }).lean().catch(() => null);
+  const stat = await InviteStat.findOne({ guildId: member.guild.id, userId: inviterId })
+    .lean()
+    .catch(() => null);
   if (!stat) return;
   const totalInvites = (stat.regular || 0) + (stat.bonus || 0) - (stat.left || 0) - (stat.fake || 0);
 
-  const rewards = await InviteReward.find({ guildId: member.guild.id, invitesRequired: { $lte: totalInvites } }).lean().catch(() => []);
+  const rewards = await InviteReward.find({ guildId: member.guild.id, invitesRequired: { $lte: totalInvites } })
+    .lean()
+    .catch(() => []);
   if (!rewards.length) return;
 
   const inviterMember = await member.guild.members.fetch(inviterId).catch(() => null);
@@ -96,7 +100,7 @@ async function trackMemberJoinInvite(member) {
   const inviterId = used?.inviterId ?? used?.inviter?.id ?? null;
   if (!inviterId || !isDbReady()) return { inviterId, code: used?.code ?? null, total: null };
 
-  const isFake = (Date.now() - (member.user?.createdTimestamp ?? 0)) < 7 * 86_400_000;
+  const isFake = Date.now() - (member.user?.createdTimestamp ?? 0) < 7 * 86_400_000;
   await InviteJoin.findOneAndUpdate(
     { guildId: guild.id, memberId: member.id },
     { $set: { inviterId, code: used?.code ?? null, isFake } },
@@ -107,7 +111,9 @@ async function trackMemberJoinInvite(member) {
     { guildId: guild.id, userId: inviterId },
     { $inc: isFake ? { regular: 1, fake: 1 } : { regular: 1 } },
     { upsert: true, returnDocument: "after" }
-  ).lean().catch(() => null);
+  )
+    .lean()
+    .catch(() => null);
 
   await syncInviteRewards(member, inviterId).catch(() => {});
   const total = stat ? (stat.regular || 0) + (stat.bonus || 0) - (stat.left || 0) - (stat.fake || 0) : null;
@@ -116,7 +122,9 @@ async function trackMemberJoinInvite(member) {
 
 async function trackMemberLeaveInvite(member) {
   if (!member?.guild?.id || !member.id || member.user?.bot || !isDbReady()) return;
-  const join = await InviteJoin.findOneAndDelete({ guildId: member.guild.id, memberId: member.id }).lean().catch(() => null);
+  const join = await InviteJoin.findOneAndDelete({ guildId: member.guild.id, memberId: member.id })
+    .lean()
+    .catch(() => null);
   if (!join?.inviterId) return;
 
   await InviteStat.updateOne(
@@ -129,7 +137,9 @@ async function getMemberInviteStats(guildId, userId) {
   if (!guildId || !userId || !isDbReady()) {
     return { regular: 0, fake: 0, bonus: 0, left: 0, total: 0 };
   }
-  const s = await InviteStat.findOne({ guildId, userId }).lean().catch(() => null);
+  const s = await InviteStat.findOne({ guildId, userId })
+    .lean()
+    .catch(() => null);
   const regular = s?.regular ?? 0;
   const fake = s?.fake ?? 0;
   const bonus = s?.bonus ?? 0;
@@ -160,7 +170,7 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null, overrideCfg
   let sentCard = false;
 
   if (cfg.channelId) {
-    const ch = guild.channels.cache.get(cfg.channelId) ?? await guild.channels.fetch(cfg.channelId).catch(() => null);
+    const ch = guild.channels.cache.get(cfg.channelId) ?? (await guild.channels.fetch(cfg.channelId).catch(() => null));
     if (ch?.isTextBased?.()) {
       const vars = buildTagVariables(ctx, extraVars);
       const botColorInt = await getBotColorInt(guild.id).catch(() => null);
@@ -192,8 +202,14 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null, overrideCfg
             .slice(0, 6)
             .filter((f) => f && (f.name || f.value))
             .map((f) => ({
-              name: substituteVars(f.name || "", vars).trim().slice(0, 256) || "\u200b",
-              value: substituteVars(f.value || "", vars).trim().slice(0, 1024) || "\u200b",
+              name:
+                substituteVars(f.name || "", vars)
+                  .trim()
+                  .slice(0, 256) || "\u200b",
+              value:
+                substituteVars(f.value || "", vars)
+                  .trim()
+                  .slice(0, 1024) || "\u200b",
               inline: Boolean(f.inline),
             }));
           if (cleanFields.length) emb.addFields(cleanFields);
@@ -241,15 +257,18 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null, overrideCfg
         } else {
           // Fallback si @napi-rs/canvas no está disponible
           const bgUrl = cfg.card.bgImage ? substituteVars(cfg.card.bgImage, vars).trim() : "";
-          if (embeds.length && !inlineEmbedHasImage && /^https?:\/\//i.test(bgUrl) && (pos === "auto" || pos === "embed")) {
+          if (
+            embeds.length &&
+            !inlineEmbedHasImage &&
+            /^https?:\/\//i.test(bgUrl) &&
+            (pos === "auto" || pos === "embed")
+          ) {
             embeds[0].setImage(bgUrl);
           } else if (!embeds.length && pos === "embed") {
             let cardEmb = new EmbedBuilder()
               .setColor(safeParseColor(cfg.card.bgColor, RED))
               .setTitle(titleText.slice(0, 256) || (kind === "goodbye" ? "GOODBYE" : "WELCOME"))
-              .setDescription(
-                [member.user.username, subText].filter(Boolean).join("\n").slice(0, 4000)
-              );
+              .setDescription([member.user.username, subText].filter(Boolean).join("\n").slice(0, 4000));
             if (avatarUrl) cardEmb.setThumbnail(avatarUrl);
             if (/^https?:\/\//i.test(bgUrl)) cardEmb.setImage(bgUrl);
             if (botColorInt !== null) cardEmb = applyAccentColorToEmbed(cardEmb, botColorInt);
@@ -260,12 +279,14 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null, overrideCfg
 
       const content = cfg.message ? substituteVars(cfg.message, vars) : "";
       if (content || embeds.length || files.length) {
-        const sentMsg = await ch.send({
-          ...(content ? { content } : {}),
-          ...(embeds.length ? { embeds } : {}),
-          ...(files.length ? { files } : {}),
-          allowedMentions: { users: [member.id] },
-        }).catch(() => null);
+        const sentMsg = await ch
+          .send({
+            ...(content ? { content } : {}),
+            ...(embeds.length ? { embeds } : {}),
+            ...(files.length ? { files } : {}),
+            allowedMentions: { users: [member.id] },
+          })
+          .catch(() => null);
         if (sentMsg) sentChannelId = ch.id;
       }
     }
@@ -276,7 +297,9 @@ async function sendWelcomeOrGoodbye(member, kind, inviteInfo = null, overrideCfg
     await member.user.send({ content: substituteVars(cfg.dmMessage, vars) }).catch(() => {});
   }
 
-  return sentChannelId ? { ok: true, channelId: sentChannelId, hasCard: sentCard } : { ok: false, error: "send_failed" };
+  return sentChannelId
+    ? { ok: true, channelId: sentChannelId, hasCard: sentCard }
+    : { ok: false, error: "send_failed" };
 }
 
 async function checkBirthdaysToday(client) {
@@ -292,12 +315,14 @@ async function checkBirthdaysToday(client) {
       day,
       month,
       lastCelebratedYear: { $ne: year },
-    }).lean().catch(() => []);
+    })
+      .lean()
+      .catch(() => []);
     if (!due.length) return;
 
     for (const b of due) {
       try {
-        const guild = client.guilds.cache.get(b.guildId) ?? await client.guilds.fetch(b.guildId).catch(() => null);
+        const guild = client.guilds.cache.get(b.guildId) ?? (await client.guilds.fetch(b.guildId).catch(() => null));
         if (!guild) continue;
 
         const cfgDoc = await getGuildConfigCached(guild.id);
@@ -310,19 +335,29 @@ async function checkBirthdaysToday(client) {
         const claimed = await Birthday.findOneAndUpdate(
           { _id: b._id, lastCelebratedYear: { $ne: year } },
           { $set: { lastCelebratedYear: year } }
-        ).lean().catch(() => null);
+        )
+          .lean()
+          .catch(() => null);
         if (!claimed) continue;
 
         if (cfg.roleId) {
           const role = guild.roles.cache.get(cfg.roleId);
           const me = await fetchBotMember(guild);
           if (canBotManageRole(me, role)) {
-            await grantTempRole({ client, guild, member, role, durationMs: 24 * 60 * 60_000, source: "birthday" }).catch(() => {});
+            await grantTempRole({
+              client,
+              guild,
+              member,
+              role,
+              durationMs: 24 * 60 * 60_000,
+              source: "birthday",
+            }).catch(() => {});
           }
         }
 
         if (cfg.channelId) {
-          const ch = guild.channels.cache.get(cfg.channelId) ?? await guild.channels.fetch(cfg.channelId).catch(() => null);
+          const ch =
+            guild.channels.cache.get(cfg.channelId) ?? (await guild.channels.fetch(cfg.channelId).catch(() => null));
           if (ch?.isTextBased?.()) {
             const age = b.year ? String(year - b.year) : "";
             const vars = buildTagVariables({ user: member.user, member, guild, channel: ch }, { age });

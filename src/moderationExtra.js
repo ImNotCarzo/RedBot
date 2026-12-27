@@ -70,7 +70,14 @@ async function getDramaChannelId(guildId) {
   return doc?.dramaChannelId ?? null;
 }
 
-function buildDramaWatcherCard({ targetUser, channelId = null, reason, ruleName = "AutoMod", excerpt = "", lang = "es" }) {
+function buildDramaWatcherCard({
+  targetUser,
+  channelId = null,
+  reason,
+  ruleName = "AutoMod",
+  excerpt = "",
+  lang = "es",
+}) {
   const isEn = lang === "en";
   const builder = new ComponentsV2Builder({ color: YELLOW })
     .addSection(
@@ -81,38 +88,42 @@ function buildDramaWatcherCard({ targetUser, channelId = null, reason, ruleName 
       { thumbnail: targetUser.displayAvatarURL?.({ size: 256 }) ?? null, fallbackToText: true }
     )
     .addSeparator("small")
-    .addFields([
-      [isEn ? "User" : "Usuario", `<@${targetUser.id}>`],
-      channelId ? [isEn ? "Channel" : "Canal", `<#${channelId}>`] : null,
-      [isEn ? "Reason" : "Motivo", V2Text.clip(reason || ruleName, 300)],
-      excerpt ? [isEn ? "Content" : "Contenido", V2Text.quote(excerpt, 500)] : null,
-    ].filter(Boolean))
-    .addSection(
-      [V2Text.subtext(isEn ? "Quick actions" : "Acciones rápidas")],
-      {
-        overflowFallback: "select",
-        overflowPlaceholder: isEn ? "More actions..." : "Más acciones...",
-        overflow: (menu) =>
-          menu
-            .addGroup(isEn ? "Sanctions" : "Sanciones", (g) =>
-              g
-                .addItem({ customId: `drama:warn:${targetUser.id}`, label: "Warn", emoji: "⚠️" })
-                .addItem({ customId: `drama:kick:${targetUser.id}`, label: "Kick", emoji: "👢", style: "danger" })
-                .addItem({ customId: `drama:ban:${targetUser.id}`, label: "Ban", emoji: "🔨", style: "danger" })
-            )
-            .addGroup(isEn ? "Incident" : "Incidente", (g) =>
-              g.addItem({
-                customId: `drama:incident:${targetUser.id}`,
-                label: isEn ? "Security (Invites/DMs)" : "Seguridad (Invites/DMs)",
-                emoji: "🛡️",
-              })
-            ),
-      }
+    .addFields(
+      [
+        [isEn ? "User" : "Usuario", `<@${targetUser.id}>`],
+        channelId ? [isEn ? "Channel" : "Canal", `<#${channelId}>`] : null,
+        [isEn ? "Reason" : "Motivo", V2Text.clip(reason || ruleName, 300)],
+        excerpt ? [isEn ? "Content" : "Contenido", V2Text.quote(excerpt, 500)] : null,
+      ].filter(Boolean)
     )
+    .addSection([V2Text.subtext(isEn ? "Quick actions" : "Acciones rápidas")], {
+      overflowFallback: "select",
+      overflowPlaceholder: isEn ? "More actions..." : "Más acciones...",
+      overflow: (menu) =>
+        menu
+          .addGroup(isEn ? "Sanctions" : "Sanciones", (g) =>
+            g
+              .addItem({ customId: `drama:warn:${targetUser.id}`, label: "Warn", emoji: "⚠️" })
+              .addItem({ customId: `drama:kick:${targetUser.id}`, label: "Kick", emoji: "👢", style: "danger" })
+              .addItem({ customId: `drama:ban:${targetUser.id}`, label: "Ban", emoji: "🔨", style: "danger" })
+          )
+          .addGroup(isEn ? "Incident" : "Incidente", (g) =>
+            g.addItem({
+              customId: `drama:incident:${targetUser.id}`,
+              label: isEn ? "Security (Invites/DMs)" : "Seguridad (Invites/DMs)",
+              emoji: "🛡️",
+            })
+          ),
+    })
     .addSpacer("small")
     .addButtonsRow([
       { customId: `drama:mute:${targetUser.id}`, emoji: "🔇", label: "Mute 10m", style: "secondary" },
-      { customId: `drama:ignore:${targetUser.id}`, emoji: "✅", label: isEn ? "Ignore" : "Ignorar", style: "secondary" },
+      {
+        customId: `drama:ignore:${targetUser.id}`,
+        emoji: "✅",
+        label: isEn ? "Ignore" : "Ignorar",
+        style: "secondary",
+      },
     ]);
 
   builder._i18nLang = lang;
@@ -124,7 +135,7 @@ async function postToDramaWatcher({ guild, targetUser, channelId = null, reason,
   const dramaChannelId = await getDramaChannelId(guild.id);
   if (!dramaChannelId) return null;
 
-  const ch = guild.channels.cache.get(dramaChannelId) ?? await guild.channels.fetch(dramaChannelId).catch(() => null);
+  const ch = guild.channels.cache.get(dramaChannelId) ?? (await guild.channels.fetch(dramaChannelId).catch(() => null));
   if (!ch?.isTextBased?.()) return null;
 
   const lang = await getLang(guild.id).catch(() => "es");
@@ -141,9 +152,11 @@ async function executeDramaAction({ guild, modMember, modUser, targetId, action,
 
   try {
     const requiredPerm =
-      action === "ban" ? PermissionFlagsBits.BanMembers :
-      action === "kick" ? PermissionFlagsBits.KickMembers :
-      PermissionFlagsBits.ModerateMembers;
+      action === "ban"
+        ? PermissionFlagsBits.BanMembers
+        : action === "kick"
+          ? PermissionFlagsBits.KickMembers
+          : PermissionFlagsBits.ModerateMembers;
 
     if (modMember.id !== guild.ownerId && !modMember.permissions?.has?.(requiredPerm)) {
       return { error: "no_perm" };
@@ -186,7 +199,14 @@ async function executeDramaAction({ guild, modMember, modUser, targetId, action,
       await addModCase({ guildId: guild.id, userId: targetId, moderatorId: modUser.id, type: "kick", reason });
     } else if (action === "mute") {
       await target.timeout(10 * 60_000, reason);
-      await addModCase({ guildId: guild.id, userId: targetId, moderatorId: modUser.id, type: "mute", reason, durationMs: 10 * 60_000 });
+      await addModCase({
+        guildId: guild.id,
+        userId: targetId,
+        moderatorId: modUser.id,
+        type: "mute",
+        reason,
+        durationMs: 10 * 60_000,
+      });
     } else if (action === "warn") {
       await addWarn({ guildId: guild.id, userId: targetId, moderatorId: modUser.id, reason });
     }
@@ -264,7 +284,10 @@ function pruneSpamTracker(now) {
 
 async function evaluateMessageAutomod(message) {
   if (!message?.guild?.id || !message.member || message.author?.bot) return false;
-  if (message.member.permissions?.has?.(PermissionFlagsBits.ManageMessages) || message.member.id === message.guild.ownerId) {
+  if (
+    message.member.permissions?.has?.(PermissionFlagsBits.ManageMessages) ||
+    message.member.id === message.guild.ownerId
+  ) {
     return false;
   }
   if (!isDbReady()) return false;
@@ -294,7 +317,11 @@ async function evaluateMessageAutomod(message) {
   if (!violation && cfg.antiLinks && AUTOMOD_LINK_RE.test(text)) {
     violation = "Enlace externo no permitido";
   }
-  if (!violation && cfg.antiMentions && ((message.mentions?.users?.size ?? 0) + (message.mentions?.roles?.size ?? 0)) >= 5) {
+  if (
+    !violation &&
+    cfg.antiMentions &&
+    (message.mentions?.users?.size ?? 0) + (message.mentions?.roles?.size ?? 0) >= 5
+  ) {
     violation = "Menciones masivas detectadas";
   }
   if (!violation && cfg.antiCaps && text.length >= 14) {
@@ -315,25 +342,53 @@ async function evaluateMessageAutomod(message) {
   await message.delete().catch(() => {});
 
   if (cfg.customMessage) {
-    const vars = buildTagVariables({ user: message.author, member: message.member, guild: message.guild, channel: message.channel }, { reason: violation });
+    const vars = buildTagVariables(
+      { user: message.author, member: message.member, guild: message.guild, channel: message.channel },
+      { reason: violation }
+    );
     const notice = substituteVars(cfg.customMessage, vars);
-    await message.channel.send({ content: notice, allowedMentions: { users: [message.author.id] } })
+    await message.channel
+      .send({ content: notice, allowedMentions: { users: [message.author.id] } })
       .then((m) => setTimeout(() => m.delete().catch(() => {}), 7000).unref())
       .catch(() => {});
   }
 
   const botId = message.client?.user?.id ?? "redbot";
   if (cfg.action === "warn") {
-    await addWarn({ guildId: message.guild.id, userId: message.author.id, moderatorId: botId, reason: `AutoMod: ${violation}` }).catch(() => {});
+    await addWarn({
+      guildId: message.guild.id,
+      userId: message.author.id,
+      moderatorId: botId,
+      reason: `AutoMod: ${violation}`,
+    }).catch(() => {});
   } else if (cfg.action === "mute" && message.member.moderatable) {
-    const muted = await message.member.timeout(cfg.muteMs || 300_000, `AutoMod: ${violation}`).then(() => true).catch(() => false);
+    const muted = await message.member
+      .timeout(cfg.muteMs || 300_000, `AutoMod: ${violation}`)
+      .then(() => true)
+      .catch(() => false);
     if (muted) {
-      await addModCase({ guildId: message.guild.id, userId: message.author.id, moderatorId: botId, type: "mute", reason: `AutoMod: ${violation}`, durationMs: cfg.muteMs || 300_000 }).catch(() => {});
+      await addModCase({
+        guildId: message.guild.id,
+        userId: message.author.id,
+        moderatorId: botId,
+        type: "mute",
+        reason: `AutoMod: ${violation}`,
+        durationMs: cfg.muteMs || 300_000,
+      }).catch(() => {});
     }
   } else if (cfg.action === "kick" && message.member.kickable) {
-    const kicked = await message.member.kick(`AutoMod: ${violation}`).then(() => true).catch(() => false);
+    const kicked = await message.member
+      .kick(`AutoMod: ${violation}`)
+      .then(() => true)
+      .catch(() => false);
     if (kicked) {
-      await addModCase({ guildId: message.guild.id, userId: message.author.id, moderatorId: botId, type: "kick", reason: `AutoMod: ${violation}` }).catch(() => {});
+      await addModCase({
+        guildId: message.guild.id,
+        userId: message.author.id,
+        moderatorId: botId,
+        type: "kick",
+        reason: `AutoMod: ${violation}`,
+      }).catch(() => {});
     }
   }
 

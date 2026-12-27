@@ -59,7 +59,7 @@ function buildTagVariables(ctx = {}, vars = {}) {
     "user.tag": user?.tag ?? user?.username ?? "",
     "user.mention": user ? `<@${user.id}>` : "",
     "user.avatar": user?.displayAvatarURL?.({ size: 256 }) ?? "",
-    member: member ? `<@${member.id}>` : (user ? `<@${user.id}>` : ""),
+    member: member ? `<@${member.id}>` : user ? `<@${user.id}>` : "",
     server: guild?.name ?? "Discord",
     "server.name": guild?.name ?? "Discord",
     "server.id": guild?.id ?? "",
@@ -153,7 +153,10 @@ function runTagScript(template, ctx = {}, extraVars = {}) {
 
   // {choose:a|b|c}
   out = out.replace(/\{choose:([^{}]+)\}/gi, (_, list) => {
-    const opts = list.split("|").map((s) => s.trim()).filter(Boolean);
+    const opts = list
+      .split("|")
+      .map((s) => s.trim())
+      .filter(Boolean);
     if (!opts.length) return "";
     return opts[Math.floor(Math.random() * opts.length)];
   });
@@ -238,7 +241,9 @@ function renderEmbedTemplate(doc, ctx = {}, extraVars = {}) {
 async function resolveEmbedTemplate(guildId, name, ctx = {}, extraVars = {}) {
   if (!guildId || !name || !isDbReady()) return null;
   const clean = String(name).trim().toLowerCase();
-  const doc = await EmbedTemplate.findOne({ guildId, name: clean }).lean().catch(() => null);
+  const doc = await EmbedTemplate.findOne({ guildId, name: clean })
+    .lean()
+    .catch(() => null);
   if (!doc) return null;
   return renderEmbedTemplate(doc, ctx, extraVars);
 }

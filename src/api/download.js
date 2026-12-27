@@ -196,9 +196,10 @@ async function handleDownloadResolve(req, res, ip) {
   }
 
   const rawThumb = typeof meta.thumbnail === "string" && /^https?:\/\//i.test(meta.thumbnail) ? meta.thumbnail : null;
-  const durationSec = Number.isFinite(Number(meta.durationSec)) && Number(meta.durationSec) > 0
-    ? Math.round(Number(meta.durationSec))
-    : null;
+  const durationSec =
+    Number.isFinite(Number(meta.durationSec)) && Number(meta.durationSec) > 0
+      ? Math.round(Number(meta.durationSec))
+      : null;
 
   return json(
     res,
@@ -220,23 +221,13 @@ async function handleDownloadResolve(req, res, ip) {
 async function handleDownloadFile(req, res, urlObj) {
   const token = String(urlObj.searchParams.get("token") || "").trim();
   if (!/^[a-f0-9]{48}$/.test(token)) {
-    return json(
-      res,
-      410,
-      { error: "El enlace de descarga expiró. Vuelve a pegar el link." },
-      { noStore: true }
-    );
+    return json(res, 410, { error: "El enlace de descarga expiró. Vuelve a pegar el link." }, { noStore: true });
   }
 
   const entry = downloadTokens.get(token);
   if (!entry || !entry.exp || entry.exp <= Date.now()) {
     if (entry) downloadTokens.delete(token);
-    return json(
-      res,
-      410,
-      { error: "El enlace de descarga expiró. Vuelve a pegar el link." },
-      { noStore: true }
-    );
+    return json(res, 410, { error: "El enlace de descarga expiró. Vuelve a pegar el link." }, { noStore: true });
   }
 
   if (activeStreams >= MAX_CONCURRENT_STREAMS) {
@@ -277,34 +268,19 @@ async function handleDownloadFile(req, res, urlObj) {
 
     if (!upstream.ok) {
       await upstream.body?.cancel?.().catch(() => {});
-      return json(
-        res,
-        502,
-        { error: "La plataforma rechazó la descarga. Intenta nuevamente." },
-        { noStore: true }
-      );
+      return json(res, 502, { error: "La plataforma rechazó la descarga. Intenta nuevamente." }, { noStore: true });
     }
 
     const upstreamType = (upstream.headers.get("content-type") || "").toLowerCase();
     if (upstreamType.includes("text/html")) {
       await upstream.body?.cancel?.().catch(() => {});
-      return json(
-        res,
-        502,
-        { error: "La plataforma devolvió una página en lugar del archivo." },
-        { noStore: true }
-      );
+      return json(res, 502, { error: "La plataforma devolvió una página en lugar del archivo." }, { noStore: true });
     }
 
     const declaredLen = Number(upstream.headers.get("content-length") ?? 0);
     if (Number.isFinite(declaredLen) && declaredLen > MAX_WEB_DOWNLOAD_BYTES) {
       await upstream.body?.cancel?.().catch(() => {});
-      return json(
-        res,
-        413,
-        { error: "El archivo supera el límite máximo de 100 MB." },
-        { noStore: true }
-      );
+      return json(res, 413, { error: "El archivo supera el límite máximo de 100 MB." }, { noStore: true });
     }
 
     const fallbackType = entry.variant === "mp3" ? "audio/mpeg" : "video/mp4";
@@ -381,12 +357,7 @@ async function handleDownloadFile(req, res, urlObj) {
       state.log?.warn("Error transmitiendo descarga web", { err: err?.message ?? String(err) });
     }
     if (!res.headersSent) {
-      return json(
-        res,
-        502,
-        { error: "No se pudo completar la descarga. Intenta de nuevo." },
-        { noStore: true }
-      );
+      return json(res, 502, { error: "No se pudo completar la descarga. Intenta de nuevo." }, { noStore: true });
     }
     if (!res.destroyed) res.destroy();
   } finally {

@@ -6,11 +6,17 @@ const themeStorage = new AsyncLocalStorage();
 const DEFAULT_RED_INT = 0xff383d; // 16726077
 
 function normalizeLang(lang) {
-  return String(lang || "").toLowerCase().startsWith("en") ? "en" : "es";
+  return String(lang || "")
+    .toLowerCase()
+    .startsWith("en")
+    ? "en"
+    : "es";
 }
 
 function detectLocaleLang(locale) {
-  const raw = String(locale || "").toLowerCase().trim();
+  const raw = String(locale || "")
+    .toLowerCase()
+    .trim();
   if (!raw) return "es";
   return raw.startsWith("es") ? "es" : "en";
 }
@@ -56,4 +62,17 @@ function runWithGuildContext({ lang = "es", accentColor = null } = {}, fn) {
   return runWithLang(lang, () => runWithTheme(accentColor, fn));
 }
 
-module.exports = { langStorage, themeStorage, DEFAULT_RED_INT, normalizeLang, detectLocaleLang, t, getCurrentLang, runWithLang, parseHexColorInt, getCurrentAccentColor, runWithTheme, runWithGuildContext };
+module.exports = {
+  langStorage,
+  themeStorage,
+  DEFAULT_RED_INT,
+  normalizeLang,
+  detectLocaleLang,
+  t,
+  getCurrentLang,
+  runWithLang,
+  parseHexColorInt,
+  getCurrentAccentColor,
+  runWithTheme,
+  runWithGuildContext,
+};

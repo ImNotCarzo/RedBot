@@ -1,16 +1,47 @@
 const mongoose = require("mongoose");
 const { ChannelType } = require("discord.js");
 const { MAX_CUSTOM_COMMANDS, MAX_EMBED_TEMPLATES, MAX_TIMERS } = require("../../automation");
-const { AutoTimer, CustomCommand, EmbedTemplate, GuildConfig, JoinRole, ReactionRolePanel, SocialFeed, StickyMessage, Ticket } = require("../../database");
+const {
+  AutoTimer,
+  CustomCommand,
+  EmbedTemplate,
+  GuildConfig,
+  JoinRole,
+  ReactionRolePanel,
+  SocialFeed,
+  StickyMessage,
+  Ticket,
+} = require("../../database");
 const { PLATFORM_LIMITS } = require("../../feeds");
-const { DEFAULT_PREFIX, clearLogChannel, getGuildConfigCached, getLogChannelId, invalidateGuildConfigCache, normalizeBotColor, setAiContext, setBotColor, setLang, setLogChannel, setPrefix, setWarnPolicy } = require("../../guild");
+const {
+  DEFAULT_PREFIX,
+  clearLogChannel,
+  getGuildConfigCached,
+  getLogChannelId,
+  invalidateGuildConfigCache,
+  normalizeBotColor,
+  setAiContext,
+  setBotColor,
+  setLang,
+  setLogChannel,
+  setPrefix,
+  setWarnPolicy,
+} = require("../../guild");
 const { AUTOMOD_DEFAULTS, updateAutomodConfig } = require("../../moderationExtra");
 const { MAX_PANELS_PER_GUILD, MAX_ROLES_PER_GUILD } = require("../../reactionRoles");
 const { isObfuscatedChannel } = require("../../runtime");
 const { fetchBotMember } = require("../../shared/utils");
 const { json } = require("../http");
 const { VALID_AUTOMOD_ACTIONS } = require("./constants");
-const { serializeGreetingBlock, serializePanel, serializeTemplate, serializeCustomCommand, serializeSocialFeed, serializeAutoTimer, serializeStickyMessage } = require("./serializers");
+const {
+  serializeGreetingBlock,
+  serializePanel,
+  serializeTemplate,
+  serializeCustomCommand,
+  serializeSocialFeed,
+  serializeAutoTimer,
+  serializeStickyMessage,
+} = require("./serializers");
 const { getTextChannel, parseJsonOrReply } = require("./helpers");
 const { buildCustomBotState, fetchBotBio } = require("./customBot");
 
@@ -34,15 +65,49 @@ async function handleGetSnapshot(res, guild) {
   ] = await Promise.all([
     dbReady ? getGuildConfigCached(guildId).catch(() => ({})) : Promise.resolve({}),
     dbReady ? getLogChannelId(guildId).catch(() => null) : Promise.resolve(null),
-    dbReady ? JoinRole.findOne({ guildId }).lean().catch(() => null) : Promise.resolve(null),
-    dbReady ? ReactionRolePanel.find({ guildId }).sort({ createdAt: 1 }).lean().catch(() => []) : Promise.resolve([]),
-    dbReady ? EmbedTemplate.find({ guildId }).sort({ name: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady
+      ? JoinRole.findOne({ guildId })
+          .lean()
+          .catch(() => null)
+      : Promise.resolve(null),
+    dbReady
+      ? ReactionRolePanel.find({ guildId })
+          .sort({ createdAt: 1 })
+          .lean()
+          .catch(() => [])
+      : Promise.resolve([]),
+    dbReady
+      ? EmbedTemplate.find({ guildId })
+          .sort({ name: 1 })
+          .lean()
+          .catch(() => [])
+      : Promise.resolve([]),
     dbReady ? Ticket.countDocuments({ guildId, status: "open" }).catch(() => 0) : Promise.resolve(0),
     dbReady ? Ticket.countDocuments({ guildId, status: "closed" }).catch(() => 0) : Promise.resolve(0),
-    dbReady ? CustomCommand.find({ guildId }).sort({ trigger: 1 }).lean().catch(() => []) : Promise.resolve([]),
-    dbReady ? SocialFeed.find({ guildId }).sort({ platform: 1, account: 1 }).lean().catch(() => []) : Promise.resolve([]),
-    dbReady ? AutoTimer.find({ guildId }).sort({ createdAt: 1 }).lean().catch(() => []) : Promise.resolve([]),
-    dbReady ? StickyMessage.find({ guildId }).sort({ createdAt: 1 }).lean().catch(() => []) : Promise.resolve([]),
+    dbReady
+      ? CustomCommand.find({ guildId })
+          .sort({ trigger: 1 })
+          .lean()
+          .catch(() => [])
+      : Promise.resolve([]),
+    dbReady
+      ? SocialFeed.find({ guildId })
+          .sort({ platform: 1, account: 1 })
+          .lean()
+          .catch(() => [])
+      : Promise.resolve([]),
+    dbReady
+      ? AutoTimer.find({ guildId })
+          .sort({ createdAt: 1 })
+          .lean()
+          .catch(() => [])
+      : Promise.resolve([]),
+    dbReady
+      ? StickyMessage.find({ guildId })
+          .sort({ createdAt: 1 })
+          .lean()
+          .catch(() => [])
+      : Promise.resolve([]),
     fetchBotBio(guild),
   ]);
 
@@ -67,15 +132,14 @@ async function handleGetSnapshot(res, guild) {
       manageable: botHighestPos > 0 ? r.position < botHighestPos : true,
     }));
 
-  const emojis = [...(guild.emojis?.cache?.values?.() ?? [])]
-    .slice(0, 100)
-    .map((e) => ({
-      id: e.id,
-      name: e.name,
-      animated: Boolean(e.animated),
-      identifier: `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`,
-      url: e.imageURL?.({ size: 64 }) ?? `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=64`,
-    }));
+  const emojis = [...(guild.emojis?.cache?.values?.() ?? [])].slice(0, 100).map((e) => ({
+    id: e.id,
+    name: e.name,
+    animated: Boolean(e.animated),
+    identifier: `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`,
+    url:
+      e.imageURL?.({ size: 64 }) ?? `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=64`,
+  }));
 
   return json(
     res,
@@ -106,7 +170,8 @@ async function handleGetSnapshot(res, guild) {
         enabled: Boolean(cfgDoc?.birthdayConfig?.enabled),
         channelId: cfgDoc?.birthdayConfig?.channelId ?? null,
         roleId: cfgDoc?.birthdayConfig?.roleId ?? null,
-        message: cfgDoc?.birthdayConfig?.message || "🎂 ¡Feliz cumpleaños {user}! Que tengas un gran día en **{server}**.",
+        message:
+          cfgDoc?.birthdayConfig?.message || "🎂 ¡Feliz cumpleaños {user}! Que tengas un gran día en **{server}**.",
       },
       automodConfig: { ...AUTOMOD_DEFAULTS, ...(cfgDoc?.automodConfig || {}) },
       ticketConfig: {
@@ -134,7 +199,6 @@ async function handleGetSnapshot(res, guild) {
     { noStore: true }
   );
 }
-
 
 async function handlePutGeneral(req, res, guild) {
   if (mongoose.connection.readyState !== 1) {
@@ -192,11 +256,7 @@ async function handlePutGeneral(req, res, guild) {
     patch.voiceAutoStatus = body.voiceAutoStatus;
   }
   if (Object.keys(patch).length) {
-    await GuildConfig.findOneAndUpdate(
-      { guildId },
-      { $set: patch },
-      { upsert: true, returnDocument: "after" }
-    );
+    await GuildConfig.findOneAndUpdate({ guildId }, { $set: patch }, { upsert: true, returnDocument: "after" });
     invalidateGuildConfigCache(guildId);
   }
 
@@ -259,14 +319,23 @@ async function handlePutAutomod(req, res, guild) {
     patch.muteMs = ms;
   }
   if (body.customMessage !== undefined) {
-    patch.customMessage = String(body.customMessage ?? "").trim().slice(0, 400);
+    patch.customMessage = String(body.customMessage ?? "")
+      .trim()
+      .slice(0, 400);
   }
   if (Array.isArray(body.blockedWords)) {
-    patch.blockedWords = [...new Set(
-      body.blockedWords
-        .map((w) => String(w ?? "").trim().toLowerCase().slice(0, 40))
-        .filter(Boolean)
-    )].slice(0, 100);
+    patch.blockedWords = [
+      ...new Set(
+        body.blockedWords
+          .map((w) =>
+            String(w ?? "")
+              .trim()
+              .toLowerCase()
+              .slice(0, 40)
+          )
+          .filter(Boolean)
+      ),
+    ].slice(0, 100);
   }
   if (Array.isArray(body.ignoredChannels)) {
     const validIds = [];

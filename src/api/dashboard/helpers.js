@@ -48,8 +48,9 @@ async function validateDashboardRole(guild, session, roleId, { allowNull = true 
 
   const actorId = session?.uid ? String(session.uid) : null;
   if (actorId && actorId !== String(guild.ownerId)) {
-    const member = guild.members?.cache?.get(actorId)
-      ?? (typeof guild.members?.fetch === "function" ? await guild.members.fetch(actorId).catch(() => null) : null);
+    const member =
+      guild.members?.cache?.get(actorId) ??
+      (typeof guild.members?.fetch === "function" ? await guild.members.fetch(actorId).catch(() => null) : null);
     const highestPos = member?.roles?.highest?.position ?? -1;
     if (!member || role.position >= highestPos) {
       return { ok: false, error: "You cannot configure a role equal to or higher than your highest role." };
@@ -62,8 +63,9 @@ async function validateDashboardRole(guild, session, roleId, { allowNull = true 
 async function getTextChannel(guild, rawChannelId) {
   const id = String(rawChannelId ?? "").trim();
   if (!id) return null;
-  const ch = guild.channels?.cache?.get(id)
-    ?? (typeof guild.channels?.fetch === "function" ? await guild.channels.fetch(id).catch(() => null) : null);
+  const ch =
+    guild.channels?.cache?.get(id) ??
+    (typeof guild.channels?.fetch === "function" ? await guild.channels.fetch(id).catch(() => null) : null);
   if (!ch || isObfuscatedChannel(ch) || !ch.isTextBased?.() || ch.type === ChannelType.GuildCategory) {
     return null;
   }

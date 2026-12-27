@@ -15,7 +15,10 @@ function handleRoot() {
       { path: "/api/bot", description: "Perfil e identidad del bot" },
       { path: "/api/health", description: "Estado de salud del sistema" },
       { path: "/api/invite", description: "Redirección OAuth2 con detección automática de idioma" },
-      { path: "/api/oauth/callback", description: "Callback OAuth2 de Discord para detectar idioma inicial o iniciar sesión en el panel" },
+      {
+        path: "/api/oauth/callback",
+        description: "Callback OAuth2 de Discord para detectar idioma inicial o iniciar sesión en el panel",
+      },
       { path: "/api/auth/login", description: "Inicio de sesión OAuth2 para el panel web" },
       { path: "/api/auth/me", description: "Perfil autenticado y servidores administrables del panel" },
       { path: "/api/auth/logout", description: "Cierra la sesión del panel web" },

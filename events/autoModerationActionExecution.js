@@ -28,9 +28,7 @@ const data = {
     const targetUser =
       execution.user ??
       (execution.userId ? await execution.guild.client?.users?.fetch?.(execution.userId).catch(() => null) : null);
-    const userLabel = targetUser
-      ? `${targetUser.tag} (\`${execution.userId}\`)`
-      : `\`${execution.userId}\``;
+    const userLabel = targetUser ? `${targetUser.tag} (\`${execution.userId}\`)` : `\`${execution.userId}\``;
 
     const fields = [
       { name: "Usuario", value: userLabel, inline: true },
@@ -41,17 +39,17 @@ const data = {
       fields.push({ name: "Canal", value: `<#${execution.channelId}>`, inline: true });
     }
     if (execution.matchedKeyword) {
-      fields.push({ name: "Coincidencia", value: `\`${String(execution.matchedKeyword).slice(0, 100)}\``, inline: true });
+      fields.push({
+        name: "Coincidencia",
+        value: `\`${String(execution.matchedKeyword).slice(0, 100)}\``,
+        inline: true,
+      });
     }
     if (execution.content) {
       fields.push({ name: "Contenido", value: String(execution.content).slice(0, 500), inline: false });
     }
 
-    const embed = new EmbedBuilder()
-      .setTitle("AutoMod ejecutado")
-      .setColor(YELLOW)
-      .addFields(fields)
-      .setTimestamp();
+    const embed = new EmbedBuilder().setTitle("AutoMod ejecutado").setColor(YELLOW).addFields(fields).setTimestamp();
 
     await sendLog(execution.guild, embed);
     if (targetUser) {

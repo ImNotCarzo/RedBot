@@ -54,7 +54,13 @@ class TtlCache {
   }
 }
 
-const { detectLocaleLang, normalizeLang, translateEmbed, applyAccentColorToEmbed, parseHexColorInt } = require("./i18n");
+const {
+  detectLocaleLang,
+  normalizeLang,
+  translateEmbed,
+  applyAccentColorToEmbed,
+  parseHexColorInt,
+} = require("./i18n");
 
 const guildConfigCache = new TtlCache(PREFIX_CACHE_TTL_MS, PREFIX_CACHE_MAX);
 const oauthGuildLangCache = new TtlCache(10 * 60_000, 1000);
@@ -85,11 +91,7 @@ async function getGuildConfigCached(guildId) {
   try {
     const query = GuildConfig.findOne({ guildId });
     const leanQuery = typeof query?.lean === "function" ? query.lean() : query;
-    const doc = await withTimeout(
-      leanQuery,
-      PREFIX_QUERY_TIMEOUT_MS,
-      "Lectura de configuración de servidor"
-    );
+    const doc = await withTimeout(leanQuery, PREFIX_QUERY_TIMEOUT_MS, "Lectura de configuración de servidor");
     const val = doc ? { ...doc } : {};
     guildConfigCache.set(guildId, val);
     return val;
@@ -273,9 +275,7 @@ function normalizeBotColor(raw) {
 async function getBotColor(guildId) {
   if (!guildId) return null;
   const doc = await getGuildConfigCached(guildId);
-  return typeof doc?.botColor === "string" && /^#[0-9a-f]{6}$/i.test(doc.botColor)
-    ? doc.botColor.toLowerCase()
-    : null;
+  return typeof doc?.botColor === "string" && /^#[0-9a-f]{6}$/i.test(doc.botColor) ? doc.botColor.toLowerCase() : null;
 }
 
 async function getBotColorInt(guildId) {
@@ -319,11 +319,7 @@ async function setWarnPolicy(guildId, { warnThreshold = 0, warnMuteMs = DEFAULT_
   if (!guildId) return policy;
   if (isDbReady(GuildConfig)) {
     try {
-      await GuildConfig.findOneAndUpdate(
-        { guildId },
-        { $set: policy },
-        { upsert: true, returnDocument: "after" }
-      );
+      await GuildConfig.findOneAndUpdate({ guildId }, { $set: policy }, { upsert: true, returnDocument: "after" });
     } catch {}
     invalidateGuildConfigCache(guildId);
   } else {
@@ -341,11 +337,7 @@ async function getPrefix(guildId) {
 async function setPrefix(guildId, prefix) {
   const normalized = String(prefix).trim();
   await withTimeout(
-    GuildConfig.findOneAndUpdate(
-      { guildId },
-      { prefix: normalized },
-      { upsert: true, setDefaultsOnInsert: true }
-    ),
+    GuildConfig.findOneAndUpdate({ guildId }, { prefix: normalized }, { upsert: true, setDefaultsOnInsert: true }),
     PREFIX_QUERY_TIMEOUT_MS,
     "Actualización de prefijo de servidor"
   );
@@ -360,11 +352,7 @@ async function getAfk(guildId, userId) {
   if (cached !== undefined) return cached;
   if (!isDbReady(Afk)) return null;
   try {
-    const doc = await withTimeout(
-      Afk.findOne({ guildId, userId }).lean(),
-      PREFIX_QUERY_TIMEOUT_MS,
-      "Lectura de AFK"
-    );
+    const doc = await withTimeout(Afk.findOne({ guildId, userId }).lean(), PREFIX_QUERY_TIMEOUT_MS, "Lectura de AFK");
     const val = doc ? { reason: doc.reason, createdAt: doc.createdAt } : null;
     afkCache.set(key, val);
     return val;
@@ -374,7 +362,10 @@ async function getAfk(guildId, userId) {
 }
 
 async function setAfk(guildId, userId, reason = "AFK") {
-  const cleanReason = String(reason || "AFK").trim().slice(0, 256) || "AFK";
+  const cleanReason =
+    String(reason || "AFK")
+      .trim()
+      .slice(0, 256) || "AFK";
   const now = new Date();
   const key = `${guildId}:${userId}`;
   const val = { reason: cleanReason, createdAt: now };
@@ -391,7 +382,9 @@ async function removeAfk(guildId, userId) {
   if (!guildId || !userId) return null;
   const key = `${guildId}:${userId}`;
   afkCache.set(key, null);
-  const removed = await Afk.findOneAndDelete({ guildId, userId }).lean().catch(() => null);
+  const removed = await Afk.findOneAndDelete({ guildId, userId })
+    .lean()
+    .catch(() => null);
   return removed;
 }
 
@@ -411,11 +404,7 @@ async function getLogChannelId(guildId) {
 }
 
 async function setLogChannel(guildId, channelId) {
-  await Log.findOneAndUpdate(
-    { guildId },
-    { channelId },
-    { upsert: true, setDefaultsOnInsert: true }
-  );
+  await Log.findOneAndUpdate({ guildId }, { channelId }, { upsert: true, setDefaultsOnInsert: true });
   logChannelCache.set(guildId, channelId);
   return channelId;
 }
@@ -463,7 +452,11 @@ async function sendLog(guild, embed, context = {}) {
   }
 }
 
-function logAction(guild, { title = null, description = null, color = null, fields = null, footer = null, timestamp = true }, context = {}) {
+function logAction(
+  guild,
+  { title = null, description = null, color = null, fields = null, footer = null, timestamp = true },
+  context = {}
+) {
   const embed = new EmbedBuilder();
   if (color != null) embed.setColor(color);
   if (title) embed.setTitle(title);

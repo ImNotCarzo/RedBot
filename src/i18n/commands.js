@@ -39,7 +39,8 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Banner del servidor en alta resolución": "High-resolution server banner",
   "Lista de emojis del servidor": "List of server emojis",
   "Lista de roles del servidor": "List of server roles",
-  "Personaliza avatar, banner, apodo o bio del bot en el servidor": "Customize the bot's avatar, banner, nickname, or bio in this server",
+  "Personaliza avatar, banner, apodo o bio del bot en el servidor":
+    "Customize the bot's avatar, banner, nickname, or bio in this server",
   "Nuevo avatar para el bot en este servidor": "New avatar for the bot in this server",
   "Nuevo banner para el bot en este servidor": "New banner for the bot in this server",
   "Nuevo apodo del bot (máx 32 caracteres)": "New bot nickname in this server (max 32 chars)",
@@ -151,17 +152,20 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Reinicia tu memoria de conversación con la IA": "Reset your AI conversation history",
   "Activa tu estado AFK (ausente) en el servidor": "Set your AFK (away) status in the server",
   "Motivo de ausencia (opcional)": "AFK reason (optional)",
-  "Amplía un emoji personalizado o estándar en alta resolución": "Enlarge a custom or standard emoji in high resolution",
+  "Amplía un emoji personalizado o estándar en alta resolución":
+    "Enlarge a custom or standard emoji in high resolution",
   "Emoji personalizado o estándar a ampliar": "Custom or standard emoji to enlarge",
   "Traduce texto a otro idioma": "Translate text to another language",
   "Texto a traducir": "Text to translate",
   "Idioma destino (ej: es, en, fr, de)": "Target language (e.g. es, en, fr, de)",
-  "Descarga un video desde un enlace (TikTok, X, Instagram, Reddit)": "Download a video from a link (TikTok, X, Instagram, Reddit)",
+  "Descarga un video desde un enlace (TikTok, X, Instagram, Reddit)":
+    "Download a video from a link (TikTok, X, Instagram, Reddit)",
   "URL o enlace del video": "Video URL or link",
   "Analiza y describe el contenido de una imagen con IA": "Analyze and describe an image with AI",
   "Imagen a analizar (jpg, png, gif, webp)": "Image to analyze (jpg, png, gif, webp)",
   "Transcribe un archivo de audio o video a texto": "Transcribe an audio or video file to text",
-  "Audio o video a transcribir (mp3, wav, ogg, webm, mp4, mov — máx 25MB)": "Audio or video to transcribe (mp3, wav, ogg, webm, mp4, mov — max 25MB)",
+  "Audio o video a transcribir (mp3, wav, ogg, webm, mp4, mov — máx 25MB)":
+    "Audio or video to transcribe (mp3, wav, ogg, webm, mp4, mov — max 25MB)",
   "Envía un anuncio por DM a los miembros del servidor": "Send a DM announcement to server members",
   "Título del anuncio": "Announcement title",
   "Contenido del mensaje": "Message content",
@@ -181,7 +185,8 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Extrae el texto visible de una imagen (OCR)": "Extract visible text from an image (OCR)",
   "Imagen con texto (jpg, png, gif, webp)": "Image with text (jpg, png, gif, webp)",
   "Lista o cancela tus recordatorios activos": "List or cancel your active reminders",
-  "Configura o consulta el idioma del servidor o tu idioma personal": "Configure or check the server or personal language",
+  "Configura o consulta el idioma del servidor o tu idioma personal":
+    "Configure or check the server or personal language",
   "Idioma del servidor o personal (es / en)": "Server or personal language (es / en)",
   // Phase 2: /mod purge, /mod history, /mod case, /channel unhide
   "Filtrar tipo de mensajes (opcional)": "Filter message type (optional)",
@@ -195,10 +200,13 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Canal a mostrar (opcional, por defecto el actual)": "Channel to unhide (optional, defaults to current)",
   // Phase 3: /help autocomplete
   "Buscar detalle de un comando específico (opcional)": "Look up details for a specific command (optional)",
-  "Comandos personalizados, TagScript, embeds, temporizadores y reglas": "Custom commands, TagScript, embeds, timers, and rules",
-  "Crea un comando personalizado o auto-respuesta con TagScript (hasta 500)": "Create a custom command or auto-response with TagScript (up to 500)",
+  "Comandos personalizados, TagScript, embeds, temporizadores y reglas":
+    "Custom commands, TagScript, embeds, timers, and rules",
+  "Crea un comando personalizado o auto-respuesta con TagScript (hasta 500)":
+    "Create a custom command or auto-response with TagScript (up to 500)",
   "Nombre del comando o texto activador": "Command name or trigger text",
-  "Texto / TagScript ({user}, {server}, {if(...)}, {embed:...})": "Text / TagScript ({user}, {server}, {if(...)}, {embed:...})",
+  "Texto / TagScript ({user}, {server}, {if(...)}, {embed:...})":
+    "Text / TagScript ({user}, {server}, {if(...)}, {embed:...})",
   "Cómo se activa": "How it triggers",
   "Nombre de plantilla embed a adjuntar (opcional)": "Embed template name to attach (optional)",
   "Elimina un comando personalizado": "Delete a custom command",
@@ -217,7 +225,8 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Canal donde enviarla (opcional)": "Channel to send it to (optional)",
   "Elimina una plantilla de Embed": "Delete an Embed template",
   "Lista todas las plantillas de Embed del servidor": "List all saved Embed templates in the server",
-  "Crea un mensaje automático recurrente en un canal (hasta 100)": "Create a recurring auto message in a channel (up to 100)",
+  "Crea un mensaje automático recurrente en un canal (hasta 100)":
+    "Create a recurring auto message in a channel (up to 100)",
   "Canal destino": "Target channel",
   "Cada cuánto enviar (ej: 15m, 1h, 6h, 1d)": "How often to send (e.g. 15m, 1h, 6h, 1d)",
   "Texto del mensaje (opcional si indicas embed)": "Message text (optional if embed template is set)",
@@ -225,7 +234,8 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Elimina un mensaje automático recurrente por su ID": "Delete a recurring auto message by ID",
   "ID del temporizador": "Timer ID",
   "Lista los mensajes automáticos recurrentes del servidor": "List server recurring auto messages",
-  "Crea una regla lógica de automatización del servidor (hasta 50)": "Create a logical server automation rule (up to 50)",
+  "Crea una regla lógica de automatización del servidor (hasta 50)":
+    "Create a logical server automation rule (up to 50)",
   "Nombre corto de la regla": "Short rule name",
   "Evento disparador": "Trigger event",
   "Condición a evaluar": "Condition to evaluate",
@@ -235,25 +245,30 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Elimina una regla lógica de automatización": "Delete a logical automation rule",
   "Nombre de la regla": "Rule name",
   "Lista las reglas lógicas de automatización del servidor": "List server automation rules",
-  "Recupera mensajes eliminados recientemente en el canal (hasta 100)": "Recover recently deleted messages in this channel (up to 100)",
+  "Recupera mensajes eliminados recientemente en el canal (hasta 100)":
+    "Recover recently deleted messages in this channel (up to 100)",
   "Número del mensaje borrado (1 = último, hasta 100)": "Deleted message index (1 = latest, up to 100)",
-  "Elimina mensajes automáticamente tras un tiempo límite en un canal": "Automatically delete messages after a time limit in a channel",
+  "Elimina mensajes automáticamente tras un tiempo límite en un canal":
+    "Automatically delete messages after a time limit in a channel",
   "Acción a realizar": "Action to perform",
   "Tiempo máximo de vida (ej: 30s, 5m, 1h, 1d)": "Max message lifetime (e.g. 30s, 5m, 1h, 1d)",
   "Canal objetivo (opcional, por defecto actual)": "Target channel (optional, defaults to current)",
   "Qué mensajes borrar": "Which messages to delete",
-  "Fija un mensaje anclado que siempre reaparece al final del canal": "Pin a sticky message that always reposts at the bottom",
+  "Fija un mensaje anclado que siempre reaparece al final del canal":
+    "Pin a sticky message that always reposts at the bottom",
   "Texto del mensaje anclado": "Sticky message text",
   "Plantilla embed de /auto embedadd (opcional)": "Embed template from /auto embedadd (optional)",
   "Canal objetivo (opcional)": "Target channel (optional)",
-  "Crea canales temporales con autodestrucción o un Hub Join-to-Create": "Create self-destructing temporary channels or a Join-to-Create hub",
+  "Crea canales temporales con autodestrucción o un Hub Join-to-Create":
+    "Create self-destructing temporary channels or a Join-to-Create hub",
   "Crear canal temporal o configurar Hub de voz": "Create timed channel or configure Voice Hub",
   "Nombre del canal temporal o plantilla ({user})": "Temporary channel name or template ({user})",
   "Duración (ej: 30m, 2h, 1d)": "Duration (e.g. 30m, 2h, 1d)",
   "Tipo de canal temporal": "Temporary channel type",
   "Canal de voz que actuará como Hub Join-to-Create": "Voice channel to act as Join-to-Create Hub",
-  "Vincula un canal de voz con un canal de texto privado dinámico (Voice-Text Linking)": "Link a voice channel to a dynamic private text channel",
-  "Acción": "Action",
+  "Vincula un canal de voz con un canal de texto privado dinámico (Voice-Text Linking)":
+    "Link a voice channel to a dynamic private text channel",
+  Acción: "Action",
   "Canal de voz": "Voice channel",
   "Canal de texto privado a desbloquear al entrar": "Private text channel unlocked on join",
   "Bienvenidas, despedidas, cumpleaños e invitaciones": "Welcomes, goodbyes, birthdays, and invite tracker",
@@ -263,7 +278,8 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Texto ({user}, {server}, {memberCount}, {inviter})": "Text ({user}, {server}, {memberCount}, {inviter})",
   "Mensaje privado opcional al entrar": "Optional DM message on join",
   "Enviar una vista previa de prueba": "Send a test preview",
-  "Configura o prueba el canal y embed de despedidas (separado de bienvenidas)": "Configure or test a separate goodbye channel and embed",
+  "Configura o prueba el canal y embed de despedidas (separado de bienvenidas)":
+    "Configure or test a separate goodbye channel and embed",
   "Canal dedicado para despedidas": "Dedicated goodbye channel",
   "Texto ({user.tag}, {server}, {memberCount})": "Text ({user.tag}, {server}, {memberCount})",
   "Registra o borra tu fecha de cumpleaños en el servidor": "Save or delete your birthday in this server",
@@ -282,19 +298,22 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Configura o quita un rol de recompensa por invitaciones": "Set or remove an invite milestone role reward",
   "Cantidad de invitaciones requeridas": "Required invite count",
   "Rol recompensa (omitir para eliminar)": "Reward role (omit to remove)",
-  "Alertas instantáneas de YouTube, Twitch, Kick, TikTok y Reddit": "Instant alerts for YouTube, Twitch, Kick, TikTok, and Reddit",
+  "Alertas instantáneas de YouTube, Twitch, Kick, TikTok y Reddit":
+    "Instant alerts for YouTube, Twitch, Kick, TikTok, and Reddit",
   "Suscribe un canal de Discord a notificaciones sociales": "Subscribe a Discord channel to social alerts",
   "Red o plataforma social": "Social platform",
   "Usuario, @handle, channel_id o subreddit (ej: r/memes)": "User, @handle, channel_id, or subreddit (e.g. r/memes)",
   "Canal de Discord donde publicar alertas": "Discord channel to post alerts",
   "Mensaje personalizado ({author}, {url}, {title})": "Custom message ({author}, {url}, {title})",
   "Elimina una alerta social configurada": "Remove a configured social feed",
-  "Plataforma": "Platform",
+  Plataforma: "Platform",
   "Cuenta o subreddit a quitar": "Account or subreddit to remove",
   "Lista las alertas sociales activas del servidor": "List active social feeds in the server",
-  "Prueba manualmente una alerta social y muestra su última publicación": "Manually test a social feed and preview latest post",
+  "Prueba manualmente una alerta social y muestra su última publicación":
+    "Manually test a social feed and preview latest post",
   "Cuenta o subreddit": "Account or subreddit",
-  "Configura el filtro automático ampliado y respuestas personalizadas": "Configure extended AutoMod filter and custom responses",
+  "Configura el filtro automático ampliado y respuestas personalizadas":
+    "Configure extended AutoMod filter and custom responses",
   "Activar o desactivar AutoMod": "Enable or disable AutoMod",
   "Sanción al detectar infracción": "Sanction on rule violation",
   "Detectar mensajes repetidos rápidos": "Detect rapid repeated spam messages",
@@ -304,9 +323,12 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Bloquear menciones masivas (>=5)": "Block mass mentions (>=5)",
   "Lista separada por comas de palabras bloqueadas": "Comma-separated list of blocked words",
   "Respuesta custom al sancionar ({user}, {reason})": "Custom response on sanction ({user}, {reason})",
-  "Configura el canal de Drama Watcher para moderar con botones y emojis": "Configure Drama Watcher channel to moderate via buttons/emojis",
-  "Canal privado para alertas interactivas (omitir para desactivar)": "Private channel for interactive alerts (omit to disable)",
-  "Paneles de roles por reacción o botón (normales, únicos o temporales)": "Reaction or button role panels (normal, unique, or temporary)",
+  "Configura el canal de Drama Watcher para moderar con botones y emojis":
+    "Configure Drama Watcher channel to moderate via buttons/emojis",
+  "Canal privado para alertas interactivas (omitir para desactivar)":
+    "Private channel for interactive alerts (omit to disable)",
+  "Paneles de roles por reacción o botón (normales, únicos o temporales)":
+    "Reaction or button role panels (normal, unique, or temporary)",
   "Acción sobre paneles de roles": "Action on role panels",
   "Nombre corto del panel (ej: colores)": "Short panel name (e.g. colors)",
   "Rol a vincular": "Role to bind",
@@ -315,25 +337,29 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Comportamiento del panel": "Panel behavior",
   "Duración si es temporal (ej: 2h, 1d)": "Duration if temporary (e.g. 2h, 1d)",
   "Canal donde publicar el panel": "Channel to publish panel in",
-  "Asigna y quita un rol automáticamente al entrar o salir de canales de voz": "Automatically grant/remove a role on voice join/leave",
+  "Asigna y quita un rol automáticamente al entrar o salir de canales de voz":
+    "Automatically grant/remove a role on voice join/leave",
   "Rol a otorgar en voz": "Role to grant in voice",
   "Canal de voz específico (omitir para cualquiera)": "Specific voice channel (omit for any)",
   "Asigna un rol temporal a un usuario que se quita solo al expirar": "Assign a temporary role that auto-expires",
   "Rol temporal": "Temporary role",
   "Duración (ej: 30m, 2h, 7d)": "Duration (e.g. 30m, 2h, 7d)",
   "Sistema de tickets de soporte y transcripciones": "Support tickets and transcript system",
-  "Configura categoría, rol de soporte y canal de transcripciones": "Configure ticket category, support role, and transcript logs",
+  "Configura categoría, rol de soporte y canal de transcripciones":
+    "Configure ticket category, support role, and transcript logs",
   "Categoría donde se crearán los tickets": "Category where tickets will be created",
   "Canal donde guardar transcripciones": "Channel to save transcripts",
   "Rol del equipo de soporte": "Support team role",
   "Mensaje de bienvenida dentro del ticket": "Welcome message inside tickets",
   "Envía un panel interactivo para abrir tickets en un canal": "Send an interactive ticket creation panel to a channel",
-  "Canal donde enviar el panel (opcional, por defecto actual)": "Channel to send panel to (optional, defaults to current)",
+  "Canal donde enviar el panel (opcional, por defecto actual)":
+    "Channel to send panel to (optional, defaults to current)",
   "Título del panel": "Panel title",
   "Descripción del panel": "Panel description",
   "Etiqueta o motivo del botón (ej: Soporte)": "Button label or category (e.g. Support)",
   "Texto del botón o placeholder del menú": "Button text or menu placeholder",
-  "Opciones del menú separadas por ; (emoji|Nombre|Subtexto|Detalle)": "Dropdown options separated by ; (emoji|Name|Subtext|Detail)",
+  "Opciones del menú separadas por ; (emoji|Nombre|Subtexto|Detalle)":
+    "Dropdown options separated by ; (emoji|Name|Subtext|Detail)",
   "Abre un ticket de soporte": "Open a support ticket",
   "Motivo o categoría (opcional)": "Reason or category (optional)",
   "Cierra el ticket actual y guarda su transcripción": "Close the current ticket and save its transcript",
@@ -343,33 +369,44 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
   "Quita el acceso de un usuario al ticket actual": "Remove a user from the current ticket",
   "Usuario a retirar": "User to remove",
   "Reclama el ticket actual como miembro del equipo": "Claim the current ticket as staff",
-  "Exporta el historial completo (.html y .txt) del ticket actual": "Export full history (.html & .txt) of current ticket",
+  "Exporta el historial completo (.html y .txt) del ticket actual":
+    "Export full history (.html & .txt) of current ticket",
   // 2026 New & Modernized Commands
-  "Busca mensajes en el historial del servidor con búsqueda nativa e IA": "Search server history with native search and AI",
+  "Busca mensajes en el historial del servidor con búsqueda nativa e IA":
+    "Search server history with native search and AI",
   "Pregunta o tema a buscar en el servidor": "Question or topic to search in the server",
   "Limitar la búsqueda a un canal específico (opcional)": "Limit search to a specific channel (optional)",
   "Filtrar mensajes enviados por un usuario (opcional)": "Filter messages sent by a user (optional)",
   "Filtrar por tipo de contenido (opcional)": "Filter by content type (optional)",
-  "Establece el estado de un canal de voz o activa el auto-estado por juego": "Set a voice channel status or toggle game auto-status",
+  "Establece el estado de un canal de voz o activa el auto-estado por juego":
+    "Set a voice channel status or toggle game auto-status",
   "Nuevo estado del canal de voz (usa clear para limpiarlo)": "New voice channel status (use clear to remove)",
   "Canal de voz objetivo (por defecto en el que estás conectado)": "Target voice channel (defaults to your current VC)",
   "Activa o desactiva el auto-estado según el juego/actividad": "Enable or disable auto-status based on game/activity",
   "Limpia el estado actual del canal de voz": "Clear the current voice channel status",
-  "Convierte lenguaje natural en reglas nativas de Discord AutoMod (0ms)": "Convert natural language into native Discord AutoMod rules",
-  "Describe la regla (ej: bloquea links acortados e invitaciones excepto @Mods)": "Describe rule (e.g. block short links and invites except @Mods)",
+  "Convierte lenguaje natural en reglas nativas de Discord AutoMod (0ms)":
+    "Convert natural language into native Discord AutoMod rules",
+  "Describe la regla (ej: bloquea links acortados e invitaciones excepto @Mods)":
+    "Describe rule (e.g. block short links and invites except @Mods)",
   "Crear regla con IA o gestionar reglas nativas existentes": "Create rule with AI or manage existing native rules",
-  "Canal donde Discord enviará alertas de esta regla (opcional)": "Channel where Discord sends alerts for this rule (optional)",
+  "Canal donde Discord enviará alertas de esta regla (opcional)":
+    "Channel where Discord sends alerts for this rule (optional)",
   "Rol que ignorará esta regla (opcional)": "Role exempt from this rule (optional)",
   "Canal donde esta regla no aplicará (opcional)": "Channel exempt from this rule (optional)",
-  "Consulta o edita el color (sólido, degradado o holográfico) de un rol": "View or edit a role's color (solid, gradient, or holographic)",
+  "Consulta o edita el color (sólido, degradado o holográfico) de un rol":
+    "View or edit a role's color (solid, gradient, or holographic)",
   "Rol a consultar o editar": "Role to inspect or edit",
   "Nuevo color hex primario para editar el rol (ej: #ff383d)": "New primary hex color to edit role (e.g. #ff383d)",
   "Color hex secundario para estilo degradado (opcional)": "Secondary hex color for gradient style (optional)",
   "Aplicar estilo holográfico oficial de Discord": "Apply official Discord holographic style",
-  "Lista de permisos de un rol (globales o en un canal específico)": "List a role's permissions (global or in a channel)",
-  "Canal específico para ver permisos efectivos (opcional)": "Specific channel to inspect effective permissions (optional)",
-  "Lista de permisos de un usuario (en el servidor o en un canal)": "List a user's permissions (server-wide or in a channel)",
-  "Opciones separadas por / (de 2 a 10, soporta emoji al inicio)": "Options separated by / (2 to 10, supports leading emoji)",
+  "Lista de permisos de un rol (globales o en un canal específico)":
+    "List a role's permissions (global or in a channel)",
+  "Canal específico para ver permisos efectivos (opcional)":
+    "Specific channel to inspect effective permissions (optional)",
+  "Lista de permisos de un usuario (en el servidor o en un canal)":
+    "List a user's permissions (server-wide or in a channel)",
+  "Opciones separadas por / (de 2 a 10, soporta emoji al inicio)":
+    "Options separated by / (2 to 10, supports leading emoji)",
   // Phase 5: /role temprole
   "Asigna, lista o revoca roles temporales en el servidor": "Assign, list, or revoke temporary roles in the server",
   "Acción a realizar (por defecto asignar)": "Action to perform (defaults to assign)",
@@ -382,20 +419,20 @@ const COMMAND_DESCRIPTION_ES_TO_EN = {
 };
 
 const CHOICE_NAME_ES_TO_EN = {
-  "Todo": "All",
-  "Biografía": "Biography",
-  "Apodo": "Nickname",
-  "Añadir": "Add",
-  "Quitar": "Remove",
-  "Sí": "Yes",
+  Todo: "All",
+  Biografía: "Biography",
+  Apodo: "Nickname",
+  Añadir: "Add",
+  Quitar: "Remove",
+  Sí: "Yes",
   "Español (es)": "Spanish (es)",
   "Exacto (prefijo)": "Exact (prefix)",
   "Empieza con": "Starts with",
-  "Contiene": "Contains",
+  Contiene: "Contains",
   "Mensaje enviado": "Message sent",
   "Miembro nuevo": "Member joined",
   "Entra a voz": "Voice joined",
-  "Siempre": "Always",
+  Siempre: "Always",
   "Mensaje contiene texto": "Message contains text",
   "Tiene rol (ID)": "Has role (ID)",
   "Es bot": "Is bot",
@@ -407,22 +444,22 @@ const CHOICE_NAME_ES_TO_EN = {
   "Dar rol (ID)": "Add role (ID)",
   "Quitar rol (ID)": "Remove role (ID)",
   "Borrar mensaje": "Delete message",
-  "Configurar": "Configure",
+  Configurar: "Configure",
   "Ver lista": "View list",
-  "Todos": "All",
+  Todos: "All",
   "Solo bots": "Bots only",
   "Solo humanos": "Humans only",
-  "Fijar": "Pin sticky",
+  Fijar: "Pin sticky",
   "Canal con temporizador": "Timed channel",
   "Configurar Voice Hub": "Configure Voice Hub",
   "Desactivar Voice Hub": "Disable Voice Hub",
-  "Texto": "Text",
-  "Voz": "Voice",
-  "Vincular": "Link",
-  "Desvincular": "Unlink",
-  "Listar": "List",
-  "Activar": "Enable",
-  "Desactivar": "Disable",
+  Texto: "Text",
+  Voz: "Voice",
+  Vincular: "Link",
+  Desvincular: "Unlink",
+  Listar: "List",
+  Activar: "Enable",
+  Desactivar: "Disable",
   "Solo borrar": "Delete only",
   "Borrar + Warn": "Delete + Warn",
   "Borrar + Mute 5m": "Delete + Mute 5m",
@@ -437,9 +474,9 @@ const CHOICE_NAME_ES_TO_EN = {
   "Único (solo 1 por panel)": "Unique (only 1 per panel)",
   "Verificación (solo poner)": "Verify (add only)",
   "Temporal (expira tras tiempo)": "Temporary (auto-expires)",
-  "Enlaces": "Links",
-  "Imágenes": "Images",
-  "Archivos": "Files",
+  Enlaces: "Links",
+  Imágenes: "Images",
+  Archivos: "Files",
   "Activar auto-estado por juego": "Enable game auto-status",
   "Desactivar auto-estado": "Disable auto-status",
   "Crear con IA": "Create with AI",
@@ -449,23 +486,23 @@ const CHOICE_NAME_ES_TO_EN = {
   "Con enlaces": "With links",
   "Con adjuntos": "With attachments",
   "Con embeds": "With embeds",
-  "Advertencia": "Warning",
-  "Silencio": "Mute",
-  "Expulsión": "Kick",
-  "Baneo": "Ban",
+  Advertencia: "Warning",
+  Silencio: "Mute",
+  Expulsión: "Kick",
+  Baneo: "Ban",
   "Baneo temporal": "Tempban",
-  "Softban": "Softban",
+  Softban: "Softban",
   // Phase 5: /role temprole
-  "Asignar": "Assign",
+  Asignar: "Assign",
   "Listar activos": "List active",
-  "Revocar": "Revoke",
+  Revocar: "Revoke",
   // Phase 6: /ai search
-  "Relevancia": "Relevance",
+  Relevancia: "Relevance",
   "Más recientes": "Most recent",
 };
 
 const CONTEXT_MENU_NAME_ES_TO_EN = {
-  "Traducir": "Translate",
+  Traducir: "Translate",
   "Extraer texto (OCR)": "Extract text (OCR)",
   "Transcribir audio": "Transcribe audio",
   "Resumir mensaje": "Summarize message",
@@ -486,28 +523,18 @@ function localizeCommandNode(node) {
   if (!node || typeof node !== "object") return node;
 
   if (typeof node.description === "string" && node.description.trim()) {
-    const mappedDesc =
-      COMMAND_DESCRIPTION_ES_TO_EN[node.description] ?? translateText(node.description, "en");
+    const mappedDesc = COMMAND_DESCRIPTION_ES_TO_EN[node.description] ?? translateText(node.description, "en");
     if (mappedDesc && typeof mappedDesc === "string") {
-      node.description_localizations = buildEnLocaleMap(
-        mappedDesc,
-        100,
-        node.description_localizations
-      );
+      node.description_localizations = buildEnLocaleMap(mappedDesc, 100, node.description_localizations);
     }
   }
 
   if (Array.isArray(node.choices)) {
     for (const choice of node.choices) {
       if (!choice || typeof choice.name !== "string") continue;
-      const mappedChoice =
-        CHOICE_NAME_ES_TO_EN[choice.name] ?? translateText(choice.name, "en");
+      const mappedChoice = CHOICE_NAME_ES_TO_EN[choice.name] ?? translateText(choice.name, "en");
       if (mappedChoice && typeof mappedChoice === "string") {
-        choice.name_localizations = buildEnLocaleMap(
-          mappedChoice,
-          100,
-          choice.name_localizations
-        );
+        choice.name_localizations = buildEnLocaleMap(mappedChoice, 100, choice.name_localizations);
       }
     }
   }
@@ -525,18 +552,20 @@ function localizeCommand(cmdJson) {
   if (!cmdJson || typeof cmdJson !== "object") return cmdJson;
 
   if ((cmdJson.type === 2 || cmdJson.type === 3) && typeof cmdJson.name === "string") {
-    const mappedName =
-      CONTEXT_MENU_NAME_ES_TO_EN[cmdJson.name] ?? translateText(cmdJson.name, "en");
+    const mappedName = CONTEXT_MENU_NAME_ES_TO_EN[cmdJson.name] ?? translateText(cmdJson.name, "en");
     if (mappedName && typeof mappedName === "string") {
-      cmdJson.name_localizations = buildEnLocaleMap(
-        mappedName,
-        32,
-        cmdJson.name_localizations
-      );
+      cmdJson.name_localizations = buildEnLocaleMap(mappedName, 32, cmdJson.name_localizations);
     }
   }
 
   return localizeCommandNode(cmdJson);
 }
 
-module.exports = { COMMAND_DESCRIPTION_ES_TO_EN, CHOICE_NAME_ES_TO_EN, CONTEXT_MENU_NAME_ES_TO_EN, buildEnLocaleMap, localizeCommandNode, localizeCommand };
+module.exports = {
+  COMMAND_DESCRIPTION_ES_TO_EN,
+  CHOICE_NAME_ES_TO_EN,
+  CONTEXT_MENU_NAME_ES_TO_EN,
+  buildEnLocaleMap,
+  localizeCommandNode,
+  localizeCommand,
+};

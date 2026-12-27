@@ -109,12 +109,14 @@ async function resolveMemberFlexible(ctx, input, { strictMentionOrId = false } =
   if (!ctx?.guild || strictMentionOrId) return null;
 
   const lower = token.toLowerCase();
-  return ctx.guild.members.cache.find((m) => {
-    const username = m.user.username?.toLowerCase() ?? "";
-    const globalName = m.user.globalName?.toLowerCase() ?? "";
-    const nickname = m.nickname?.toLowerCase() ?? "";
-    return username.includes(lower) || globalName.includes(lower) || nickname.includes(lower);
-  }) ?? null;
+  return (
+    ctx.guild.members.cache.find((m) => {
+      const username = m.user.username?.toLowerCase() ?? "";
+      const globalName = m.user.globalName?.toLowerCase() ?? "";
+      const nickname = m.nickname?.toLowerCase() ?? "";
+      return username.includes(lower) || globalName.includes(lower) || nickname.includes(lower);
+    }) ?? null
+  );
 }
 
 async function resolveGuildEntity(manager, mentionPattern, input) {
@@ -144,7 +146,9 @@ async function resolveChannelFlexible(ctx, input) {
     if (byId && !isObfuscatedChannel(byId)) return byId;
   }
   const lower = input.toLowerCase();
-  return manager.cache.find((entity) => !isObfuscatedChannel(entity) && entity.name?.toLowerCase?.().includes(lower)) ?? null;
+  return (
+    manager.cache.find((entity) => !isObfuscatedChannel(entity) && entity.name?.toLowerCase?.().includes(lower)) ?? null
+  );
 }
 
 function buildAttachmentFromUrl(input, paramName = "") {
@@ -153,8 +157,19 @@ function buildAttachmentFromUrl(input, paramName = "") {
   const name = input.split("/").pop()?.split("?")[0] ?? "archivo";
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   const mimeTypes = {
-    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
-    mp3: "audio/mpeg", mp4: "video/mp4", wav: "audio/wav", ogg: "audio/ogg", webm: "video/webm", m4a: "audio/mp4", flac: "audio/flac", mov: "video/quicktime",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    gif: "image/gif",
+    webp: "image/webp",
+    mp3: "audio/mpeg",
+    mp4: "video/mp4",
+    wav: "audio/wav",
+    ogg: "audio/ogg",
+    webm: "video/webm",
+    m4a: "audio/mp4",
+    flac: "audio/flac",
+    mov: "video/quicktime",
   };
 
   return {
@@ -181,7 +196,10 @@ function getMessageText(message) {
   const direct = message?.content?.trim();
   if (direct) return direct;
   const snapshots = message?.messageSnapshots?.values ? [...message.messageSnapshots.values()] : [];
-  const snapshotText = snapshots.map((s) => s.content?.trim()).filter(Boolean).join("\n");
+  const snapshotText = snapshots
+    .map((s) => s.content?.trim())
+    .filter(Boolean)
+    .join("\n");
   if (snapshotText) return snapshotText;
   const embed = message?.embeds?.[0];
   return [embed?.title?.trim(), embed?.description?.trim()].filter(Boolean).join("\n");
@@ -215,7 +233,10 @@ function parsePollArgs(rawArgs) {
     text = text.replace(multi[0], " ");
   }
 
-  const parts = text.split("/").map((s) => s.trim()).filter(Boolean);
+  const parts = text
+    .split("/")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const pregunta = parts.shift() ?? null;
   const opciones = parts.length ? parts.join("/") : null;
 
@@ -291,15 +312,27 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     let filtro = flags.filtro ?? null;
     for (const tok of positional) {
       const low = tok.toLowerCase();
-      if (!filtro && ["all", "bots", "humans"].includes(low)) { filtro = low; continue; }
+      if (!filtro && ["all", "bots", "humans"].includes(low)) {
+        filtro = low;
+        continue;
+      }
       if (!canal && (CHANNEL_MENTION_RE.test(tok) || DISCORD_ID_PATTERN.test(tok))) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal = ch; continue; }
+        if (ch) {
+          canal = ch;
+          continue;
+        }
       }
-      if (!tiempo && DURATION_TOKEN_RE.test(tok)) { tiempo = tok; continue; }
+      if (!tiempo && DURATION_TOKEN_RE.test(tok)) {
+        tiempo = tok;
+        continue;
+      }
       if (!canal) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal = ch; continue; }
+        if (ch) {
+          canal = ch;
+          continue;
+        }
       }
       if (!tiempo) tiempo = tok;
     }
@@ -315,7 +348,10 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     for (const tok of positional) {
       if (!canal && (CHANNEL_MENTION_RE.test(tok) || (accion === "remove" && DISCORD_ID_PATTERN.test(tok)))) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal = ch; continue; }
+        if (ch) {
+          canal = ch;
+          continue;
+        }
       }
       msgTokens.push(tok);
     }
@@ -326,7 +362,8 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
   if (slashKey === "channel/temp") {
     const firstLow = positional[0]?.toLowerCase() ?? "";
     const modo = ["timed", "hub", "off"].includes(firstLow) ? positional.shift().toLowerCase() : null;
-    let canal_hub = flags.canal_hub || flags.canal ? await resolveChannelFlexible(ctx, flags.canal_hub || flags.canal) : null;
+    let canal_hub =
+      flags.canal_hub || flags.canal ? await resolveChannelFlexible(ctx, flags.canal_hub || flags.canal) : null;
     let duracion = flags.duracion ?? null;
     let tipo = flags.tipo ?? null;
     const nameTokens = [];
@@ -334,10 +371,19 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
       const low = tok.toLowerCase();
       if (modo === "hub" && !canal_hub && (CHANNEL_MENTION_RE.test(tok) || DISCORD_ID_PATTERN.test(tok))) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal_hub = ch; continue; }
+        if (ch) {
+          canal_hub = ch;
+          continue;
+        }
       }
-      if (modo === "timed" && !tipo && (low === "text" || low === "voice")) { tipo = low; continue; }
-      if (modo === "timed" && !duracion && DURATION_TOKEN_RE.test(tok)) { duracion = tok; continue; }
+      if (modo === "timed" && !tipo && (low === "text" || low === "voice")) {
+        tipo = low;
+        continue;
+      }
+      if (modo === "timed" && !duracion && DURATION_TOKEN_RE.test(tok)) {
+        duracion = tok;
+        continue;
+      }
       nameTokens.push(tok);
     }
     const nombre = flags.nombre ?? (nameTokens.length ? nameTokens.join(" ") : null);
@@ -347,23 +393,31 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
   if (slashKey === "role/reaction") {
     const rawMsgContent = ctx?.message?.content ?? ctx?.data?.content ?? "";
     const allLines = String(rawMsgContent).includes("\n")
-      ? String(rawMsgContent).split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+      ? String(rawMsgContent)
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
       : [];
     const extraLines = allLines.length > 1 ? allLines.slice(1) : [];
     const extraTokenCount = extraLines.reduce((sum, l) => sum + l.split(/\s+/).filter(Boolean).length, 0);
-    const lineRawArgs = extraTokenCount > 0 && rawArgs.length >= extraTokenCount
-      ? rawArgs.slice(0, rawArgs.length - extraTokenCount)
-      : rawArgs;
-    const { flags: rrFlags, positional: rrPos } = extraLines.length || lineRawArgs !== rawArgs
-      ? extractDashFlags(lineRawArgs, new Set(["send", "publicar"]))
-      : { flags, positional };
+    const lineRawArgs =
+      extraTokenCount > 0 && rawArgs.length >= extraTokenCount
+        ? rawArgs.slice(0, rawArgs.length - extraTokenCount)
+        : rawArgs;
+    const { flags: rrFlags, positional: rrPos } =
+      extraLines.length || lineRawArgs !== rawArgs
+        ? extractDashFlags(lineRawArgs, new Set(["send", "publicar"]))
+        : { flags, positional };
 
     const firstLow = rrPos[0]?.toLowerCase() ?? "";
     const isQuickAlias = firstLow === "quick" || firstLow === "rapido" || firstLow === "rápido";
     const accion = isQuickAlias
       ? (rrPos.shift(), "create")
-      : (["create", "add", "remove", "send", "list", "delete"].includes(firstLow) ? rrPos.shift().toLowerCase() : null);
-    const panel_id = rrFlags.panel_id ?? rrFlags.panel ?? (accion && accion !== "list" ? rrPos.shift() ?? null : null);
+      : ["create", "add", "remove", "send", "list", "delete"].includes(firstLow)
+        ? rrPos.shift().toLowerCase()
+        : null;
+    const panel_id =
+      rrFlags.panel_id ?? rrFlags.panel ?? (accion && accion !== "list" ? (rrPos.shift() ?? null) : null);
     let rol = rrFlags.rol ? await resolveRoleFlexible(ctx, rrFlags.rol) : null;
     let emoji = rrFlags.emoji ?? null;
     let modo = rrFlags.modo ?? null;
@@ -374,15 +428,30 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
       const low = tok.toLowerCase();
       if (!canal && CHANNEL_MENTION_RE.test(tok)) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal = ch; continue; }
+        if (ch) {
+          canal = ch;
+          continue;
+        }
       }
       if ((accion === "add" || accion === "remove") && !rol) {
         const r = await resolveRoleFlexible(ctx, tok);
-        if (r) { rol = r; continue; }
+        if (r) {
+          rol = r;
+          continue;
+        }
       }
-      if (accion === "create" && !modo && ["normal", "unique", "verify", "temp"].includes(low)) { modo = low; continue; }
-      if (accion === "create" && !duracion && DURATION_TOKEN_RE.test(tok)) { duracion = tok; continue; }
-      if (accion === "add" && rol && !emoji) { emoji = tok; continue; }
+      if (accion === "create" && !modo && ["normal", "unique", "verify", "temp"].includes(low)) {
+        modo = low;
+        continue;
+      }
+      if (accion === "create" && !duracion && DURATION_TOKEN_RE.test(tok)) {
+        duracion = tok;
+        continue;
+      }
+      if (accion === "add" && rol && !emoji) {
+        emoji = tok;
+        continue;
+      }
       labelTokens.push(tok);
     }
     const etiqueta = rrFlags.etiqueta ?? rrFlags.label ?? (labelTokens.length ? labelTokens.join(" ") : null);
@@ -415,21 +484,35 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
   }
 
   if (slashKey === "tickets/setup") {
-    let categoria = flags.categoria || flags.cat ? await resolveChannelFlexible(ctx, flags.categoria || flags.cat) : null;
+    let categoria =
+      flags.categoria || flags.cat ? await resolveChannelFlexible(ctx, flags.categoria || flags.cat) : null;
     let logs = flags.logs ? await resolveChannelFlexible(ctx, flags.logs) : null;
-    let rol_soporte = flags.rol_soporte || flags.rol ? await resolveRoleFlexible(ctx, flags.rol_soporte || flags.rol) : null;
+    let rol_soporte =
+      flags.rol_soporte || flags.rol ? await resolveRoleFlexible(ctx, flags.rol_soporte || flags.rol) : null;
     const msgTokens = [];
     for (const tok of positional) {
       if (ROLE_MENTION_RE.test(tok) && !rol_soporte) {
         const r = await resolveRoleFlexible(ctx, tok);
-        if (r) { rol_soporte = r; continue; }
+        if (r) {
+          rol_soporte = r;
+          continue;
+        }
       }
       if (CHANNEL_MENTION_RE.test(tok) || DISCORD_ID_PATTERN.test(tok)) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch?.type === ChannelType.GuildCategory && !categoria) { categoria = ch; continue; }
-        if (ch?.isTextBased?.() && !logs) { logs = ch; continue; }
+        if (ch?.type === ChannelType.GuildCategory && !categoria) {
+          categoria = ch;
+          continue;
+        }
+        if (ch?.isTextBased?.() && !logs) {
+          logs = ch;
+          continue;
+        }
         const r = !rol_soporte ? await resolveRoleFlexible(ctx, tok) : null;
-        if (r) { rol_soporte = r; continue; }
+        if (r) {
+          rol_soporte = r;
+          continue;
+        }
       }
       msgTokens.push(tok);
     }
@@ -441,7 +524,10 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     let canal = flags.canal ? await resolveChannelFlexible(ctx, flags.canal) : null;
     if (!canal && positional[0] && (CHANNEL_MENTION_RE.test(positional[0]) || DISCORD_ID_PATTERN.test(positional[0]))) {
       const ch = await resolveChannelFlexible(ctx, positional[0]);
-      if (ch?.isTextBased?.()) { canal = ch; positional.shift(); }
+      if (ch?.isTextBased?.()) {
+        canal = ch;
+        positional.shift();
+      }
     }
     const rawRest = positional.join(" ").trim();
     const parts = rawRest ? rawRest.split("|").map((s) => s.trim()) : [];
@@ -450,7 +536,11 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     const categoria = flags.categoria ?? (parts[2] || null);
     const boton = flags.boton ?? flags.button ?? flags.placeholder ?? (parts[3] || null);
     const opciones = flags.opciones ?? flags.menu ?? null;
-    return { values: { canal, titulo, descripcion, categoria, boton, opciones }, missingRequired: false, notFound: false };
+    return {
+      values: { canal, titulo, descripcion, categoria, boton, opciones },
+      missingRequired: false,
+      notFound: false,
+    };
   }
 
   if (slashKey === "auto/cmdadd") {
@@ -527,11 +617,20 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     const msgTokens = [];
     for (const tok of positional) {
       const low = tok.toLowerCase();
-      if (!estado && (low === "on" || low === "off")) { estado = low; continue; }
-      if (!probar && (low === "probar" || low === "test")) { probar = "true"; continue; }
+      if (!estado && (low === "on" || low === "off")) {
+        estado = low;
+        continue;
+      }
+      if (!probar && (low === "probar" || low === "test")) {
+        probar = "true";
+        continue;
+      }
       if (!canal && (CHANNEL_MENTION_RE.test(tok) || DISCORD_ID_PATTERN.test(tok))) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal = ch; continue; }
+        if (ch) {
+          canal = ch;
+          continue;
+        }
       }
       msgTokens.push(tok);
     }
@@ -556,14 +655,23 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     const msgTokens = [];
     for (const tok of positional) {
       const low = tok.toLowerCase();
-      if (!estado && (low === "on" || low === "off")) { estado = low; continue; }
+      if (!estado && (low === "on" || low === "off")) {
+        estado = low;
+        continue;
+      }
       if (!canal && (CHANNEL_MENTION_RE.test(tok) || DISCORD_ID_PATTERN.test(tok))) {
         const ch = await resolveChannelFlexible(ctx, tok);
-        if (ch) { canal = ch; continue; }
+        if (ch) {
+          canal = ch;
+          continue;
+        }
       }
       if (!rol && ROLE_MENTION_RE.test(tok)) {
         const r = await resolveRoleFlexible(ctx, tok);
-        if (r) { rol = r; continue; }
+        if (r) {
+          rol = r;
+          continue;
+        }
       }
       msgTokens.push(tok);
     }
@@ -575,7 +683,13 @@ async function parseCustomPrefixedArgs(ctx, slashKey, rawArgs) {
     const avatar = flags.avatar ? buildAttachmentFromUrl(flags.avatar, "avatar") : null;
     const banner = flags.banner ? buildAttachmentFromUrl(flags.banner, "banner") : null;
     let color = flags.color ?? flags.colour ?? flags.tema ?? null;
-    if (!color && !flags.apodo && !flags.nick && positional.length === 1 && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(positional[0])) {
+    if (
+      !color &&
+      !flags.apodo &&
+      !flags.nick &&
+      positional.length === 1 &&
+      /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(positional[0])
+    ) {
       color = positional.shift();
     }
     const apodo = flags.apodo ?? flags.nick ?? (positional.length ? positional.join(" ") : null);
@@ -606,13 +720,8 @@ function validateParsedChoices(defs, values) {
 async function parsePrefixedArgsForSlash(ctx, slashCommand, slashName, slashKey = "", lang = "es") {
   const defs = slashCommand?.params?.params ?? [];
   const args = [...(ctx.args ?? [])];
-  const replyMsg = ctx?.message?.reference?.messageId
-    ? await ctx.message.fetchReference().catch(() => null)
-    : null;
-  const attachments = [
-    ...(ctx.message?.attachments?.values?.() ?? []),
-    ...(replyMsg?.attachments?.values?.() ?? []),
-  ];
+  const replyMsg = ctx?.message?.reference?.messageId ? await ctx.message.fetchReference().catch(() => null) : null;
+  const attachments = [...(ctx.message?.attachments?.values?.() ?? []), ...(replyMsg?.attachments?.values?.() ?? [])];
   if (!attachments.length) {
     const fallbackAtt = getFirstAttachment(ctx.message) ?? getFirstAttachment(replyMsg);
     if (fallbackAtt) attachments.push(fallbackAtt);
@@ -645,7 +754,9 @@ async function parsePrefixedArgsForSlash(ctx, slashCommand, slashName, slashKey 
 
     if (def.type === 6) {
       if (token) {
-        value = await resolveMemberFlexible(ctx, token, { strictMentionOrId: slashName === "massban" && !def.required });
+        value = await resolveMemberFlexible(ctx, token, {
+          strictMentionOrId: slashName === "massban" && !def.required,
+        });
         if (!value && !def.required && USER_LOOKUP_COMMANDS.has(slashKey)) notFound = true;
         if (value) args.shift();
       } else if (def.required && replyMsg?.author?.id) {
@@ -865,9 +976,10 @@ async function applyDelegatedCooldown(ctx, slashCommand, slashKey = null) {
 
   const cooldownMs = cooldown.seconds * 1000;
   const groupName = slashKey?.includes("/") ? slashKey.split("/")[0] : null;
-  const cmdKey = typeof Cooldowns?.resolveKey === "function"
-    ? Cooldowns.resolveKey(slashCommand, groupName)
-    : slashCommand.data.name;
+  const cmdKey =
+    typeof Cooldowns?.resolveKey === "function"
+      ? Cooldowns.resolveKey(slashCommand, groupName)
+      : slashCommand.data.name;
   const active = await cooldowns.check(cmdKey, source, cooldownMs, bucket);
   if (active) throw new Errors.CommandInCooldown(ctx, active.left);
 
@@ -941,15 +1053,26 @@ function wrapSingleCommand(command, file, log) {
         ]);
         wrapCtxForLang(ctx, lang, accentColor);
         const parsedValues = await parsePrefixedArgsForSlash(ctx, slashCommand, slashName, slashKey, lang);
-        if (parsedValues.notFound) return ctx.send(lang === "en" ? "Could not find that user" : "No encontré a ese usuario");
+        if (parsedValues.notFound)
+          return ctx.send(lang === "en" ? "Could not find that user" : "No encontré a ese usuario");
         if (parsedValues.invalidChoice) {
           const { Errors } = require("gralonium");
-          throw new Errors.InvalidParamChoice(ctx, parsedValues.invalidChoice.param, parsedValues.invalidChoice.choices);
+          throw new Errors.InvalidParamChoice(
+            ctx,
+            parsedValues.invalidChoice.param,
+            parsedValues.invalidChoice.choices
+          );
         }
         if (parsedValues.missingRequired) {
-          const fallbackResult = await runWithGuildContext({ lang, accentColor }, () => originalCode.call(this, ctx, ...args));
+          const fallbackResult = await runWithGuildContext({ lang, accentColor }, () =>
+            originalCode.call(this, ctx, ...args)
+          );
           if (fallbackResult !== undefined) return fallbackResult;
-          return ctx.send(lang === "en" ? "Missing required parameters to run this command." : "Faltan parámetros requeridos para ejecutar este comando.");
+          return ctx.send(
+            lang === "en"
+              ? "Missing required parameters to run this command."
+              : "Faltan parámetros requeridos para ejecutar este comando."
+          );
         }
 
         await applyDelegatedCooldown(ctx, slashCommand, slashKey);
@@ -1014,7 +1137,9 @@ function wrapSingleCommand(command, file, log) {
         guildId: ctx?.guild?.id ?? null,
         userId: ctx?.user?.id ?? ctx?.author?.id ?? null,
       }).catch(() => getCurrentLang());
-      return ctx.send(errLang === "en" ? "An error occurred while running the command" : "Ocurrió un error ejecutando el comando");
+      return ctx.send(
+        errLang === "en" ? "An error occurred while running the command" : "Ocurrió un error ejecutando el comando"
+      );
     }
   };
   wrapped[WRAPPED_CMD] = true;

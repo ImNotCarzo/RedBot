@@ -35,9 +35,13 @@ async function fetchYouTubeLatest(account) {
     if (cachedId) {
       channelId = cachedId;
     } else {
-      const pageRes = await fetchPublic(`https://www.youtube.com/@${encodeURIComponent(clean)}`, {
-        headers: { "User-Agent": "Mozilla/5.0" },
-      }, 8000);
+      const pageRes = await fetchPublic(
+        `https://www.youtube.com/@${encodeURIComponent(clean)}`,
+        {
+          headers: { "User-Agent": "Mozilla/5.0" },
+        },
+        8000
+      );
       if (!pageRes.ok) {
         await pageRes.body?.cancel?.().catch(() => {});
         return null;
@@ -50,7 +54,11 @@ async function fetchYouTubeLatest(account) {
     }
   }
 
-  const res = await fetchPublic(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, {}, 8000);
+  const res = await fetchPublic(
+    `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`,
+    {},
+    8000
+  );
   if (!res.ok) {
     await res.body?.cancel?.().catch(() => {});
     return null;
@@ -78,9 +86,13 @@ async function fetchYouTubeLatest(account) {
 
 async function fetchRedditLatest(subreddit) {
   const cleanSub = subreddit.replace(/^\/?r\//i, "").trim();
-  const res = await fetchPublic(`https://www.reddit.com/r/${encodeURIComponent(cleanSub)}/new.json?limit=2`, {
-    headers: { "User-Agent": "RedBot/1.0" },
-  }, 8000);
+  const res = await fetchPublic(
+    `https://www.reddit.com/r/${encodeURIComponent(cleanSub)}/new.json?limit=2`,
+    {
+      headers: { "User-Agent": "RedBot/1.0" },
+    },
+    8000
+  );
   if (!res.ok) {
     await res.body?.cancel?.().catch(() => {});
     return null;
@@ -104,9 +116,13 @@ async function fetchRedditLatest(subreddit) {
 
 async function fetchKickLatest(username) {
   const clean = username.trim().toLowerCase();
-  const res = await fetchPublic(`https://kick.com/api/v2/channels/${encodeURIComponent(clean)}`, {
-    headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
-  }, 8000);
+  const res = await fetchPublic(
+    `https://kick.com/api/v2/channels/${encodeURIComponent(clean)}`,
+    {
+      headers: { "User-Agent": "Mozilla/5.0", Accept: "application/json" },
+    },
+    8000
+  );
   if (!res.ok) {
     await res.body?.cancel?.().catch(() => {});
     return null;
@@ -129,9 +145,13 @@ async function fetchKickLatest(username) {
 
 async function fetchTwitchLatest(username) {
   const clean = username.trim().toLowerCase();
-  const res = await fetchPublic(`https://decapi.me/twitch/uptime/${encodeURIComponent(clean)}`, {
-    headers: { "User-Agent": "RedBot/1.0" },
-  }, 8000);
+  const res = await fetchPublic(
+    `https://decapi.me/twitch/uptime/${encodeURIComponent(clean)}`,
+    {
+      headers: { "User-Agent": "RedBot/1.0" },
+    },
+    8000
+  );
   if (!res.ok) {
     await res.body?.cancel?.().catch(() => {});
     return null;
@@ -145,7 +165,9 @@ async function fetchTwitchLatest(username) {
   }
 
   let title = `${clean} está en directo en Twitch`;
-  const titleRes = await fetchPublic(`https://decapi.me/twitch/title/${encodeURIComponent(clean)}`, {}, 5000).catch(() => null);
+  const titleRes = await fetchPublic(`https://decapi.me/twitch/title/${encodeURIComponent(clean)}`, {}, 5000).catch(
+    () => null
+  );
   if (titleRes?.ok) {
     const t = (await readTextLimited(titleRes, 16 * 1024)).trim();
     if (t && !/^(?:an )?error\b|not found|failed/i.test(t)) title = t;
@@ -166,9 +188,13 @@ async function fetchTwitchLatest(username) {
 
 async function fetchTikTokLatest(username) {
   const clean = username.trim().replace(/^@/, "");
-  const res = await fetchPublic(`https://www.tiktok.com/@${encodeURIComponent(clean)}`, {
-    headers: { "User-Agent": "Mozilla/5.0" },
-  }, 8000);
+  const res = await fetchPublic(
+    `https://www.tiktok.com/@${encodeURIComponent(clean)}`,
+    {
+      headers: { "User-Agent": "Mozilla/5.0" },
+    },
+    8000
+  );
   if (!res.ok) {
     await res.body?.cancel?.().catch(() => {});
     return null;
@@ -189,17 +215,24 @@ async function fetchTikTokLatest(username) {
 
 async function fetchLatestForFeed(platform, account) {
   switch (platform) {
-    case "youtube": return fetchYouTubeLatest(account);
-    case "reddit":  return fetchRedditLatest(account);
-    case "kick":    return fetchKickLatest(account);
-    case "twitch":  return fetchTwitchLatest(account);
-    case "tiktok":  return fetchTikTokLatest(account);
-    default:        return null;
+    case "youtube":
+      return fetchYouTubeLatest(account);
+    case "reddit":
+      return fetchRedditLatest(account);
+    case "kick":
+      return fetchKickLatest(account);
+    case "twitch":
+      return fetchTwitchLatest(account);
+    case "tiktok":
+      return fetchTikTokLatest(account);
+    default:
+      return null;
   }
 }
 
 async function dispatchFeedNotification(client, feed, item) {
-  const ch = client.channels?.cache?.get(feed.channelId) ?? await client.channels?.fetch?.(feed.channelId).catch(() => null);
+  const ch =
+    client.channels?.cache?.get(feed.channelId) ?? (await client.channels?.fetch?.(feed.channelId).catch(() => null));
   if (!ch?.isTextBased?.()) return false;
 
   const embed = new EmbedBuilder()
@@ -222,20 +255,20 @@ async function dispatchFeedNotification(client, feed, item) {
 
   const roleMention = feed.mentionRoleId ? `<@&${feed.mentionRoleId}>` : "";
   const baseBody = customMsg || item.url;
-  const fullContent = roleMention && !baseBody.includes(roleMention)
-    ? `${roleMention} ${baseBody}`
-    : baseBody;
+  const fullContent = roleMention && !baseBody.includes(roleMention) ? `${roleMention} ${baseBody}` : baseBody;
   const content = fullContent.slice(0, 2000);
   const allowedMentions = feed.mentionRoleId
     ? { roles: [feed.mentionRoleId] }
-    : (customMsg && /<@&\d+>|@(?:everyone|here)/.test(customMsg)
-        ? { parse: ["roles", "everyone"] }
-        : { parse: [] });
-  const sent = await ch.send({
-    content,
-    embeds: [embed],
-    allowedMentions,
-  }).catch(() => null);
+    : customMsg && /<@&\d+>|@(?:everyone|here)/.test(customMsg)
+      ? { parse: ["roles", "everyone"] }
+      : { parse: [] };
+  const sent = await ch
+    .send({
+      content,
+      embeds: [embed],
+      allowedMentions,
+    })
+    .catch(() => null);
   return Boolean(sent);
 }
 
@@ -243,7 +276,9 @@ async function pollSocialFeeds(client) {
   if (isPollingFeeds || !client?.channels || mongoose.connection.readyState !== 1) return;
   isPollingFeeds = true;
   try {
-    const feeds = await SocialFeed.find().lean().catch(() => []);
+    const feeds = await SocialFeed.find()
+      .lean()
+      .catch(() => []);
     if (!feeds.length) return;
 
     const cycleResults = new Map();
@@ -275,14 +310,20 @@ async function pollSocialFeeds(client) {
 
         if (isStream) {
           if (feed.isLive) continue;
-          await SocialFeed.updateOne({ _id: feed._id }, { $set: { isLive: true, lastItemId: latest.itemId } }).catch(() => {});
+          await SocialFeed.updateOne({ _id: feed._id }, { $set: { isLive: true, lastItemId: latest.itemId } }).catch(
+            () => {}
+          );
           await dispatchFeedNotification(client, feed, latest);
         } else if (latest.itemId !== feed.lastItemId) {
           await SocialFeed.updateOne({ _id: feed._id }, { $set: { lastItemId: latest.itemId } }).catch(() => {});
           await dispatchFeedNotification(client, feed, latest);
         }
       } catch (err) {
-        log.debug("Error consultando feed social", { platform: feed.platform, account: feed.account, err: err?.message });
+        log.debug("Error consultando feed social", {
+          platform: feed.platform,
+          account: feed.account,
+          err: err?.message,
+        });
       }
     }
   } finally {

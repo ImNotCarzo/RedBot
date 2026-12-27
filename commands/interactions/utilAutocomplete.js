@@ -15,7 +15,9 @@ const data = {
       return;
     }
 
-    const query = String(focused.value ?? "").trim().toLowerCase();
+    const query = String(focused.value ?? "")
+      .trim()
+      .toLowerCase();
     const matches = TRANSLATE_LANGUAGES.filter(
       (lang) => !query || lang.name.toLowerCase().includes(query) || lang.value.toLowerCase().includes(query)
     );

@@ -65,7 +65,10 @@ async function handleStickyOnMessage(message) {
 
       let sent = null;
       if (latest.templateName) {
-        const embed = await resolveEmbedTemplate(latest.guildId, latest.templateName, { guild: message.guild, channel: ch });
+        const embed = await resolveEmbedTemplate(latest.guildId, latest.templateName, {
+          guild: message.guild,
+          channel: ch,
+        });
         if (embed) {
           sent = await ch.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => null);
         }
@@ -89,14 +92,20 @@ async function runAutopurgeSweep(client) {
   if (isSweepingAutopurge || !client?.guilds || !isDbReady()) return;
   isSweepingAutopurge = true;
   try {
-    const rules = await AutopurgeRule.find().lean().catch(() => []);
+    const rules = await AutopurgeRule.find()
+      .lean()
+      .catch(() => []);
     if (!rules.length) return;
 
     const now = Date.now();
     const ruleChannelIds = rules.map((r) => r.channelId);
     const stickyChannels = new Set(
-      (await StickyMessage.find({ enabled: true, channelId: { $in: ruleChannelIds } }).select("channelId lastMessageId").lean().catch(() => []))
-        .map((s) => `${s.channelId}:${s.lastMessageId}`)
+      (
+        await StickyMessage.find({ enabled: true, channelId: { $in: ruleChannelIds } })
+          .select("channelId lastMessageId")
+          .lean()
+          .catch(() => [])
+      ).map((s) => `${s.channelId}:${s.lastMessageId}`)
     );
 
     for (const rule of rules) {
@@ -156,7 +165,9 @@ function scheduleTempChannelExpiry(client, guildId, channelId, expiresAt) {
   scheduleLongTimeout(tempChannelTimers, channelId, expMs, async () => {
     try {
       if (isDbReady()) {
-        const still = await TempChannel.findOne({ channelId }).lean().catch(() => null);
+        const still = await TempChannel.findOne({ channelId })
+          .lean()
+          .catch(() => null);
         if (!still) return;
         const dbExpMs = still.expiresAt ? new Date(still.expiresAt).getTime() : NaN;
         if (Number.isFinite(dbExpMs) && dbExpMs > Date.now() + 2000) {
@@ -165,7 +176,8 @@ function scheduleTempChannelExpiry(client, guildId, channelId, expiresAt) {
         }
         await TempChannel.deleteOne({ channelId }).catch(() => {});
       }
-      const ch = client.channels?.cache?.get(channelId) ?? await client.channels?.fetch?.(channelId).catch(() => null);
+      const ch =
+        client.channels?.cache?.get(channelId) ?? (await client.channels?.fetch?.(channelId).catch(() => null));
       if (ch) await ch.delete("Canal temporal expirado").catch(() => {});
     } catch {}
   });
@@ -173,14 +185,24 @@ function scheduleTempChannelExpiry(client, guildId, channelId, expiresAt) {
 
 async function restoreTempChannels(client) {
   if (!isDbReady()) return;
-  const rows = await TempChannel.find({ expiresAt: { $ne: null } }).lean().catch(() => []);
+  const rows = await TempChannel.find({ expiresAt: { $ne: null } })
+    .lean()
+    .catch(() => []);
   for (const r of rows) {
     scheduleTempChannelExpiry(client, r.guildId, r.channelId, r.expiresAt);
   }
   tempChannelsRestored = true;
 }
 
-async function createTimedTempChannel({ client, guild, name, type = ChannelType.GuildText, durationMs, ownerId = null, parentId = null }) {
+async function createTimedTempChannel({
+  client,
+  guild,
+  name,
+  type = ChannelType.GuildText,
+  durationMs,
+  ownerId = null,
+  parentId = null,
+}) {
   if (!isDbReady()) return { error: "db" };
   const count = await TempChannel.countDocuments({ guildId: guild.id }).catch(() => 0);
   if (count >= MAX_TEMP_CHANNELS_PER_GUILD) {
@@ -207,7 +229,9 @@ async function createTimedTempChannel({ client, guild, name, type = ChannelType.
 
 async function applyVoiceLinksForTransition(member, oldChannelId, newChannelId) {
   if (!member?.guild?.id || !isDbReady()) return;
-  const links = await VoiceLink.find({ guildId: member.guild.id }).lean().catch(() => []);
+  const links = await VoiceLink.find({ guildId: member.guild.id })
+    .lean()
+    .catch(() => []);
   if (!links.length) return;
 
   const guild = member.guild;
@@ -220,10 +244,13 @@ async function applyVoiceLinksForTransition(member, oldChannelId, newChannelId) 
 
     if (link.targetType === "text") {
       if (!me?.permissions?.has?.(PermissionFlagsBits.ManageChannels)) continue;
-      const textCh = guild.channels.cache.get(link.targetId) ?? await guild.channels.fetch(link.targetId).catch(() => null);
+      const textCh =
+        guild.channels.cache.get(link.targetId) ?? (await guild.channels.fetch(link.targetId).catch(() => null));
       if (!textCh?.permissionOverwrites) continue;
       if (matchesNew) {
-        await textCh.permissionOverwrites.edit(member.id, { ViewChannel: true, SendMessages: true }, { reason: "Voice-Text Link" }).catch(() => {});
+        await textCh.permissionOverwrites
+          .edit(member.id, { ViewChannel: true, SendMessages: true }, { reason: "Voice-Text Link" })
+          .catch(() => {});
       } else {
         await textCh.permissionOverwrites.delete(member.id, "Voice-Text Unlink").catch(() => {});
       }
@@ -246,7 +273,9 @@ async function handleVoiceHubTransition(oldState, newState) {
   // Limpiar sala de Voice Hub si quedó vacía o si el canal ya fue borrado manualmente
   const leftId = oldState?.channelId;
   if (leftId && leftId !== newState?.channelId) {
-    const tempDoc = await TempChannel.findOne({ channelId: leftId, kind: "voice_hub" }).lean().catch(() => null);
+    const tempDoc = await TempChannel.findOne({ channelId: leftId, kind: "voice_hub" })
+      .lean()
+      .catch(() => null);
     if (tempDoc) {
       const ch = guild.channels.cache.get(leftId);
       if (!ch) {
@@ -270,31 +299,44 @@ async function handleVoiceHubTransition(oldState, newState) {
         { user: newState.member.user, member: newState.member, guild },
         { user: newState.member.user.globalName ?? newState.member.user.username }
       );
-      const roomName = substituteVars(cfgDoc.voiceHubTemplate || "Sala de {user.username}", vars).slice(0, 90) || `Sala-${newState.member.user.username}`;
+      const roomName =
+        substituteVars(cfgDoc.voiceHubTemplate || "Sala de {user.username}", vars).slice(0, 90) ||
+        `Sala-${newState.member.user.username}`;
       const hubChannel = guild.channels.cache.get(joinedId);
       const parentId = cfgDoc.voiceHubCategoryId ?? hubChannel?.parentId ?? undefined;
 
-      const created = await guild.channels.create({
-        name: roomName,
-        type: ChannelType.GuildVoice,
-        parent: parentId,
-        permissionOverwrites: [
-          {
-            id: newState.member.id,
-            allow: [
-              PermissionFlagsBits.ManageChannels,
-              PermissionFlagsBits.MoveMembers,
-              PermissionFlagsBits.Connect,
-              PermissionFlagsBits.SetVoiceChannelStatus,
-            ],
-          },
-        ],
-        reason: `Voice Hub temporal para ${newState.member.user.tag || newState.member.user.username}`,
-      }).catch(() => null);
+      const created = await guild.channels
+        .create({
+          name: roomName,
+          type: ChannelType.GuildVoice,
+          parent: parentId,
+          permissionOverwrites: [
+            {
+              id: newState.member.id,
+              allow: [
+                PermissionFlagsBits.ManageChannels,
+                PermissionFlagsBits.MoveMembers,
+                PermissionFlagsBits.Connect,
+                PermissionFlagsBits.SetVoiceChannelStatus,
+              ],
+            },
+          ],
+          reason: `Voice Hub temporal para ${newState.member.user.tag || newState.member.user.username}`,
+        })
+        .catch(() => null);
 
       if (created) {
-        await TempChannel.create({ guildId: guild.id, channelId: created.id, ownerId: newState.member.id, kind: "voice_hub", expiresAt: null }).catch(() => {});
-        const moved = await newState.setChannel(created).then(() => true).catch(() => false);
+        await TempChannel.create({
+          guildId: guild.id,
+          channelId: created.id,
+          ownerId: newState.member.id,
+          kind: "voice_hub",
+          expiresAt: null,
+        }).catch(() => {});
+        const moved = await newState
+          .setChannel(created)
+          .then(() => true)
+          .catch(() => false);
         if (!moved) {
           await TempChannel.deleteOne({ channelId: created.id }).catch(() => {});
           await created.delete("Usuario desconectado antes de moverlo a la sala temporal").catch(() => {});
@@ -374,7 +416,7 @@ function computeAutoVoiceStatus(voiceChannel) {
   }
 
   if (!counts.size) return null;
-  const sorted = [...counts.values()].sort((a, b) => (b.count - a.count) || (b.priority - a.priority));
+  const sorted = [...counts.values()].sort((a, b) => b.count - a.count || b.priority - a.priority);
   const top = sorted[0];
   let formatted;
   if (top.count > 1) {

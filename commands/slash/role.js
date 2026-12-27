@@ -24,7 +24,13 @@ const {
   formatRoleColorInfo,
   fetchComputedChannelPermissions,
 } = require("../../src/runtime");
-const { THIRD_PARTY_MESSAGE, buildImageCard, buildListCard, createStandardListPaginator, slicePage } = require("../../src/shared/ui");
+const {
+  THIRD_PARTY_MESSAGE,
+  buildImageCard,
+  buildListCard,
+  createStandardListPaginator,
+  slicePage,
+} = require("../../src/shared/ui");
 const { checkTargetChannelAccess, fetchBotMember, isValidMenuEmoji } = require("../../src/shared/utils");
 const { roleHierarchyCheck } = require("../../src/shared/permissions");
 const { JoinRole, ReactionRolePanel, TempRole, VoiceLink } = require("../../src/database");
@@ -122,9 +128,9 @@ async function executeBulkRole({
         color,
       });
       card._i18nLang = getCurrentLang();
-      card.addSpacer("small").addButtonsRow([
-        { customId: `bulkrole_cancel:${guild.id}:${role.id}`, label: "Cancelar", style: "danger" },
-      ]);
+      card
+        .addSpacer("small")
+        .addButtonsRow([{ customId: `bulkrole_cancel:${guild.id}:${role.id}`, label: "Cancelar", style: "danger" }]);
       return card;
     };
 
@@ -236,10 +242,7 @@ function buildRoleColorCard(role, { controls = null } = {}) {
   ].filter(Boolean);
 
   const builder = new ComponentsV2Builder({ color: info.primary || DARK }).addSection(
-    [
-      V2Text.heading(role.name, 3, 100),
-      V2Text.fields(fields),
-    ],
+    [V2Text.heading(role.name, 3, 100), V2Text.fields(fields)],
     { thumbnail: roleIconUrl(role, 1024), fallbackToText: true }
   );
 
@@ -249,13 +252,12 @@ function buildRoleColorCard(role, { controls = null } = {}) {
 
 function buildRoleColorModal(modalId, role, supportsEnhanced) {
   const info = formatRoleColorInfo(role);
-  const modal = new V2ModalBuilder({ customId: modalId, title: "Editar color del rol" })
-    .addColorPicker({
-      label: "Color primario",
-      customId: "primario",
-      required: false,
-      ...(info.primaryHex ? { defaultColor: info.primaryHex } : {}),
-    });
+  const modal = new V2ModalBuilder({ customId: modalId, title: "Editar color del rol" }).addColorPicker({
+    label: "Color primario",
+    customId: "primario",
+    required: false,
+    ...(info.primaryHex ? { defaultColor: info.primaryHex } : {}),
+  });
 
   if (supportsEnhanced) {
     modal
@@ -294,8 +296,7 @@ function buildRoleColorModal(modalId, role, supportsEnhanced) {
 async function canEditRoleColor(ctx, role) {
   if (!ctx.guild || !role) return false;
   const userOk =
-    ctx.member?.id === ctx.guild.ownerId ||
-    Boolean(ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageRoles));
+    ctx.member?.id === ctx.guild.ownerId || Boolean(ctx.member?.permissions?.has?.(PermissionFlagsBits.ManageRoles));
   if (!userOk) return false;
   const me = await fetchBotMember(ctx.guild);
   if (!me?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) return false;
@@ -303,9 +304,7 @@ async function canEditRoleColor(ctx, role) {
 }
 
 async function applyRoleColorModalSubmit({ submitted, guild, member, role, modTag }) {
-  const userOk =
-    member?.id === guild.ownerId ||
-    Boolean(member?.permissions?.has?.(PermissionFlagsBits.ManageRoles));
+  const userOk = member?.id === guild.ownerId || Boolean(member?.permissions?.has?.(PermissionFlagsBits.ManageRoles));
   if (!userOk) {
     return { error: "Necesitas el permiso **Administrar roles** (`ManageRoles`) para editar colores de rol" };
   }
@@ -325,7 +324,9 @@ async function applyRoleColorModalSubmit({ submitted, guild, member, role, modTa
     colorsPayload = { primaryColor: 0 };
   } else if (styleMode === "holographic") {
     if (!supportsEnhanced) {
-      return { error: "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos." };
+      return {
+        error: "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos.",
+      };
     }
     colorsPayload = {
       primaryColor: Constants.HolographicStyle.Primary,
@@ -334,10 +335,14 @@ async function applyRoleColorModalSubmit({ submitted, guild, member, role, modTa
     };
   } else if (styleMode === "gradient") {
     if (!supportsEnhanced) {
-      return { error: "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos." };
+      return {
+        error: "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos.",
+      };
     }
-    const primaryInt = typeof fields.primario === "number" ? fields.primario : (role.colors?.primaryColor ?? role.color ?? null);
-    const secondaryInt = typeof fields.secundario === "number" ? fields.secundario : (role.colors?.secondaryColor ?? null);
+    const primaryInt =
+      typeof fields.primario === "number" ? fields.primario : (role.colors?.primaryColor ?? role.color ?? null);
+    const secondaryInt =
+      typeof fields.secundario === "number" ? fields.secundario : (role.colors?.secondaryColor ?? null);
     if (!primaryInt || primaryInt <= 0) {
       return { error: "Selecciona un color en el selector para aplicarlo." };
     }
@@ -496,17 +501,15 @@ function createRoleToggleCommand({ name, description, prop, setter, label, logTi
 function createTargetBulkRoleCommand({ name, description, isBots, targetNoun, title }) {
   return {
     data: new CommandBuilder({ name, description, guildOnly: true }),
-    params: new ParamsBuilder()
-      .addRole({ name: "rol", description: "Rol a gestionar", required: true })
-      .addString({
-        name: "accion",
-        description: "Acción a ejecutar (añadir o remover)",
-        required: true,
-        choices: [
-          { name: "Añadir", value: "add" },
-          { name: "Quitar", value: "remove" },
-        ],
-      }),
+    params: new ParamsBuilder().addRole({ name: "rol", description: "Rol a gestionar", required: true }).addString({
+      name: "accion",
+      description: "Acción a ejecutar (añadir o remover)",
+      required: true,
+      choices: [
+        { name: "Añadir", value: "add" },
+        { name: "Quitar", value: "remove" },
+      ],
+    }),
     plugins: ADMIN_ROLE_PLUGINS,
     async code(ctx) {
       await ctx.defer();
@@ -520,7 +523,8 @@ function createTargetBulkRoleCommand({ name, description, isBots, targetNoun, ti
         ctx,
         role,
         action: isAdd ? "add" : "remove",
-        filterMember: (m) => (isBots ? m.user.bot : !m.user.bot) && (isAdd ? !m.roles.cache.has(role.id) : m.roles.cache.has(role.id)),
+        filterMember: (m) =>
+          (isBots ? m.user.bot : !m.user.bot) && (isAdd ? !m.roles.cache.has(role.id) : m.roles.cache.has(role.id)),
         emptyMessage: `No hay ${targetNoun} a los que ${isAdd ? "añadir" : "quitar"} el rol ${role}`,
         actionWord: isAdd ? "Añadiendo" : "Quitando",
         pastWord: isAdd ? "Añadidos" : "Quitados",
@@ -581,46 +585,61 @@ const data = {
           const activeRole = state.role || role;
           let builder;
           if (state.tab === "color") {
-            const colorControls = !isEnded && canEditColor
-              ? [{ customId: view.id("editcolor"), label: "Cambiar color", style: "danger" }]
-              : null;
+            const colorControls =
+              !isEnded && canEditColor
+                ? [{ customId: view.id("editcolor"), label: "Cambiar color", style: "danger" }]
+                : null;
             builder = buildRoleColorCard(activeRole, { controls: colorControls });
           } else if (state.tab === "icon") {
             builder = buildRoleIconCard(activeRole);
           } else if (state.tab === "permissions" || state.tab === "users") {
             const items = state.tab === "permissions" ? perms : (cachedUsers ?? []);
             const sliced = slicePage(items, state.pageIndex, PAGE_SIZE);
-            const controls = !isEnded && sliced.totalPages > 1
-              ? [
-                  { label: "◀", customId: view.id("page", "prev"), style: "secondary", disabled: sliced.pageIndex <= 0 },
-                  { label: "▶", customId: view.id("page", "next"), style: "secondary", disabled: sliced.pageIndex >= sliced.totalPages - 1 },
-                ]
-              : null;
+            const controls =
+              !isEnded && sliced.totalPages > 1
+                ? [
+                    {
+                      label: "◀",
+                      customId: view.id("page", "prev"),
+                      style: "secondary",
+                      disabled: sliced.pageIndex <= 0,
+                    },
+                    {
+                      label: "▶",
+                      customId: view.id("page", "next"),
+                      style: "secondary",
+                      disabled: sliced.pageIndex >= sliced.totalPages - 1,
+                    },
+                  ]
+                : null;
 
-            builder = state.tab === "permissions"
-              ? buildRoleListCard({
-                  role: activeRole,
-                  title: `Permisos de ${activeRole.name}`,
-                  lines: sliced.items,
-                  pageIndex: sliced.pageIndex,
-                  totalPages: sliced.totalPages,
-                  controls,
-                })
-              : buildRoleListCard({
-                  role: activeRole,
-                  title: `Usuarios con ${activeRole.name} (${sliced.pageIndex + 1}/${sliced.totalPages})`,
-                  lines: sliced.items,
-                  pageIndex: sliced.pageIndex,
-                  totalPages: sliced.totalPages,
-                  footer: `${items.length} usuarios en total`,
-                  controls,
-                });
+            builder =
+              state.tab === "permissions"
+                ? buildRoleListCard({
+                    role: activeRole,
+                    title: `Permisos de ${activeRole.name}`,
+                    lines: sliced.items,
+                    pageIndex: sliced.pageIndex,
+                    totalPages: sliced.totalPages,
+                    controls,
+                  })
+                : buildRoleListCard({
+                    role: activeRole,
+                    title: `Usuarios con ${activeRole.name} (${sliced.pageIndex + 1}/${sliced.totalPages})`,
+                    lines: sliced.items,
+                    pageIndex: sliced.pageIndex,
+                    totalPages: sliced.totalPages,
+                    footer: `${items.length} usuarios en total`,
+                    controls,
+                  });
           } else {
             builder = buildRoleInfoCard(activeRole, roleMemberCount);
             if (!isEnded && canEditColor) {
-              builder.addSpacer("small").addButtonsRow([
-                { customId: view.id("editrole"), label: "Editar rol", style: "secondary" },
-              ], { autoWrap: true });
+              builder
+                .addSpacer("small")
+                .addButtonsRow([{ customId: view.id("editrole"), label: "Editar rol", style: "secondary" }], {
+                  autoWrap: true,
+                });
             }
           }
 
@@ -649,11 +668,15 @@ const data = {
               const activeRole = state.role || role;
 
               if (selected === "icon" && !activeRole.icon) {
-                await interaction.reply({ content: "Este rol no tiene icono", flags: MessageFlags.Ephemeral }).catch(() => {});
+                await interaction
+                  .reply({ content: "Este rol no tiene icono", flags: MessageFlags.Ephemeral })
+                  .catch(() => {});
                 return false;
               }
               if (selected === "color" && !formatRoleColorInfo(activeRole).hasColor && !canEditColor) {
-                await interaction.reply({ content: "Sin color asignado", flags: MessageFlags.Ephemeral }).catch(() => {});
+                await interaction
+                  .reply({ content: "Sin color asignado", flags: MessageFlags.Ephemeral })
+                  .catch(() => {});
                 return false;
               }
               if (selected === "permissions" && !perms.length) {
@@ -663,7 +686,9 @@ const data = {
               if (selected === "users") {
                 const users = await loadUsers();
                 if (!users.length) {
-                  await interaction.reply({ content: "Nadie tiene este rol todavía.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "Nadie tiene este rol todavía.", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                   return false;
                 }
               }
@@ -672,7 +697,9 @@ const data = {
             },
             editrole: async ({ interaction, state, view: activeView }) => {
               if (!canEditColor || interaction.user.id !== authorId) {
-                await interaction.reply({ content: THIRD_PARTY_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => {});
+                await interaction
+                  .reply({ content: THIRD_PARTY_MESSAGE, flags: MessageFlags.Ephemeral })
+                  .catch(() => {});
                 return false;
               }
               const activeRole = state.role || role;
@@ -718,15 +745,25 @@ const data = {
               if (!submitted) return false;
 
               try {
-                const hierr = roleHierarchyCheck({ guild: ctx.guild, member: submitted.member ?? ctx.member, me: await fetchBotMember(ctx.guild) }, activeRole);
+                const hierr = roleHierarchyCheck(
+                  { guild: ctx.guild, member: submitted.member ?? ctx.member, me: await fetchBotMember(ctx.guild) },
+                  activeRole
+                );
                 if (hierr) {
                   await submitted.reply({ content: hierr, flags: MessageFlags.Ephemeral }).catch(() => {});
                   return false;
                 }
                 const fields = V2ModalBuilder.extractFields(submitted);
-                const nextName = String(fields.nombre ?? "").trim().slice(0, 100);
+                const nextName = String(fields.nombre ?? "")
+                  .trim()
+                  .slice(0, 100);
                 if (!nextName) {
-                  await submitted.reply({ content: isEn ? "Invalid role name." : "Nombre de rol inválido.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await submitted
+                    .reply({
+                      content: isEn ? "Invalid role name." : "Nombre de rol inválido.",
+                      flags: MessageFlags.Ephemeral,
+                    })
+                    .catch(() => {});
                   return false;
                 }
                 const editPayload = {
@@ -755,13 +792,20 @@ const data = {
                 }
               } catch (err) {
                 log.error("Error en modal editar rol (info)", { err: err?.message ?? String(err) });
-                await submitted.reply({ content: isEn ? "Could not update the role." : "No se pudo actualizar el rol.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                await submitted
+                  .reply({
+                    content: isEn ? "Could not update the role." : "No se pudo actualizar el rol.",
+                    flags: MessageFlags.Ephemeral,
+                  })
+                  .catch(() => {});
               }
               return false;
             },
             editcolor: async ({ interaction, state, view: activeView }) => {
               if (!canEditColor || interaction.user.id !== authorId) {
-                await interaction.reply({ content: THIRD_PARTY_MESSAGE, flags: MessageFlags.Ephemeral }).catch(() => {});
+                await interaction
+                  .reply({ content: THIRD_PARTY_MESSAGE, flags: MessageFlags.Ephemeral })
+                  .catch(() => {});
                 return false;
               }
               const activeRole = state.role || role;
@@ -795,7 +839,9 @@ const data = {
                 }
               } catch (err) {
                 log.error("Error en modal role color (info)", { err: err?.message ?? String(err) });
-                await submitted.reply({ content: "No se pudo actualizar el color del rol", flags: MessageFlags.Ephemeral }).catch(() => {});
+                await submitted
+                  .reply({ content: "No se pudo actualizar el color del rol", flags: MessageFlags.Ephemeral })
+                  .catch(() => {});
               }
               return false;
             },
@@ -828,11 +874,22 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "color", description: "Consulta o edita el color (sólido, degradado o holográfico) de un rol" }),
+      data: new CommandBuilder({
+        name: "color",
+        description: "Consulta o edita el color (sólido, degradado o holográfico) de un rol",
+      }),
       params: new ParamsBuilder()
         .addRole({ name: "rol", description: "Rol a consultar o editar", required: true })
-        .addString({ name: "primario", description: "Nuevo color hex primario para editar el rol (ej: #ff383d)", required: false })
-        .addString({ name: "secundario", description: "Color hex secundario para estilo degradado (opcional)", required: false })
+        .addString({
+          name: "primario",
+          description: "Nuevo color hex primario para editar el rol (ej: #ff383d)",
+          required: false,
+        })
+        .addString({
+          name: "secundario",
+          description: "Color hex secundario para estilo degradado (opcional)",
+          required: false,
+        })
         .addString({
           name: "holografico",
           description: "Aplicar estilo holográfico oficial de Discord",
@@ -871,7 +928,9 @@ const data = {
             state: { role },
             render: ({ state, view, isEnded }) =>
               buildRoleColorCard(state.role, {
-                controls: isEnded ? null : [{ customId: view.id("editcolor"), label: "Cambiar color", style: "danger" }],
+                controls: isEnded
+                  ? null
+                  : [{ customId: view.id("editcolor"), label: "Cambiar color", style: "danger" }],
               }),
             renderStatic: ({ state }) => buildRoleColorCard(state.role),
             actions: {
@@ -906,7 +965,9 @@ const data = {
                   }
                 } catch (err) {
                   log.error("Error en modal role color", { err: err?.message ?? String(err) });
-                  await submitted.reply({ content: "No se pudo actualizar el color del rol", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await submitted
+                    .reply({ content: "No se pudo actualizar el color del rol", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                 }
                 return false;
               },
@@ -920,7 +981,9 @@ const data = {
         }
         const me = await fetchBotMember(ctx.guild);
         if (!me?.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {
-          return ctx.ephemeral("Necesito el permiso **Administrar roles** (`ManageRoles`) para editar el color del rol");
+          return ctx.ephemeral(
+            "Necesito el permiso **Administrar roles** (`ManageRoles`) para editar el color del rol"
+          );
         }
 
         const hierr = roleHierarchyCheck(ctx, role);
@@ -928,7 +991,9 @@ const data = {
 
         const wantsEnhanced = isHolo || Boolean(rawSecondary);
         if (wantsEnhanced && !ctx.guild.features?.includes?.(GuildFeature.EnhancedRoleColors)) {
-          return ctx.ephemeral("Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos.");
+          return ctx.ephemeral(
+            "Este servidor no tiene activado **Enhanced Role Styles** para colores degradados u holográficos."
+          );
         }
 
         let colorsPayload;
@@ -939,13 +1004,17 @@ const data = {
             tertiaryColor: Constants.HolographicStyle.Tertiary,
           };
         } else {
-          const primaryInt = rawPrimary ? parseHexColorInt(rawPrimary) : (role.colors?.primaryColor ?? role.color ?? null);
+          const primaryInt = rawPrimary
+            ? parseHexColorInt(rawPrimary)
+            : (role.colors?.primaryColor ?? role.color ?? null);
           if (primaryInt === null || !Number.isFinite(primaryInt)) {
             return ctx.ephemeral("Color hex primario inválido. Usa el formato `#ff383d`.");
           }
           if (rawSecondary) {
             if (!primaryInt || primaryInt <= 0) {
-              return ctx.ephemeral("Indica también un color hex `primario` válido (ej: `#ff383d`) para crear el degradado.");
+              return ctx.ephemeral(
+                "Indica también un color hex `primario` válido (ej: `#ff383d`) para crear el degradado."
+              );
             }
             const secondaryInt = parseHexColorInt(rawSecondary);
             if (secondaryInt === null) {
@@ -1033,7 +1102,9 @@ const data = {
         if (!ctx.guild) return noGuildReply(ctx);
 
         const role = ctx.get("rol");
-        const newName = String(ctx.get("nombre") ?? "").trim().slice(0, 100);
+        const newName = String(ctx.get("nombre") ?? "")
+          .trim()
+          .slice(0, 100);
         if (!newName) return ctx.ephemeral("Indica un nombre válido para el rol");
         const modTag = ctx.user?.tag;
 
@@ -1101,17 +1172,15 @@ const data = {
         description: "Asigna un rol a todos los miembros del servidor",
         guildOnly: true,
       }),
-      params: new ParamsBuilder()
-        .addRole({ name: "rol", description: "Rol a asignar", required: true })
-        .addString({
-          name: "incluir_bots",
-          description: "Incluir bots (opcional)",
-          required: false,
-          choices: [
-            { name: "Sí", value: "true" },
-            { name: "No", value: "false" },
-          ],
-        }),
+      params: new ParamsBuilder().addRole({ name: "rol", description: "Rol a asignar", required: true }).addString({
+        name: "incluir_bots",
+        description: "Incluir bots (opcional)",
+        required: false,
+        choices: [
+          { name: "Sí", value: "true" },
+          { name: "No", value: "false" },
+        ],
+      }),
       plugins: ADMIN_ROLE_PLUGINS,
 
       async code(ctx) {
@@ -1141,17 +1210,15 @@ const data = {
         description: "Remueve un rol de todos los miembros que lo tengan",
         guildOnly: true,
       }),
-      params: new ParamsBuilder()
-        .addRole({ name: "rol", description: "Rol a remover", required: true })
-        .addString({
-          name: "incluir_bots",
-          description: "Incluir bots (por defecto no)",
-          required: false,
-          choices: [
-            { name: "Sí", value: "true" },
-            { name: "No", value: "false" },
-          ],
-        }),
+      params: new ParamsBuilder().addRole({ name: "rol", description: "Rol a remover", required: true }).addString({
+        name: "incluir_bots",
+        description: "Incluir bots (por defecto no)",
+        required: false,
+        choices: [
+          { name: "Sí", value: "true" },
+          { name: "No", value: "false" },
+        ],
+      }),
       plugins: ADMIN_ROLE_PLUGINS,
 
       async code(ctx) {
@@ -1244,11 +1311,7 @@ const data = {
         const hierr = roleHierarchyCheck(ctx, role);
         if (hierr) return ctx.ephemeral(hierr);
 
-        await JoinRole.findOneAndUpdate(
-          { guildId: ctx.guild.id },
-          { roleId: role.id, ignoreBots },
-          { upsert: true }
-        );
+        await JoinRole.findOneAndUpdate({ guildId: ctx.guild.id }, { roleId: role.id, ignoreBots }, { upsert: true });
 
         await ctx.send(
           buildActionCard({
@@ -1400,17 +1463,24 @@ const data = {
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
         const action = ctx.get("accion");
-        const panelId = String(ctx.get("panel_id") ?? "").trim().toLowerCase().slice(0, 32);
+        const panelId = String(ctx.get("panel_id") ?? "")
+          .trim()
+          .toLowerCase()
+          .slice(0, 32);
 
         if (action === "list") {
           const panels = await ReactionRolePanel.find({ guildId: ctx.guild.id }).lean();
           if (!panels.length) return ctx.ephemeral("No hay paneles de roles por reacción creados");
           const totalRoles = panels.reduce((acc, p) => acc + (p.entries?.length ?? 0), 0);
-          return ctx.send(ComponentsV2Builder.card({
-            title: `Paneles de roles (${panels.length}/${MAX_PANELS_PER_GUILD} · ${totalRoles}/${MAX_ROLES_PER_GUILD} roles)`,
-            description: panels.map((p) => `• \`${p.panelId}\` (**${p.mode}**) — ${p.entries?.length ?? 0} roles`).join("\n"),
-            color: RED,
-          }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: `Paneles de roles (${panels.length}/${MAX_PANELS_PER_GUILD} · ${totalRoles}/${MAX_ROLES_PER_GUILD} roles)`,
+              description: panels
+                .map((p) => `• \`${p.panelId}\` (**${p.mode}**) — ${p.entries?.length ?? 0} roles`)
+                .join("\n"),
+              color: RED,
+            })
+          );
         }
 
         if (!panelId) return ctx.ephemeral("Debes indicar `panel_id`");
@@ -1418,14 +1488,17 @@ const data = {
         if (action === "delete") {
           const res = await ReactionRolePanel.deleteOne({ guildId: ctx.guild.id, panelId });
           if (!res.deletedCount) return ctx.ephemeral("No encontré ese panel");
-          return ctx.send(ComponentsV2Builder.card({ title: "Panel eliminado", description: `Se borró \`${panelId}\`.`, color: RED }));
+          return ctx.send(
+            ComponentsV2Builder.card({ title: "Panel eliminado", description: `Se borró \`${panelId}\`.`, color: RED })
+          );
         }
 
         if (action === "create") {
           const existingPanel = await ReactionRolePanel.findOne({ guildId: ctx.guild.id, panelId }).lean();
           if (!existingPanel) {
             const count = await ReactionRolePanel.countDocuments({ guildId: ctx.guild.id });
-            if (count >= MAX_PANELS_PER_GUILD) return ctx.ephemeral(`Alcanzaste el límite de ${MAX_PANELS_PER_GUILD} paneles`);
+            if (count >= MAX_PANELS_PER_GUILD)
+              return ctx.ephemeral(`Alcanzaste el límite de ${MAX_PANELS_PER_GUILD} paneles`);
           }
           const mode = ctx.get("modo") || "normal";
           const durationMs = mode === "temp" ? parseDuration(ctx.get("duracion") || "1h") : null;
@@ -1486,7 +1559,11 @@ const data = {
               const parsed = parseBulkReactionRolesText(bulkLines, ctx.guild);
               skippedCount += parsed.invalidLines.length;
               for (const item of parsed.entries) {
-                if (panel.entries.length >= 25 || totalRoles >= MAX_ROLES_PER_GUILD || roleHierarchyCheck(ctx, item.role)) {
+                if (
+                  panel.entries.length >= 25 ||
+                  totalRoles >= MAX_ROLES_PER_GUILD ||
+                  roleHierarchyCheck(ctx, item.role)
+                ) {
                   skippedCount += 1;
                   continue;
                 }
@@ -1512,28 +1589,36 @@ const data = {
             await ctx.defer({ ephemeral: true });
             try {
               const { strippedEmojis } = await publishReactionRolePanel(panel, targetCh);
-              return ctx.send(ComponentsV2Builder.card({
-                title: "Panel creado y publicado",
-                description:
-                  `Panel \`${panelId}\` (**${mode}**) publicado en ${targetCh} con **${panel.entries.length}** rol(es)` +
-                  `${skippedCount ? ` (${skippedCount} omitidos)` : ""}.` +
-                  `${strippedEmojis ? " Se omitieron emojis incompatibles en botones." : ""}`,
-                color: GREEN,
-              }));
+              return ctx.send(
+                ComponentsV2Builder.card({
+                  title: "Panel creado y publicado",
+                  description:
+                    `Panel \`${panelId}\` (**${mode}**) publicado en ${targetCh} con **${panel.entries.length}** rol(es)` +
+                    `${skippedCount ? ` (${skippedCount} omitidos)` : ""}.` +
+                    `${strippedEmojis ? " Se omitieron emojis incompatibles en botones." : ""}`,
+                  color: GREEN,
+                })
+              );
             } catch (err) {
-              log.warn("Error publicando panel en create rápido", { guildId: ctx.guild.id, panelId, err: err?.message });
+              log.warn("Error publicando panel en create rápido", {
+                guildId: ctx.guild.id,
+                panelId,
+                err: err?.message,
+              });
               return ctx.ephemeral("No pude publicar el panel en ese canal (revisa mis permisos).");
             }
           }
 
-          const notice = addedCount > 0
-            ? `Se añadieron ${addedCount} rol(es)${skippedCount ? ` (${skippedCount} omitidos)` : ""}.`
-            : null;
+          const notice =
+            addedCount > 0
+              ? `Se añadieron ${addedCount} rol(es)${skippedCount ? ` (${skippedCount} omitidos)` : ""}.`
+              : null;
           return sendReactionRoleBuilderView(ctx, panel, { notice });
         }
 
         const panel = await ReactionRolePanel.findOne({ guildId: ctx.guild.id, panelId });
-        if (!panel) return ctx.ephemeral("Ese panel no existe todavía. Créalo primero con `/role reaction accion:create`.");
+        if (!panel)
+          return ctx.ephemeral("Ese panel no existe todavía. Créalo primero con `/role reaction accion:create`.");
 
         if (action === "add") {
           const bulkLines = ctx.get("_bulkLines");
@@ -1545,7 +1630,11 @@ const data = {
             let addedCount = 0;
             let skippedCount = parsed.invalidLines.length;
             for (const item of parsed.entries) {
-              if (panel.entries.length >= 25 || totalRoles >= MAX_ROLES_PER_GUILD || roleHierarchyCheck(ctx, item.role)) {
+              if (
+                panel.entries.length >= 25 ||
+                totalRoles >= MAX_ROLES_PER_GUILD ||
+                roleHierarchyCheck(ctx, item.role)
+              ) {
                 skippedCount += 1;
                 continue;
               }
@@ -1573,11 +1662,13 @@ const data = {
                 await publishReactionRolePanel(panel, targetCh).catch(() => {});
               }
             }
-            return ctx.send(ComponentsV2Builder.card({
-              title: "Roles añadidos al panel",
-              description: `Se añadieron **${addedCount}** rol(es) a \`${panelId}\` (${panel.entries.length}/25)${skippedCount ? ` · ${skippedCount} omitidos` : ""}.`,
-              color: GREEN,
-            }));
+            return ctx.send(
+              ComponentsV2Builder.card({
+                title: "Roles añadidos al panel",
+                description: `Se añadieron **${addedCount}** rol(es) a \`${panelId}\` (${panel.entries.length}/25)${skippedCount ? ` · ${skippedCount} omitidos` : ""}.`,
+                color: GREEN,
+              })
+            );
           }
 
           const role = ctx.get("rol");
@@ -1608,11 +1699,13 @@ const data = {
             roleId: role.id,
           });
           await panel.save();
-          return ctx.send(ComponentsV2Builder.card({
-            title: "Rol añadido al panel",
-            description: `${role} añadido a \`${panelId}\` (${panel.entries.length}/25). Usa \`accion:send\` para publicarlo.`,
-            color: GREEN,
-          }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Rol añadido al panel",
+              description: `${role} añadido a \`${panelId}\` (${panel.entries.length}/25). Usa \`accion:send\` para publicarlo.`,
+              color: GREEN,
+            })
+          );
         }
 
         if (action === "remove") {
@@ -1620,7 +1713,13 @@ const data = {
           if (!role) return ctx.ephemeral("Indica el rol a quitar");
           panel.entries = panel.entries.filter((e) => e.roleId !== role.id);
           await panel.save();
-          return ctx.send(ComponentsV2Builder.card({ title: "Rol quitado del panel", description: `Se quitó ${role} de \`${panelId}\`.`, color: RED }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Rol quitado del panel",
+              description: `Se quitó ${role} de \`${panelId}\`.`,
+              color: RED,
+            })
+          );
         }
 
         if (action === "send") {
@@ -1638,9 +1737,9 @@ const data = {
           const isEn = getCurrentLang() === "en";
           return ctx.ephemeral(
             strippedEmojis
-              ? (isEn
-                  ? `Panel \`${panelId}\` published in ${targetCh} (incompatible button emojis omitted).`
-                  : `Panel \`${panelId}\` publicado en ${targetCh} (sin emojis incompatibles en los botones).`)
+              ? isEn
+                ? `Panel \`${panelId}\` published in ${targetCh} (incompatible button emojis omitted).`
+                : `Panel \`${panelId}\` publicado en ${targetCh} (sin emojis incompatibles en los botones).`
               : `Panel \`${panelId}\` publicado en ${targetCh}`
           );
         }
@@ -1656,10 +1755,18 @@ const data = {
           name: "accion",
           description: "Acción",
           required: true,
-          choices: [{ name: "Vincular", value: "add" }, { name: "Desvincular", value: "remove" }, { name: "Listar", value: "list" }],
+          choices: [
+            { name: "Vincular", value: "add" },
+            { name: "Desvincular", value: "remove" },
+            { name: "Listar", value: "list" },
+          ],
         })
         .addRole({ name: "rol", description: "Rol a otorgar en voz", required: false })
-        .addChannel({ name: "canal_voz", description: "Canal de voz específico (omitir para cualquiera)", required: false }),
+        .addChannel({
+          name: "canal_voz",
+          description: "Canal de voz específico (omitir para cualquiera)",
+          required: false,
+        }),
       plugins: MANAGE_ROLES_PLUGINS,
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -1671,11 +1778,18 @@ const data = {
         if (action === "list") {
           const list = await VoiceLink.find({ guildId: ctx.guild.id, targetType: "role" }).lean();
           if (!list.length) return ctx.ephemeral("No hay vínculos voz-rol configurados");
-          return ctx.send(ComponentsV2Builder.card({
-            title: "Voice-Role Links",
-            description: list.map((l) => `• ${l.voiceChannelId === "any" ? "`Cualquier canal de voz`" : `<#${l.voiceChannelId}>`} → <@&${l.targetId}>`).join("\n"),
-            color: RED,
-          }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Voice-Role Links",
+              description: list
+                .map(
+                  (l) =>
+                    `• ${l.voiceChannelId === "any" ? "`Cualquier canal de voz`" : `<#${l.voiceChannelId}>`} → <@&${l.targetId}>`
+                )
+                .join("\n"),
+              color: RED,
+            })
+          );
         }
 
         const role = ctx.get("rol");
@@ -1688,7 +1802,13 @@ const data = {
 
         if (action === "remove") {
           await VoiceLink.deleteOne({ guildId: ctx.guild.id, voiceChannelId, targetType: "role", targetId: role.id });
-          return ctx.send(ComponentsV2Builder.card({ title: "Vínculo eliminado", description: `Se quitó el vínculo de voz para ${role}.`, color: RED }));
+          return ctx.send(
+            ComponentsV2Builder.card({
+              title: "Vínculo eliminado",
+              description: `Se quitó el vínculo de voz para ${role}.`,
+              color: RED,
+            })
+          );
         }
 
         await VoiceLink.findOneAndUpdate(
@@ -1696,11 +1816,13 @@ const data = {
           { $setOnInsert: { guildId: ctx.guild.id } },
           { upsert: true, returnDocument: "after" }
         );
-        await ctx.send(ComponentsV2Builder.card({
-          title: "Voice-Role Link activado",
-          description: `Quien entre a ${vch ? vch : "**cualquier canal de voz**"} recibirá ${role} temporalmente.`,
-          color: GREEN,
-        }));
+        await ctx.send(
+          ComponentsV2Builder.card({
+            title: "Voice-Role Link activado",
+            description: `Quien entre a ${vch ? vch : "**cualquier canal de voz**"} recibirá ${role} temporalmente.`,
+            color: GREEN,
+          })
+        );
       },
     })
     .addCommand({
@@ -1728,7 +1850,7 @@ const data = {
         const member = ctx.get("usuario");
         const role = ctx.get("rol");
         const durRaw = ctx.get("duracion");
-        const action = ctx.get("accion") || ((!member && !role && !durRaw) ? "list" : "assign");
+        const action = ctx.get("accion") || (!member && !role && !durRaw ? "list" : "assign");
 
         if (action === "list") {
           const filter = { guildId: ctx.guild.id, ...(member?.id ? { userId: member.id } : {}) };
@@ -1763,15 +1885,17 @@ const data = {
               { name: "Moderador", value: ctx.user?.tag ?? "N/A", inline: true },
             ],
           }).catch(() => {});
-          return ctx.send(buildActionCard({
-            title: "Rol temporal revocado",
-            fields: [
-              ["Usuario", `${member}`],
-              ["Rol", `${role}`],
-            ],
-            moderator: ctx.user.tag,
-            color: RED,
-          }));
+          return ctx.send(
+            buildActionCard({
+              title: "Rol temporal revocado",
+              fields: [
+                ["Usuario", `${member}`],
+                ["Rol", `${role}`],
+              ],
+              moderator: ctx.user.tag,
+              color: RED,
+            })
+          );
         }
 
         if (!member?.roles?.cache || !role || !durRaw) {
@@ -1793,16 +1917,18 @@ const data = {
           source: ctx.user.tag,
         });
         const ts = Math.floor(expiresAt.getTime() / 1000);
-        await ctx.send(buildActionCard({
-          title: "Rol temporal asignado",
-          fields: [
-            ["Usuario", `${member}`],
-            ["Rol", `${role}`],
-            ["Expira", `<t:${ts}:R> (${formatDuration(ms)})`],
-          ],
-          moderator: ctx.user.tag,
-          color: GREEN,
-        }));
+        await ctx.send(
+          buildActionCard({
+            title: "Rol temporal asignado",
+            fields: [
+              ["Usuario", `${member}`],
+              ["Rol", `${role}`],
+              ["Expira", `<t:${ts}:R> (${formatDuration(ms)})`],
+            ],
+            moderator: ctx.user.tag,
+            color: GREEN,
+          })
+        );
       },
     }),
 };

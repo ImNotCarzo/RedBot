@@ -66,15 +66,14 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
       .filter((r) => r.id !== guild.id && !r.managed)
       .sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
       .map((r) => ({ id: r.id, name: r.name, color: r.hexColor ?? "#99aab5" }));
-    const emojis = [...(guild.emojis?.cache?.values?.() ?? [])]
-      .slice(0, 100)
-      .map((e) => ({
-        id: e.id,
-        name: e.name,
-        animated: Boolean(e.animated),
-        identifier: `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`,
-        url: e.imageURL?.({ size: 64 }) ?? `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=64`,
-      }));
+    const emojis = [...(guild.emojis?.cache?.values?.() ?? [])].slice(0, 100).map((e) => ({
+      id: e.id,
+      name: e.name,
+      animated: Boolean(e.animated),
+      identifier: `<${e.animated ? "a" : ""}:${e.name}:${e.id}>`,
+      url:
+        e.imageURL?.({ size: 64 }) ?? `https://cdn.discordapp.com/emojis/${e.id}.${e.animated ? "gif" : "png"}?size=64`,
+    }));
 
     json(
       res,
@@ -160,7 +159,11 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
     }
     if (Array.isArray(body.formQuestions)) {
       patch.formQuestions = body.formQuestions
-        .map((q) => String(q ?? "").trim().slice(0, 45))
+        .map((q) =>
+          String(q ?? "")
+            .trim()
+            .slice(0, 45)
+        )
         .filter(Boolean)
         .slice(0, 3);
     }
@@ -200,22 +203,28 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
 
     const channelId = String(body.channelId ?? "").trim();
     const targetCh = channelId
-      ? (guild.channels?.cache?.get(channelId) ?? await guild.channels?.fetch?.(channelId).catch(() => null))
+      ? (guild.channels?.cache?.get(channelId) ?? (await guild.channels?.fetch?.(channelId).catch(() => null)))
       : null;
     if (!targetCh?.isTextBased?.()) {
       json(res, 400, { error: "Invalid text channelId" });
       return true;
     }
 
-    const { getTicketConfig, parseTicketMenuOptions, updateTicketConfig, sendTicketPanelMessage } = require("../tickets");
+    const {
+      getTicketConfig,
+      parseTicketMenuOptions,
+      updateTicketConfig,
+      sendTicketPanelMessage,
+    } = require("../tickets");
     const { getLang } = require("../guild");
-    const lang = body.lang === "en" || body.lang === "es"
-      ? body.lang
-      : await getLang(guildId).catch(() => "es");
+    const lang = body.lang === "en" || body.lang === "es" ? body.lang : await getLang(guildId).catch(() => "es");
 
-    const parsedOptions = body.options !== undefined
-      ? parseTicketMenuOptions(body.options, guild)
-      : (body.categories !== undefined ? parseTicketMenuOptions(body.categories, guild) : null);
+    const parsedOptions =
+      body.options !== undefined
+        ? parseTicketMenuOptions(body.options, guild)
+        : body.categories !== undefined
+          ? parseTicketMenuOptions(body.categories, guild)
+          : null;
 
     let effectiveOptions = parsedOptions;
     if (effectiveOptions === null && body.useStoredCategories !== false) {
@@ -226,15 +235,19 @@ async function handleTicketsRoute(req, res, pathname, preloadedSession = undefin
     }
 
     const editMessageId = body.messageId && /^\d{17,22}$/.test(String(body.messageId)) ? String(body.messageId) : null;
-    const sent = await sendTicketPanelMessage(targetCh, {
-      title: body.title ? String(body.title).slice(0, 100) : null,
-      description: body.description ? String(body.description).slice(0, 2000) : null,
-      category: body.category ? String(body.category).slice(0, 40) : "General",
-      buttonLabel: body.buttonLabel ? String(body.buttonLabel).slice(0, 80) : null,
-      placeholder: body.placeholder ? String(body.placeholder).slice(0, 100) : null,
-      options: effectiveOptions?.length ? effectiveOptions : null,
-      lang,
-    }, { editMessageId });
+    const sent = await sendTicketPanelMessage(
+      targetCh,
+      {
+        title: body.title ? String(body.title).slice(0, 100) : null,
+        description: body.description ? String(body.description).slice(0, 2000) : null,
+        category: body.category ? String(body.category).slice(0, 40) : "General",
+        buttonLabel: body.buttonLabel ? String(body.buttonLabel).slice(0, 80) : null,
+        placeholder: body.placeholder ? String(body.placeholder).slice(0, 100) : null,
+        options: effectiveOptions?.length ? effectiveOptions : null,
+        lang,
+      },
+      { editMessageId }
+    );
 
     if (body.saveConfig !== false) {
       const savePatch = { enabled: true };

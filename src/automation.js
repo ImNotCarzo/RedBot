@@ -2,7 +2,14 @@ const { PermissionFlagsBits } = require("discord.js");
 const { AutoRule, AutoTimer, CustomCommand } = require("./database");
 const { TtlCache } = require("./guild");
 const { Logger } = require("./runtime");
-const { canBotManageRole, extractSnowflake, fetchBotMember, isDbReady, isSafeRegexPattern, memberHasRole } = require("./shared/utils");
+const {
+  canBotManageRole,
+  extractSnowflake,
+  fetchBotMember,
+  isDbReady,
+  isSafeRegexPattern,
+  memberHasRole,
+} = require("./shared/utils");
 const { resolveEmbedTemplate, runTagScript, substituteVars, buildTagVariables } = require("./tagscript");
 
 const log = new Logger("AUTOMATION");
@@ -43,7 +50,9 @@ function invalidateAutoRulesCache(guildId) {
 async function getGuildCustomCommands(guildId) {
   const cached = customCommandsCache.get(guildId);
   if (cached !== undefined) return cached;
-  const list = await CustomCommand.find({ guildId }).lean().catch(() => []);
+  const list = await CustomCommand.find({ guildId })
+    .lean()
+    .catch(() => []);
   customCommandsCache.set(guildId, list);
   return list;
 }
@@ -52,12 +61,21 @@ async function getGuildAutoRules(guildId, event) {
   const key = `${guildId}:${event}`;
   const cached = autoRulesCache.get(key);
   if (cached !== undefined) return cached;
-  const rules = await AutoRule.find({ guildId, event, enabled: true }).lean().catch(() => []);
+  const rules = await AutoRule.find({ guildId, event, enabled: true })
+    .lean()
+    .catch(() => []);
   autoRulesCache.set(key, rules);
   return rules;
 }
 
-async function executeTagActions({ message = null, member = null, guild, channel = null, actions, grantRoleAllowed = false }) {
+async function executeTagActions({
+  message = null,
+  member = null,
+  guild,
+  channel = null,
+  actions,
+  grantRoleAllowed = false,
+}) {
   if (!actions || !guild) return;
 
   if (!actions.deleteTrigger && actions.reactions?.length && message?.react) {
@@ -125,12 +143,24 @@ async function handleCustomCommandsOnMessage(message, prefix = ".") {
   let matched = null;
   for (const cmd of list) {
     const trig = String(cmd.trigger || "").toLowerCase();
-    if (cmd.matchType === "exact" && cmdName && cmdName === trig) { matched = cmd; break; }
-    if (cmd.matchType === "startswith" && lower.startsWith(trig)) { matched = cmd; break; }
-    if (cmd.matchType === "contains" && lower.includes(trig)) { matched = cmd; break; }
+    if (cmd.matchType === "exact" && cmdName && cmdName === trig) {
+      matched = cmd;
+      break;
+    }
+    if (cmd.matchType === "startswith" && lower.startsWith(trig)) {
+      matched = cmd;
+      break;
+    }
+    if (cmd.matchType === "contains" && lower.includes(trig)) {
+      matched = cmd;
+      break;
+    }
     if (cmd.matchType === "regex") {
       const re = getCompiledRegex(cmd.trigger);
-      if (re && re.test(content.slice(0, 500))) { matched = cmd; break; }
+      if (re && re.test(content.slice(0, 500))) {
+        matched = cmd;
+        break;
+      }
     }
   }
 
@@ -146,11 +176,13 @@ async function handleCustomCommandsOnMessage(message, prefix = ".") {
   }
 
   if (result.text || embeds.length) {
-    await message.channel.send({
-      ...(result.text ? { content: result.text } : {}),
-      ...(embeds.length ? { embeds } : {}),
-      allowedMentions: { parse: [] },
-    }).catch(() => {});
+    await message.channel
+      .send({
+        ...(result.text ? { content: result.text } : {}),
+        ...(embeds.length ? { embeds } : {}),
+        allowedMentions: { parse: [] },
+      })
+      .catch(() => {});
   }
 
   await executeTagActions({
@@ -190,7 +222,12 @@ async function dispatchAutoRules(event, { guild, message = null, member = null, 
       if (!matchesRuleCondition(rule, { message, member, channel })) continue;
 
       const targetMember = member ?? message?.member;
-      const vars = buildTagVariables({ user: targetMember?.user ?? message?.author, member: targetMember, guild, channel });
+      const vars = buildTagVariables({
+        user: targetMember?.user ?? message?.author,
+        member: targetMember,
+        guild,
+        channel,
+      });
       const actionVal = substituteVars(rule.actionValue || "", vars);
 
       if (rule.actionType === "send_channel") {
@@ -233,7 +270,10 @@ async function runAutoTimersTick(client) {
   isRunningTimers = true;
   try {
     const now = new Date();
-    const due = await AutoTimer.find({ enabled: true, nextRunAt: { $lte: now } }).limit(25).lean().catch(() => []);
+    const due = await AutoTimer.find({ enabled: true, nextRunAt: { $lte: now } })
+      .limit(25)
+      .lean()
+      .catch(() => []);
     if (!due.length) return;
 
     for (const timer of due) {
@@ -243,10 +283,14 @@ async function runAutoTimersTick(client) {
         const claimed = await AutoTimer.findOneAndUpdate(
           { _id: timer._id, enabled: true, nextRunAt: { $lte: now } },
           { $set: { nextRunAt: nextAt } }
-        ).lean().catch(() => null);
+        )
+          .lean()
+          .catch(() => null);
         if (!claimed) continue;
 
-        const ch = client.channels.cache.get(timer.channelId) ?? await client.channels.fetch(timer.channelId).catch(() => null);
+        const ch =
+          client.channels.cache.get(timer.channelId) ??
+          (await client.channels.fetch(timer.channelId).catch(() => null));
         if (!ch?.isTextBased?.()) continue;
 
         const guild = ch.guild;
@@ -258,7 +302,13 @@ async function runAutoTimersTick(client) {
         const vars = buildTagVariables({ guild, channel: ch });
         const text = timer.message ? substituteVars(timer.message, vars) : "";
         if (text || embeds.length) {
-          await ch.send({ ...(text ? { content: text } : {}), ...(embeds.length ? { embeds } : {}), allowedMentions: { parse: [] } }).catch(() => {});
+          await ch
+            .send({
+              ...(text ? { content: text } : {}),
+              ...(embeds.length ? { embeds } : {}),
+              allowedMentions: { parse: [] },
+            })
+            .catch(() => {});
         }
       } catch {}
     }

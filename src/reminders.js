@@ -104,7 +104,10 @@ async function deliverReminder(client, doc, attempt = 0) {
 
     const user = await client.users.fetch(claimed.userId).catch(() => null);
     if (user) {
-      sent = await user.send({ embeds: [embed], components }).then(() => true).catch(() => false);
+      sent = await user
+        .send({ embeds: [embed], components })
+        .then(() => true)
+        .catch(() => false);
     }
 
     if (!sent && claimed.channelId) {

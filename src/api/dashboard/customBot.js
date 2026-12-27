@@ -12,7 +12,10 @@ function buildCustomBotState(me, guild, { bio = null, botColor = null } = {}) {
     nickname: me?.nickname ?? null,
     bio: bio ?? null,
     avatarUrl: me?.avatarURL?.({ size: 512, extension: "png" }) ?? null,
-    displayAvatarUrl: me?.displayAvatarURL?.({ size: 512, extension: "png" }) ?? guild?.client?.user?.displayAvatarURL?.({ size: 512, extension: "png" }) ?? null,
+    displayAvatarUrl:
+      me?.displayAvatarURL?.({ size: 512, extension: "png" }) ??
+      guild?.client?.user?.displayAvatarURL?.({ size: 512, extension: "png" }) ??
+      null,
     hasCustomAvatar: Boolean(me?.avatar),
     bannerUrl: me?.bannerURL?.({ size: 1024, extension: "png" }) ?? null,
     displayBannerUrl: me?.displayBannerURL?.({ size: 1024, extension: "png" }) ?? null,
@@ -106,9 +109,8 @@ async function handleCustomBotRoute(req, res, guild, session, itemId) {
   if (itemId === "reset" && req.method === "POST") {
     const body = await parseJsonOrReply(req, res);
     if (!body) return;
-    const rawScopes = Array.isArray(body.scopes) && body.scopes.length
-      ? body.scopes
-      : ["avatar", "banner", "bio", "nickname", "color"];
+    const rawScopes =
+      Array.isArray(body.scopes) && body.scopes.length ? body.scopes : ["avatar", "banner", "bio", "nickname", "color"];
     const scopes = new Set(rawScopes.map((s) => String(s).toLowerCase()));
     const restBody = {};
     if (scopes.has("avatar")) restBody.avatar = null;
@@ -140,11 +142,14 @@ async function handleCustomBotRoute(req, res, guild, session, itemId) {
       bio = await fetchBotBio(guild);
     }
 
-    const finalColor = scopes.has("color")
-      ? await setBotColor(guildId, null)
-      : await getBotColor(guildId);
+    const finalColor = scopes.has("color") ? await setBotColor(guildId, null) : await getBotColor(guildId);
 
-    return json(res, 200, { ok: true, customBot: buildCustomBotState(updatedMe, guild, { bio, botColor: finalColor }) }, { noStore: true });
+    return json(
+      res,
+      200,
+      { ok: true, customBot: buildCustomBotState(updatedMe, guild, { bio, botColor: finalColor }) },
+      { noStore: true }
+    );
   }
 
   if (itemId) return json(res, 404, { error: "Not found" });
@@ -214,9 +219,7 @@ async function handleCustomBotRoute(req, res, guild, session, itemId) {
     }
   }
 
-  const finalColor = parsedColor
-    ? await setBotColor(guildId, parsedColor.hex)
-    : await getBotColor(guildId);
+  const finalColor = parsedColor ? await setBotColor(guildId, parsedColor.hex) : await getBotColor(guildId);
 
   if (resolvedBio === undefined) {
     resolvedBio = body.bio !== undefined ? (restBody.bio ?? null) : await fetchBotBio(guild);
@@ -236,4 +239,10 @@ async function handleCustomBotRoute(req, res, guild, session, itemId) {
   );
 }
 
-module.exports = { buildCustomBotState, fetchBotBio, resolveCustomBotMediaInput, applyCustomBotRestPatch, handleCustomBotRoute };
+module.exports = {
+  buildCustomBotState,
+  fetchBotBio,
+  resolveCustomBotMediaInput,
+  applyCustomBotRestPatch,
+  handleCustomBotRoute,
+};

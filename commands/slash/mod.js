@@ -1,4 +1,13 @@
-const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2ModalBuilder, V2Text, V2View } = require("gralonium");
+const {
+  GroupBuilder,
+  CommandBuilder,
+  ParamsBuilder,
+  Plugins,
+  ComponentsV2Builder,
+  V2ModalBuilder,
+  V2Text,
+  V2View,
+} = require("gralonium");
 const {
   AutoModerationActionType,
   AutoModerationRuleTriggerType,
@@ -6,7 +15,15 @@ const {
   EmbedBuilder,
   MessageFlags,
 } = require("discord.js");
-const { Logger, buildActionCard, createListPaginator, avatarUrl, failWith, noGuildReply, THINKING_TEXT } = require("../../src/runtime");
+const {
+  Logger,
+  buildActionCard,
+  createListPaginator,
+  avatarUrl,
+  failWith,
+  noGuildReply,
+  THINKING_TEXT,
+} = require("../../src/runtime");
 const log = new Logger("CMD_MOD");
 const {
   TRIGGER_QUOTAS,
@@ -49,7 +66,12 @@ const CASE_TYPE_LABELS = {
   unban: "Unban",
 };
 const { GuildConfig } = require("../../src/database");
-const { getAutomodConfig, getDramaChannelId, invalidateDramaChannelCache, updateAutomodConfig } = require("../../src/moderationExtra");
+const {
+  getAutomodConfig,
+  getDramaChannelId,
+  invalidateDramaChannelCache,
+  updateAutomodConfig,
+} = require("../../src/moderationExtra");
 const { getLogChannelId, logAction, setLogChannel, clearLogChannel } = require("../../src/guild");
 const { getCurrentLang, translateEmbed } = require("../../src/i18n");
 
@@ -101,7 +123,13 @@ const data = {
 
           await member.ban({ deleteMessageSeconds: days * 86400, reason: `${tag}: ${reason}` });
           await cancelTempBan(ctx.guild.id, member.id);
-          await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "ban", reason });
+          await addModCase({
+            guildId: ctx.guild.id,
+            userId: member.id,
+            moderatorId: ctx.user?.id,
+            type: "ban",
+            reason,
+          });
 
           await ctx.send(
             buildActionCard({
@@ -191,7 +219,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "softban", description: "Banea y desbanea al instante para limpiar mensajes recientes" }),
+      data: new CommandBuilder({
+        name: "softban",
+        description: "Banea y desbanea al instante para limpiar mensajes recientes",
+      }),
       params: new ParamsBuilder()
         .addMember({ name: "usuario", description: "Usuario a aplicar softban", required: true })
         .addString({ name: "razon", description: "Motivo de la sanción (opcional)", required: false })
@@ -216,7 +247,13 @@ const data = {
 
           await member.ban({ deleteMessageSeconds: days * 86400, reason: `[SOFTBAN] ${tag}: ${reason}` });
           await ctx.guild.members.unban(member.id, `[SOFTBAN] ${tag}`);
-          await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "softban", reason });
+          await addModCase({
+            guildId: ctx.guild.id,
+            userId: member.id,
+            moderatorId: ctx.user?.id,
+            type: "softban",
+            reason,
+          });
 
           await ctx.send(
             buildActionCard({
@@ -290,7 +327,14 @@ const data = {
 
           await upsertTempBan({ guildId: ctx.guild.id, userId: member.id, unbanAt });
           scheduleTempUnban(ctx.guild.client, ctx.guild.id, member.id, unbanAt);
-          await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "tempban", reason, durationMs: duration });
+          await addModCase({
+            guildId: ctx.guild.id,
+            userId: member.id,
+            moderatorId: ctx.user?.id,
+            type: "tempban",
+            reason,
+            durationMs: duration,
+          });
 
           await ctx.send(
             buildActionCard({
@@ -367,7 +411,13 @@ const data = {
 
             await ctx.guild.members.ban(member, { reason: `[MASSBAN] ${tag}: ${reason}` });
             await cancelTempBan(ctx.guild.id, member.id);
-            await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "ban", reason });
+            await addModCase({
+              guildId: ctx.guild.id,
+              userId: member.id,
+              moderatorId: ctx.user?.id,
+              type: "ban",
+              reason,
+            });
             banned.push(member);
           } catch {
             failed.push(member);
@@ -431,7 +481,13 @@ const data = {
           });
 
           await member.kick(`${tag}: ${reason}`);
-          await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "kick", reason });
+          await addModCase({
+            guildId: ctx.guild.id,
+            userId: member.id,
+            moderatorId: ctx.user?.id,
+            type: "kick",
+            reason,
+          });
 
           await ctx.send(
             buildActionCard({
@@ -489,7 +545,14 @@ const data = {
 
         try {
           await member.timeout(duration, `${tag}: ${reason}`);
-          await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "mute", reason, durationMs: duration });
+          await addModCase({
+            guildId: ctx.guild.id,
+            userId: member.id,
+            moderatorId: ctx.user?.id,
+            type: "mute",
+            reason,
+            durationMs: duration,
+          });
 
           const tiempo = formatDuration(duration);
           const expireTs = Math.floor((Date.now() + duration) / 1000);
@@ -552,7 +615,13 @@ const data = {
 
         try {
           await member.timeout(null, `${tag}: ${reason}`);
-          await addModCase({ guildId: ctx.guild.id, userId: member.id, moderatorId: ctx.user?.id, type: "unmute", reason });
+          await addModCase({
+            guildId: ctx.guild.id,
+            userId: member.id,
+            moderatorId: ctx.user?.id,
+            type: "unmute",
+            reason,
+          });
 
           await ctx.send(
             buildActionCard({
@@ -617,7 +686,9 @@ const data = {
         const parsedAmount = Number.parseInt(ctx.get("cantidad"), 10);
         const target = ctx.get("usuario") ?? null;
         const msgFilter = ctx.get("filtro") ?? null;
-        const containsText = String(ctx.get("contiene") ?? "").trim().toLowerCase();
+        const containsText = String(ctx.get("contiene") ?? "")
+          .trim()
+          .toLowerCase();
         const tag = modTag(ctx);
 
         if (!Number.isInteger(parsedAmount) || parsedAmount < 1) {
@@ -635,7 +706,8 @@ const data = {
           const toDelete = fetched
             .filter((m) => {
               if (m.id === cmdMessage?.id) return false;
-              if (botReplyId && (m.interaction?.id === botReplyId || m.interactionMetadata?.id === botReplyId)) return false;
+              if (botReplyId && (m.interaction?.id === botReplyId || m.interactionMetadata?.id === botReplyId))
+                return false;
               if (m.createdTimestamp <= twoWeeksAgo) return false;
               if (target && m.author.id !== target.id) return false;
               if (msgFilter === "bots" && !m.author?.bot) return false;
@@ -684,7 +756,11 @@ const data = {
               { name: "Canal", value: `${ctx.channel}`, inline: true },
               { name: "Mensajes eliminados", value: `${cantidad}`, inline: true },
               { name: "Moderador", value: tag, inline: true },
-              { name: "Filtro", value: activeFilterParts.length ? activeFilterParts.join(" · ") : "Ninguno", inline: false },
+              {
+                name: "Filtro",
+                value: activeFilterParts.length ? activeFilterParts.join(" · ") : "Ninguno",
+                inline: false,
+              },
             ],
           });
 
@@ -695,7 +771,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "history", description: "Consulta el historial unificado de moderación de un usuario" }),
+      data: new CommandBuilder({
+        name: "history",
+        description: "Consulta el historial unificado de moderación de un usuario",
+      }),
       params: new ParamsBuilder()
         .addMember({ name: "usuario", description: "Usuario a consultar", required: true })
         .addString({
@@ -746,7 +825,9 @@ const data = {
               .addSection(
                 [
                   V2Text.heading(`Historial de ${targetUser.username}`, 3, 200),
-                  V2Text.subtext(`${filtered.length} caso(s)${filterType ? ` · ${CASE_TYPE_LABELS[filterType] ?? filterType}` : ""} · Página ${pageIndex + 1}/${totalPages}`),
+                  V2Text.subtext(
+                    `${filtered.length} caso(s)${filterType ? ` · ${CASE_TYPE_LABELS[filterType] ?? filterType}` : ""} · Página ${pageIndex + 1}/${totalPages}`
+                  ),
                 ],
                 { thumbnail: avatarUrl(targetUser), thumbnailSize: "small", fallbackToText: true }
               )
@@ -763,12 +844,19 @@ const data = {
       data: new CommandBuilder({ name: "case", description: "Consulta o edita la razón de un caso de moderación" }),
       params: new ParamsBuilder()
         .addString({ name: "case_id", description: "ID del caso o advertencia", required: true })
-        .addString({ name: "nueva_razon", description: "Nueva razón para actualizar el caso (opcional)", required: false, max_length: 500 }),
+        .addString({
+          name: "nueva_razon",
+          description: "Nueva razón para actualizar el caso (opcional)",
+          required: false,
+          max_length: 500,
+        }),
       plugins: [Plugins.hasPerms("ModerateMembers")],
 
       async code(ctx) {
         await ctx.defer();
-        const rawId = String(ctx.get("case_id") ?? "").trim().toUpperCase();
+        const rawId = String(ctx.get("case_id") ?? "")
+          .trim()
+          .toUpperCase();
         const newReason = ctx.get("nueva_razon");
         if (!rawId) return ctx.ephemeral("Indica un ID de caso válido");
 
@@ -981,7 +1069,10 @@ const data = {
       },
     })
     .addCommand({
-      data: new CommandBuilder({ name: "warnings", description: "Historial de sanciones y advertencias de un usuario" }),
+      data: new CommandBuilder({
+        name: "warnings",
+        description: "Historial de sanciones y advertencias de un usuario",
+      }),
       params: new ParamsBuilder().addMember({ name: "usuario", description: "Usuario a consultar", required: true }),
       plugins: [Plugins.hasPerms("ModerateMembers")],
 
@@ -1108,7 +1199,10 @@ const data = {
           name: "estado",
           description: "Activar o desactivar AutoMod",
           required: false,
-          choices: [{ name: "Activar", value: "on" }, { name: "Desactivar", value: "off" }],
+          choices: [
+            { name: "Activar", value: "on" },
+            { name: "Desactivar", value: "off" },
+          ],
         })
         .addString({
           name: "accion",
@@ -1125,34 +1219,57 @@ const data = {
           name: "antispam",
           description: "Detectar mensajes repetidos rápidos",
           required: false,
-          choices: [{ name: "Sí", value: "true" }, { name: "No", value: "false" }],
+          choices: [
+            { name: "Sí", value: "true" },
+            { name: "No", value: "false" },
+          ],
         })
         .addString({
           name: "antiinvites",
           description: "Bloquear invitaciones de Discord",
           required: false,
-          choices: [{ name: "Sí", value: "true" }, { name: "No", value: "false" }],
+          choices: [
+            { name: "Sí", value: "true" },
+            { name: "No", value: "false" },
+          ],
         })
         .addString({
           name: "antilinks",
           description: "Bloquear enlaces http/https",
           required: false,
-          choices: [{ name: "Sí", value: "true" }, { name: "No", value: "false" }],
+          choices: [
+            { name: "Sí", value: "true" },
+            { name: "No", value: "false" },
+          ],
         })
         .addString({
           name: "anticaps",
           description: "Bloquear exceso de mayúsculas",
           required: false,
-          choices: [{ name: "Sí", value: "true" }, { name: "No", value: "false" }],
+          choices: [
+            { name: "Sí", value: "true" },
+            { name: "No", value: "false" },
+          ],
         })
         .addString({
           name: "antimentions",
           description: "Bloquear menciones masivas (>=5)",
           required: false,
-          choices: [{ name: "Sí", value: "true" }, { name: "No", value: "false" }],
+          choices: [
+            { name: "Sí", value: "true" },
+            { name: "No", value: "false" },
+          ],
         })
-        .addString({ name: "palabras", description: "Lista separada por comas de palabras bloqueadas", required: false })
-        .addString({ name: "mensaje_custom", description: "Respuesta custom al sancionar ({user}, {reason})", required: false }),
+        .addString({
+          name: "palabras",
+          description: "Lista separada por comas de palabras bloqueadas",
+          required: false,
+        })
+        .addString({
+          name: "mensaje_custom",
+          description: "Respuesta custom al sancionar ({user}, {reason})",
+          required: false,
+        }),
       plugins: [Plugins.hasPerms("ManageGuild"), Plugins.hasBotPerms("ManageMessages")],
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -1180,9 +1297,9 @@ const data = {
           patch.customMessage = String(ctx.get("mensaje_custom")).trim().slice(0, 400);
         }
 
-        const initialCfg = (Object.keys(patch).length
-          ? await updateAutomodConfig(ctx.guild.id, patch)
-          : null) ?? (await getAutomodConfig(ctx.guild.id));
+        const initialCfg =
+          (Object.keys(patch).length ? await updateAutomodConfig(ctx.guild.id, patch) : null) ??
+          (await getAutomodConfig(ctx.guild.id));
 
         const buildAutomodFiltersModal = (modalId, currentCfg) =>
           new V2ModalBuilder({ customId: modalId, title: "Configurar AutoMod" })
@@ -1193,11 +1310,36 @@ const data = {
               minValues: 0,
               maxValues: 5,
               options: [
-                { label: "AntiSpam", value: "antiSpam", description: "Mensajes repetidos rápidos", default: Boolean(currentCfg.antiSpam) },
-                { label: "AntiInvites", value: "antiInvites", description: "Invitaciones de Discord", default: Boolean(currentCfg.antiInvites) },
-                { label: "AntiLinks", value: "antiLinks", description: "Enlaces externos http/https", default: Boolean(currentCfg.antiLinks) },
-                { label: "AntiCaps", value: "antiCaps", description: "Exceso de mayúsculas", default: Boolean(currentCfg.antiCaps) },
-                { label: "AntiMentions", value: "antiMentions", description: "Menciones masivas (>=5)", default: Boolean(currentCfg.antiMentions) },
+                {
+                  label: "AntiSpam",
+                  value: "antiSpam",
+                  description: "Mensajes repetidos rápidos",
+                  default: Boolean(currentCfg.antiSpam),
+                },
+                {
+                  label: "AntiInvites",
+                  value: "antiInvites",
+                  description: "Invitaciones de Discord",
+                  default: Boolean(currentCfg.antiInvites),
+                },
+                {
+                  label: "AntiLinks",
+                  value: "antiLinks",
+                  description: "Enlaces externos http/https",
+                  default: Boolean(currentCfg.antiLinks),
+                },
+                {
+                  label: "AntiCaps",
+                  value: "antiCaps",
+                  description: "Exceso de mayúsculas",
+                  default: Boolean(currentCfg.antiCaps),
+                },
+                {
+                  label: "AntiMentions",
+                  value: "antiMentions",
+                  description: "Menciones masivas (>=5)",
+                  default: Boolean(currentCfg.antiMentions),
+                },
               ],
             })
             .addRadioGroup({
@@ -1219,7 +1361,9 @@ const data = {
               minValues: 0,
               maxValues: 10,
               required: false,
-              ...(currentCfg.ignoredChannels?.length ? { defaultChannels: currentCfg.ignoredChannels.slice(0, 10) } : {}),
+              ...(currentCfg.ignoredChannels?.length
+                ? { defaultChannels: currentCfg.ignoredChannels.slice(0, 10) }
+                : {}),
             })
             .addRoleSelect({
               label: "Roles ignorados (opcional)",
@@ -1234,14 +1378,17 @@ const data = {
 
         const renderAutomodCard = ({ state, view, isEnded }) => {
           const currentCfg = state.cfg;
-          const activeFilters = [
-            currentCfg.antiSpam && "AntiSpam",
-            currentCfg.antiInvites && "AntiInvites",
-            currentCfg.antiLinks && "AntiLinks",
-            currentCfg.antiCaps && "AntiCaps",
-            currentCfg.antiMentions && "AntiMentions",
-            currentCfg.blockedWords?.length && `Palabras(${currentCfg.blockedWords.length})`,
-          ].filter(Boolean).join(", ") || "Ninguno";
+          const activeFilters =
+            [
+              currentCfg.antiSpam && "AntiSpam",
+              currentCfg.antiInvites && "AntiInvites",
+              currentCfg.antiLinks && "AntiLinks",
+              currentCfg.antiCaps && "AntiCaps",
+              currentCfg.antiMentions && "AntiMentions",
+              currentCfg.blockedWords?.length && `Palabras(${currentCfg.blockedWords.length})`,
+            ]
+              .filter(Boolean)
+              .join(", ") || "Ninguno";
 
           const card = buildActionCard({
             title: "Configuración AutoMod",
@@ -1250,8 +1397,24 @@ const data = {
               ["Acción", V2Text.code(currentCfg.action)],
               ["Filtros activos", V2Text.code(activeFilters)],
               currentCfg.customMessage ? ["Mensaje custom", V2Text.clip(currentCfg.customMessage, 200)] : null,
-              currentCfg.ignoredChannels?.length ? ["Canales exentos", currentCfg.ignoredChannels.slice(0, 5).map((id) => `<#${id}>`).join(", ")] : null,
-              currentCfg.ignoredRoles?.length ? ["Roles exentos", currentCfg.ignoredRoles.slice(0, 5).map((id) => `<@&${id}>`).join(", ")] : null,
+              currentCfg.ignoredChannels?.length
+                ? [
+                    "Canales exentos",
+                    currentCfg.ignoredChannels
+                      .slice(0, 5)
+                      .map((id) => `<#${id}>`)
+                      .join(", "),
+                  ]
+                : null,
+              currentCfg.ignoredRoles?.length
+                ? [
+                    "Roles exentos",
+                    currentCfg.ignoredRoles
+                      .slice(0, 5)
+                      .map((id) => `<@&${id}>`)
+                      .join(", "),
+                  ]
+                : null,
             ].filter(Boolean),
             moderator: modTag(ctx),
             color: currentCfg.enabled ? GREEN : RED,
@@ -1372,7 +1535,9 @@ const data = {
         if (!ctx.guild) return noGuildReply(ctx);
 
         const actionMode = ctx.get("accion") || (ctx.get("instruccion") ? "create" : "list");
-        const instruction = String(ctx.get("instruccion") ?? "").trim().slice(0, 500);
+        const instruction = String(ctx.get("instruccion") ?? "")
+          .trim()
+          .slice(0, 500);
         const guild = ctx.guild;
         const modUserTag = modTag(ctx);
 
@@ -1392,7 +1557,7 @@ const data = {
                 title: "AutoMod nativo de Discord",
                 description:
                   "Este servidor aún no tiene reglas nativas de AutoMod configuradas.\n\n" +
-                  "Usa `/mod automod-ai instruccion:\"bloquea estafas de nitro y links acortados excepto @Staff\"` para crear una en segundos.",
+                  'Usa `/mod automod-ai instruccion:"bloquea estafas de nitro y links acortados excepto @Staff"` para crear una en segundos.',
                 color: RED,
               })
             );
@@ -1401,12 +1566,15 @@ const data = {
           const formatRuleLine = (r, idx) => {
             const statusDot = r.enabled ? "🟢" : "🔴";
             const trig = TRIGGER_LABELS[r.triggerType] ?? `Tipo ${r.triggerType}`;
-            const acts = (r.actions ?? []).map((a) => {
-              if (a.type === AutoModerationActionType.BlockMessage) return "Bloquear";
-              if (a.type === AutoModerationActionType.Timeout) return `Timeout ${a.metadata?.durationSeconds ?? 60}s`;
-              if (a.type === AutoModerationActionType.SendAlertMessage) return a.metadata?.channelId ? `Alerta <#${a.metadata.channelId}>` : "Alerta";
-              return "Acción";
-            }).join(" + ");
+            const acts = (r.actions ?? [])
+              .map((a) => {
+                if (a.type === AutoModerationActionType.BlockMessage) return "Bloquear";
+                if (a.type === AutoModerationActionType.Timeout) return `Timeout ${a.metadata?.durationSeconds ?? 60}s`;
+                if (a.type === AutoModerationActionType.SendAlertMessage)
+                  return a.metadata?.channelId ? `Alerta <#${a.metadata.channelId}>` : "Alerta";
+                return "Acción";
+              })
+              .join(" + ");
             return `**${idx + 1}.** ${statusDot} **${V2Text.clip(r.name, 55)}** · \`${trig}\`\n> ${acts}`;
           };
 
@@ -1414,7 +1582,9 @@ const data = {
             const selected = state.rules.find((r) => r.id === state.selectedId) ?? state.rules[0];
             const lines = state.rules.map(formatRuleLine);
             const builder = new ComponentsV2Builder({ color: RED })
-              .addText(`${V2Text.heading(`Reglas AutoMod Nativas (${state.rules.length})`, 3)}\n${V2Text.subtext(guild.name)}`)
+              .addText(
+                `${V2Text.heading(`Reglas AutoMod Nativas (${state.rules.length})`, 3)}\n${V2Text.subtext(guild.name)}`
+              )
               .addSeparator("small")
               .addText(V2Text.clip(lines.join("\n"), 3200));
 
@@ -1472,7 +1642,9 @@ const data = {
                   const nextRules = state.rules.map((r) => (r.id === updated.id ? updated : r));
                   setState({ rules: nextRules, selectedId: updated.id });
                 } catch {
-                  await interaction.reply({ content: "No pude modificar esa regla en Discord.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "No pude modificar esa regla en Discord.", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                   return false;
                 }
               },
@@ -1484,7 +1656,9 @@ const data = {
                   const nextRules = state.rules.filter((r) => r.id !== target.id);
                   setState({ rules: nextRules, selectedId: nextRules[0]?.id ?? null });
                 } catch {
-                  await interaction.reply({ content: "No pude eliminar esa regla en Discord.", flags: MessageFlags.Ephemeral }).catch(() => {});
+                  await interaction
+                    .reply({ content: "No pude eliminar esa regla en Discord.", flags: MessageFlags.Ephemeral })
+                    .catch(() => {});
                   return false;
                 }
               },
@@ -1518,10 +1692,14 @@ const data = {
           });
 
           if (compiled.error === "ai_failed") {
-            return ctx.ephemeral("La IA no pudo interpretar esa instrucción en este momento. Intenta describir la regla más directo.");
+            return ctx.ephemeral(
+              "La IA no pudo interpretar esa instrucción en este momento. Intenta describir la regla más directo."
+            );
           }
           if (compiled.error === "empty_trigger") {
-            return ctx.ephemeral("No detecté palabras clave, patrones ni tipo de filtro válidos en tu descripción. Sé un poco más específico.");
+            return ctx.ephemeral(
+              "No detecté palabras clave, patrones ni tipo de filtro válidos en tu descripción. Sé un poco más específico."
+            );
           }
           if (!compiled.ok || !compiled.spec) {
             return ctx.ephemeral("No se pudo generar la regla de AutoMod.");
@@ -1546,26 +1724,33 @@ const data = {
                 fields: [
                   ["Regla", V2Text.code(state.spec.name)],
                   ["Estado", V2Text.code("Activa en Discord")],
-                  state.spec.alertChannelId && state.spec.sendAlert ? ["Alertas", `<#${state.spec.alertChannelId}>`] : null,
+                  state.spec.alertChannelId && state.spec.sendAlert
+                    ? ["Alertas", `<#${state.spec.alertChannelId}>`]
+                    : null,
                 ].filter(Boolean),
                 moderator: modUserTag,
                 color: GREEN,
               });
             }
             if (state.status === "cancelled") {
-              return ComponentsV2Builder.card({ title: "AutoMod IA cancelado", description: "No se aplicaron cambios en Discord.", color: RED });
+              return ComponentsV2Builder.card({
+                title: "AutoMod IA cancelado",
+                description: "No se aplicaron cambios en Discord.",
+                color: RED,
+              });
             }
-            const controls = !isEnded && view
-              ? [
-                  {
-                    customId: view.id("apply"),
-                    label: willReplaceExisting ? "Reemplazar regla en Discord" : "Aplicar en Discord",
-                    style: "danger",
-                  },
-                  { customId: view.id("edit"), label: "Editar opciones", style: "secondary" },
-                  { customId: view.id("cancel"), label: "Cancelar", style: "secondary" },
-                ]
-              : null;
+            const controls =
+              !isEnded && view
+                ? [
+                    {
+                      customId: view.id("apply"),
+                      label: willReplaceExisting ? "Reemplazar regla en Discord" : "Aplicar en Discord",
+                      style: "danger",
+                    },
+                    { customId: view.id("edit"), label: "Editar opciones", style: "secondary" },
+                    { customId: view.id("cancel"), label: "Cancelar", style: "secondary" },
+                  ]
+                : null;
             return buildNativeRulePreviewCard(state.spec, {
               sameTypeCount: sameType.length,
               existingRuleName: willReplaceExisting?.name ?? null,
@@ -1605,7 +1790,11 @@ const data = {
                     color: GREEN,
                     fields: [
                       { name: "Regla", value: `${savedRule.name} (\`${savedRule.id}\`)`, inline: true },
-                      { name: "Tipo", value: TRIGGER_LABELS[state.spec.triggerType] ?? String(state.spec.triggerType), inline: true },
+                      {
+                        name: "Tipo",
+                        value: TRIGGER_LABELS[state.spec.triggerType] ?? String(state.spec.triggerType),
+                        inline: true,
+                      },
                       { name: "Moderador", value: modUserTag, inline: true },
                     ],
                   });
@@ -1613,10 +1802,12 @@ const data = {
                   view.stop("applied");
                 } catch (apiErr) {
                   log.error?.("[mod automod-ai apply]", { err: apiErr?.message ?? String(apiErr) });
-                  await interaction.reply({
-                    content: `Discord rechazó la regla: \`${V2Text.clip(apiErr?.message ?? "Error de permisos o formato", 160)}\``,
-                    flags: MessageFlags.Ephemeral,
-                  }).catch(() => {});
+                  await interaction
+                    .reply({
+                      content: `Discord rechazó la regla: \`${V2Text.clip(apiErr?.message ?? "Error de permisos o formato", 160)}\``,
+                      flags: MessageFlags.Ephemeral,
+                    })
+                    .catch(() => {});
                   return false;
                 }
               },
@@ -1633,8 +1824,13 @@ const data = {
                 if (!submitted) return false;
 
                 const fields = V2ModalBuilder.extractFields(submitted);
-                const nextName = String(fields.name ?? "").trim().slice(0, 100) || state.spec.name;
-                const nextMsg = String(fields.custom_message ?? "").trim().slice(0, 150);
+                const nextName =
+                  String(fields.name ?? "")
+                    .trim()
+                    .slice(0, 100) || state.spec.name;
+                const nextMsg = String(fields.custom_message ?? "")
+                  .trim()
+                  .slice(0, 150);
                 const chosenActions = new Set(Array.isArray(fields.actions) ? fields.actions : []);
                 const roleIds = Array.isArray(fields.exempt_roles) ? fields.exempt_roles : [];
                 const chIds = Array.isArray(fields.exempt_channels) ? fields.exempt_channels : [];
@@ -1649,9 +1845,7 @@ const data = {
                   customMessage: nextMsg,
                   blockMessage: chosenActions.has("block"),
                   sendAlert: Boolean(chosenActions.has("alert") && state.spec.alertChannelId),
-                  timeoutSeconds: canTimeout && chosenActions.has("timeout")
-                    ? (state.spec.timeoutSeconds || 300)
-                    : null,
+                  timeoutSeconds: canTimeout && chosenActions.has("timeout") ? state.spec.timeoutSeconds || 300 : null,
                   exemptRoleIds: roleIds.filter((id) => id !== guild.id).slice(0, 20),
                   exemptChannelIds: chIds.slice(0, 50),
                 };
@@ -1680,8 +1874,11 @@ const data = {
         name: "dramawatcher",
         description: "Configura el canal de Drama Watcher para moderar con botones y emojis",
       }),
-      params: new ParamsBuilder()
-        .addChannel({ name: "canal", description: "Canal privado para alertas interactivas (omitir para desactivar)", required: false }),
+      params: new ParamsBuilder().addChannel({
+        name: "canal",
+        description: "Canal privado para alertas interactivas (omitir para desactivar)",
+        required: false,
+      }),
       plugins: [Plugins.hasPerms("ManageGuild")],
       async code(ctx) {
         if (!ctx.guild) return noGuildReply(ctx);
@@ -1695,14 +1892,16 @@ const data = {
         );
         invalidateDramaChannelCache(ctx.guild.id);
 
-        await ctx.send(buildActionCard({
-          title: ch ? "Drama Watcher activado" : "Drama Watcher desactivado",
-          description: ch
-            ? `Las alertas de AutoMod llegarán a ${ch} con botones y emojis rápidos (🔨 Ban, 👢 Kick, 🔇 Mute, ⚠️ Warn, ✅ Ignorar).`
-            : "Se desactivó el canal de Drama Watcher.",
-          moderator: modTag(ctx),
-          color: ch ? GREEN : RED,
-        }));
+        await ctx.send(
+          buildActionCard({
+            title: ch ? "Drama Watcher activado" : "Drama Watcher desactivado",
+            description: ch
+              ? `Las alertas de AutoMod llegarán a ${ch} con botones y emojis rápidos (🔨 Ban, 👢 Kick, 🔇 Mute, ⚠️ Warn, ✅ Ignorar).`
+              : "Se desactivó el canal de Drama Watcher.",
+            moderator: modTag(ctx),
+            color: ch ? GREEN : RED,
+          })
+        );
       },
     }),
 };

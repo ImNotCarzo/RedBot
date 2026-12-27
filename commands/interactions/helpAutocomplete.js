@@ -14,15 +14,15 @@ const data = {
       return;
     }
 
-    const query = String(focused.value ?? "").trim().toLowerCase();
+    const query = String(focused.value ?? "")
+      .trim()
+      .toLowerCase();
     const groups = getCommands();
     const results = [];
 
     for (const group of Object.values(groups)) {
       for (const cmd of Object.values(group)) {
-        const hay = [cmd.slash, cmd.short, cmd.description, ...(cmd.aliases || [])]
-          .join(" ")
-          .toLowerCase();
+        const hay = [cmd.slash, cmd.short, cmd.description, ...(cmd.aliases || [])].join(" ").toLowerCase();
         if (!query || hay.includes(query)) {
           const desc = String(cmd.description || "").slice(0, 60);
           results.push({

@@ -23,13 +23,21 @@ async function handleTimersRoute(req, res, guild, itemId, action) {
       return json(res, 400, { error: "Invalid timer interval (1m - 30d)." });
     }
 
-    const message = String(body.message ?? "").trim().slice(0, 2000);
+    const message = String(body.message ?? "")
+      .trim()
+      .slice(0, 2000);
     const templateName = body.templateName ? sanitizeSlug(body.templateName, 64) || null : null;
     if (!message && !templateName) {
       return json(res, 400, { error: "Provide a message or embed template." });
     }
 
-    const rawId = body.timerId ? String(body.timerId).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16) : "";
+    const rawId = body.timerId
+      ? String(body.timerId)
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9_-]/g, "")
+          .slice(0, 16)
+      : "";
     const existing = rawId ? await AutoTimer.findOne({ guildId, timerId: rawId }).lean() : null;
     if (!existing) {
       const count = await AutoTimer.countDocuments({ guildId });
@@ -38,11 +46,12 @@ async function handleTimersRoute(req, res, guild, itemId, action) {
       }
     }
 
-    const timerId = existing ? existing.timerId : (rawId || Math.random().toString(36).slice(2, 8).toUpperCase());
+    const timerId = existing ? existing.timerId : rawId || Math.random().toString(36).slice(2, 8).toUpperCase();
     const enabled = body.enabled !== undefined ? Boolean(body.enabled) : true;
-    const nextRunAt = existing && existing.intervalMs === intervalMs && existing.nextRunAt
-      ? existing.nextRunAt
-      : new Date(Date.now() + intervalMs);
+    const nextRunAt =
+      existing && existing.intervalMs === intervalMs && existing.nextRunAt
+        ? existing.nextRunAt
+        : new Date(Date.now() + intervalMs);
 
     const doc = await AutoTimer.findOneAndUpdate(
       { guildId, timerId },

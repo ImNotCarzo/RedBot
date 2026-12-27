@@ -12,11 +12,12 @@ async function checkRecentAudit(guild, auditType, targetId) {
 
   const fetched = await guild.fetchAuditLogs({ type: auditType, limit: 5 }).catch(() => null);
   const now = Date.now();
-  const entry = fetched?.entries?.find(
-    (e) =>
-      String(e?.targetId ?? e?.target?.id ?? "") === String(targetId) &&
-      now - (e.createdTimestamp ?? 0) < AUDIT_WINDOW_MS
-  ) ?? null;
+  const entry =
+    fetched?.entries?.find(
+      (e) =>
+        String(e?.targetId ?? e?.target?.id ?? "") === String(targetId) &&
+        now - (e.createdTimestamp ?? 0) < AUDIT_WINDOW_MS
+    ) ?? null;
 
   const botId = guild.client?.user?.id;
   if (entry && botId && entry.executorId === botId) {

@@ -46,7 +46,9 @@ function resolveEffectiveRedirectUri(urlObj) {
     try {
       const parsed = new URL(candidate);
       let defaultOrigin = null;
-      try { defaultOrigin = new URL(defaultRedirect).origin; } catch {}
+      try {
+        defaultOrigin = new URL(defaultRedirect).origin;
+      } catch {}
       const isProdOrigin =
         parsed.protocol === "https:" && (parsed.hostname === "redbot.me" || parsed.hostname === "www.redbot.me");
       const isLocalOrigin =
@@ -185,7 +187,9 @@ async function exchangeDiscordDashboardOAuth({ code, clientId, clientSecret, red
       username: String(userData.username || ""),
       globalName: userData.global_name
         ? String(userData.global_name)
-        : (userData.globalName ? String(userData.globalName) : null),
+        : userData.globalName
+          ? String(userData.globalName)
+          : null,
       avatar: userData.avatar ? String(userData.avatar) : null,
     },
     guilds: Array.isArray(guildsData) ? guildsData : [],
@@ -360,14 +364,9 @@ async function handleOAuthCallback(req, res, urlObj) {
 
   const code = urlObj.searchParams.get("code") || "";
   if (!code || code.length > 512) {
-    return sendHtml(
-      res,
-      400,
-      "RedBot OAuth2",
-      "Código inválido",
-      "Falta el parámetro code de Discord.",
-      { "Set-Cookie": clearCookie }
-    );
+    return sendHtml(res, 400, "RedBot OAuth2", "Código inválido", "Falta el parámetro code de Discord.", {
+      "Set-Cookie": clearCookie,
+    });
   }
 
   const stateParam = urlObj.searchParams.get("state") || "";
@@ -377,9 +376,10 @@ async function handleOAuthCallback(req, res, urlObj) {
 
   let stateEntry = null;
   if (isDashboardFlow || requireState || stateParam || cookieState) {
-    const cookieMatches = (isDashboardFlow || requireState)
-      ? Boolean(cookieState) && safeEqualString(stateParam, cookieState)
-      : (!cookieState || safeEqualString(stateParam, cookieState));
+    const cookieMatches =
+      isDashboardFlow || requireState
+        ? Boolean(cookieState) && safeEqualString(stateParam, cookieState)
+        : !cookieState || safeEqualString(stateParam, cookieState);
     stateEntry = cookieMatches ? consumeOAuthStateEntry(stateParam) : null;
     if (!stateEntry || (isDashboardFlow && stateEntry.mode !== "dashboard")) {
       return sendHtml(
@@ -423,9 +423,12 @@ async function handleOAuthCallback(req, res, urlObj) {
     });
 
     const queryGuildId = urlObj.searchParams.get("guild_id");
-    const guildId = (queryGuildId && /^\d{17,22}$/.test(queryGuildId))
-      ? queryGuildId
-      : (tokenGuildId && /^\d{17,22}$/.test(tokenGuildId) ? tokenGuildId : null);
+    const guildId =
+      queryGuildId && /^\d{17,22}$/.test(queryGuildId)
+        ? queryGuildId
+        : tokenGuildId && /^\d{17,22}$/.test(tokenGuildId)
+          ? tokenGuildId
+          : null;
 
     const applied = await applyOauthGuildLang({ guildId, userId, locale });
     state.log?.info("OAuth2 callback procesado", { guildId: guildId ?? null, lang: applied.lang });

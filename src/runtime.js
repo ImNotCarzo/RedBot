@@ -18,9 +18,15 @@ function safeStringify(meta) {
 }
 
 function resolveLogFormat() {
-  const raw = String(process.env.LOG_FORMAT || "").trim().toLowerCase();
+  const raw = String(process.env.LOG_FORMAT || "")
+    .trim()
+    .toLowerCase();
   if (raw === "json" || raw === "pretty") return raw;
-  return String(process.env.NODE_ENV || "").trim().toLowerCase() === "production" ? "json" : "pretty";
+  return String(process.env.NODE_ENV || "")
+    .trim()
+    .toLowerCase() === "production"
+    ? "json"
+    : "pretty";
 }
 
 function redactMetaValue(value, depth = 0) {
@@ -79,10 +85,18 @@ class Logger {
     }
   }
 
-  error(msg, meta) { this.log("ERROR", msg, meta); }
-  warn(msg, meta) { this.log("WARN", msg, meta); }
-  info(msg, meta) { this.log("INFO", msg, meta); }
-  debug(msg, meta) { this.log("DEBUG", msg, meta); }
+  error(msg, meta) {
+    this.log("ERROR", msg, meta);
+  }
+  warn(msg, meta) {
+    this.log("WARN", msg, meta);
+  }
+  info(msg, meta) {
+    this.log("INFO", msg, meta);
+  }
+  debug(msg, meta) {
+    this.log("DEBUG", msg, meta);
+  }
 }
 
 const INVITE_URL = `https://redbot.me/invite`;
@@ -122,7 +136,17 @@ function wait(ms, signal) {
 
 function redactSecrets(text) {
   let out = String(text ?? "");
-  for (const envKey of ["TOKEN", "MONGO", "GEMINI", "GEMINI2", "GEMINI3", "GROQ", "CLIENT_SECRET", "API_KEY", "SESSION_SECRET"]) {
+  for (const envKey of [
+    "TOKEN",
+    "MONGO",
+    "GEMINI",
+    "GEMINI2",
+    "GEMINI3",
+    "GROQ",
+    "CLIENT_SECRET",
+    "API_KEY",
+    "SESSION_SECRET",
+  ]) {
     const val = process.env[envKey];
     if (val && val.length >= 6) {
       out = out.split(val).join(`[REDACTED_${envKey}]`);
@@ -164,7 +188,7 @@ async function runWithRetry(task, log, taskName, attempts, baseDelayMs, maxDelay
     } catch (err) {
       lastError = err;
       if (attempt >= attempts) break;
-      const backoff = Math.min(baseDelayMs * (2 ** (attempt - 1)), maxDelayMs);
+      const backoff = Math.min(baseDelayMs * 2 ** (attempt - 1), maxDelayMs);
       log?.warn(`${taskName} falló (intento ${attempt}/${attempts}), reintentando`, {
         err: sanitizeError(err),
         backoff,
@@ -255,12 +279,15 @@ function createBot() {
         if (trimmed === mentionA || trimmed === mentionB) {
           const guildPrefix = guildId ? await getPrefix(guildId) : DEFAULT_PREFIX;
           const lang = guildId ? await getLang(guildId) : "es";
-          await message.reply({
-            content: lang === "en"
-              ? `My prefix in this server is \`${guildPrefix}\``
-              : `Mi prefijo en este servidor es \`${guildPrefix}\``,
-            allowedMentions: { repliedUser: false },
-          }).catch(() => {});
+          await message
+            .reply({
+              content:
+                lang === "en"
+                  ? `My prefix in this server is \`${guildPrefix}\``
+                  : `Mi prefijo en este servidor es \`${guildPrefix}\``,
+              allowedMentions: { repliedUser: false },
+            })
+            .catch(() => {});
           return null;
         }
         if (content.startsWith(mentionA)) return mentionA;
@@ -317,19 +344,39 @@ async function gracefulShutdown(signal, botOrGetter, log) {
       const { stopApi } = require("./api");
       await stopApi();
     } catch {}
-    try { require("./channelsExtra").stopChannelsWorkers(); } catch {}
-    try { require("./reactionRoles").stopTempRoleTimers(); } catch {}
-    try { require("./automation").stopAutomationWorkers(); } catch {}
-    try { require("./feeds").stopSocialFeedWorker(); } catch {}
-    try { require("./community").stopCommunityWorkers(); } catch {}
-    try { require("./reminders").stopReminderTimers?.(); } catch {}
-    try { require("./moderation").stopTempBanTimers?.(); } catch {}
-    try { require("../events/ready").stopPresenceRotation?.(); } catch {}
-    try { await require("./security").closePublicAgent?.(); } catch {}
+    try {
+      require("./channelsExtra").stopChannelsWorkers();
+    } catch {}
+    try {
+      require("./reactionRoles").stopTempRoleTimers();
+    } catch {}
+    try {
+      require("./automation").stopAutomationWorkers();
+    } catch {}
+    try {
+      require("./feeds").stopSocialFeedWorker();
+    } catch {}
+    try {
+      require("./community").stopCommunityWorkers();
+    } catch {}
+    try {
+      require("./reminders").stopReminderTimers?.();
+    } catch {}
+    try {
+      require("./moderation").stopTempBanTimers?.();
+    } catch {}
+    try {
+      require("../events/ready").stopPresenceRotation?.();
+    } catch {}
+    try {
+      await require("./security").closePublicAgent?.();
+    } catch {}
 
     const bot = typeof botOrGetter === "function" ? botOrGetter() : botOrGetter;
     if (typeof bot?.destroy === "function") {
-      await Promise.resolve(bot.destroy()).catch((err) => log?.error("Error al cerrar bot", { err: sanitizeError(err) }));
+      await Promise.resolve(bot.destroy()).catch((err) =>
+        log?.error("Error al cerrar bot", { err: sanitizeError(err) })
+      );
     }
 
     await closeDatabase(log);
@@ -398,12 +445,19 @@ function formatRoleColorInfo(role) {
   };
 }
 
-async function fetchComputedChannelPermissions({ client, channel, targetType = "member", targetId, fallbackPerms = null }) {
+async function fetchComputedChannelPermissions({
+  client,
+  channel,
+  targetType = "member",
+  targetId,
+  fallbackPerms = null,
+}) {
   const rest = client?.rest;
   if (rest?.get && channel?.id && targetId) {
-    const route = targetType === "role"
-      ? Routes.channelPermissionsRole(channel.id, targetId)
-      : Routes.channelPermissionsMember(channel.id, targetId);
+    const route =
+      targetType === "role"
+        ? Routes.channelPermissionsRole(channel.id, targetId)
+        : Routes.channelPermissionsMember(channel.id, targetId);
 
     const [effRes, rawRes] = await Promise.all([
       rest.get(route, { query: new URLSearchParams({ implicit: "true" }) }).catch(() => null),
@@ -456,7 +510,7 @@ function handleCommandError(ctx, err) {
 const commandErrorLog = new Logger("CMD_ERROR");
 
 const avatarUrl = (user, size = 256) => user?.displayAvatarURL?.({ size }) ?? null;
-const roleIconUrl = (role, size = 256) => (role?.icon ? role.iconURL?.({ size }) ?? null : null);
+const roleIconUrl = (role, size = 256) => (role?.icon ? (role.iconURL?.({ size }) ?? null) : null);
 
 function buildActionCard({
   title,
@@ -471,7 +525,9 @@ function buildActionCard({
 }) {
   const modLabel = getCurrentLang() === "en" ? "Moderator" : "Moderador";
   const resolvedThumbnail = thumbnail
-    ? (typeof thumbnail === "string" ? { url: thumbnail, size: thumbnailSize } : thumbnail)
+    ? typeof thumbnail === "string"
+      ? { url: thumbnail, size: thumbnailSize }
+      : thumbnail
     : null;
   return ComponentsV2Builder.card({
     title: title ? V2Text.heading(title, 3, 200) : null,
@@ -494,7 +550,14 @@ function failWith(ctx, err, message) {
   return ctx.ephemeral(ComponentsV2Builder.card({ description: message, color: RED }));
 }
 
-function createListPaginator({ items, ownerId, perPage = 15, timeout = 2 * 60 * 1000, thirdPartyMode = "ephemeral-view", render }) {
+function createListPaginator({
+  items,
+  ownerId,
+  perPage = 15,
+  timeout = 2 * 60 * 1000,
+  thirdPartyMode = "ephemeral-view",
+  render,
+}) {
   return new V2Paginator({
     items,
     perPage,
@@ -574,12 +637,7 @@ async function broadcastDm({ guild, embed, soloRolId, excluirRolId, excluirUserI
         cancelled = true;
         break;
       }
-      const sent = await sendDmWithRetry(
-        members[i],
-        { embeds: [embed], allowedMentions: { parse: [] } },
-        3,
-        signal
-      );
+      const sent = await sendDmWithRetry(members[i], { embeds: [embed], allowedMentions: { parse: [] } }, 3, signal);
       if (!sent && (shuttingDown || signal?.aborted)) {
         cancelled = true;
         break;
@@ -613,7 +671,9 @@ function buildDmAllLogEmbed({ author, enviados, fallidos, titulo, texto, filtros
       { name: isEn ? "Failed" : "Fallidos", value: `\`${fallidos}\``, inline: true },
       { name: isEn ? "Title" : "Título", value: clip(titulo), inline: false },
       { name: isEn ? "Text" : "Texto", value: clip(texto), inline: false },
-      ...(filtros.length ? [{ name: isEn ? "Filters" : "Filtros", value: clip(filtros.join("\n")), inline: false }] : []),
+      ...(filtros.length
+        ? [{ name: isEn ? "Filters" : "Filtros", value: clip(filtros.join("\n")), inline: false }]
+        : [])
     )
     .setTimestamp();
 }

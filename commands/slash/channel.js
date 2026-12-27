@@ -1,8 +1,24 @@
 const { ChannelFlags, ChannelType, PermissionFlagsBits } = require("discord.js");
-const { GroupBuilder, CommandBuilder, ParamsBuilder, Plugins, ComponentsV2Builder, V2Text, V2View } = require("gralonium");
+const {
+  GroupBuilder,
+  CommandBuilder,
+  ParamsBuilder,
+  Plugins,
+  ComponentsV2Builder,
+  V2Text,
+  V2View,
+} = require("gralonium");
 const { RED, GREEN } = require("../../src/config");
 const { invalidateGuildConfigCache, logAction } = require("../../src/guild");
-const { Logger, THINKING_TEXT, noGuildReply, handleCommandError, buildActionCard, avatarUrl, failWith } = require("../../src/runtime");
+const {
+  Logger,
+  THINKING_TEXT,
+  noGuildReply,
+  handleCommandError,
+  buildActionCard,
+  avatarUrl,
+  failWith,
+} = require("../../src/runtime");
 const { checkTargetChannelAccess, fetchBotMember } = require("../../src/shared/utils");
 const { isOwnerOrHasAnyPermission } = require("../../src/shared/permissions");
 const { getMessageText } = require("../../src/adapter");
@@ -62,7 +78,16 @@ const CHANNEL_TYPES = {
   [ChannelType.GuildMedia]: "Media",
 };
 
-function createEveryoneOverwriteCommand({ name, description, paramDesc, overwrite, publicText, color, logTitle, errorMsg }) {
+function createEveryoneOverwriteCommand({
+  name,
+  description,
+  paramDesc,
+  overwrite,
+  publicText,
+  color,
+  logTitle,
+  errorMsg,
+}) {
   return {
     data: new CommandBuilder({ name, description }),
     params: new ParamsBuilder().addChannel({ name: "canal", description: paramDesc, required: false }),
@@ -125,9 +150,13 @@ function createMemberAccessCommand({ name, description, allow, publicText, color
 
       try {
         const targetUser = member?.user ?? member;
-        await channel.permissionOverwrites.edit(member.id ?? member, {
-          ViewChannel: allow,
-        }, { reason: `${modTag}: channel ${name}` });
+        await channel.permissionOverwrites.edit(
+          member.id ?? member,
+          {
+            ViewChannel: allow,
+          },
+          { reason: `${modTag}: channel ${name}` }
+        );
 
         await ctx.send(
           buildActionCard({
@@ -225,10 +254,7 @@ const data = {
 
           const infoCard = new ComponentsV2Builder({ color: RED })
             .addSection(
-              [
-                V2Text.heading(`#${V2Text.clip(channel.name, 100)}`, 3),
-                V2Text.sectionBlock("General", generalRows),
-              ],
+              [V2Text.heading(`#${V2Text.clip(channel.name, 100)}`, 3), V2Text.sectionBlock("General", generalRows)],
               { thumbnail: guild?.iconURL({ size: 1024, extension: "png" }) }
             )
             .addSectionBlock("Configuración", configRows, { separator: true });
@@ -324,7 +350,11 @@ const data = {
       }),
       params: new ParamsBuilder()
         .addString({ name: "tiempo", description: "Duración (ej: 5s, 10m, 1h, 0 desactiva)", required: true })
-        .addChannel({ name: "canal", description: "Canal objetivo (opcional, por defecto el actual)", required: false }),
+        .addChannel({
+          name: "canal",
+          description: "Canal objetivo (opcional, por defecto el actual)",
+          required: false,
+        }),
       plugins: MANAGE_CHANNELS_PLUGINS,
       async code(ctx) {
         await ctx.defer();
@@ -402,7 +432,8 @@ const data = {
           render: ({ view }) =>
             ComponentsV2Builder.confirm({
               title: "¿Estás seguro?",
-              message: "Al confirmar esta acción, el canal será **borrado** y posteriormente clonado con los mismos permisos",
+              message:
+                "Al confirmar esta acción, el canal será **borrado** y posteriormente clonado con los mismos permisos",
               warning: "Todos los mensajes se borrarán",
               confirmId: view.id("confirm"),
               cancelId: view.id("cancel"),
@@ -725,11 +756,15 @@ const autopurgeCommand = {
     if (action === "list") {
       const rules = await AutopurgeRule.find({ guildId: ctx.guild.id }).lean();
       if (!rules.length) return ctx.ephemeral("No hay reglas de autopurge activas");
-      return ctx.send(ComponentsV2Builder.card({
-        title: "Canales con Autopurge",
-        description: rules.map((r) => `• <#${r.channelId}> — cada \`${formatDuration(r.maxAgeMs)}\` (${r.filter})`).join("\n"),
-        color: RED,
-      }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Canales con Autopurge",
+          description: rules
+            .map((r) => `• <#${r.channelId}> — cada \`${formatDuration(r.maxAgeMs)}\` (${r.filter})`)
+            .join("\n"),
+          color: RED,
+        })
+      );
     }
 
     const permErr = checkTargetChannelAccess(ctx, channel, [PermissionFlagsBits.ManageMessages]);
@@ -737,7 +772,13 @@ const autopurgeCommand = {
 
     if (action === "remove") {
       await AutopurgeRule.deleteOne({ channelId: channel.id });
-      return ctx.send(ComponentsV2Builder.card({ title: "Autopurge desactivado", description: `Se quitó autopurge en ${channel}.`, color: RED }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Autopurge desactivado",
+          description: `Se quitó autopurge en ${channel}.`,
+          color: RED,
+        })
+      );
     }
 
     const ms = parseDuration(ctx.get("tiempo"));
@@ -750,11 +791,13 @@ const autopurgeCommand = {
       { $set: { guildId: ctx.guild.id, maxAgeMs: ms, filter, ignorePinned: true } },
       { upsert: true, returnDocument: "after" }
     );
-    await ctx.send(ComponentsV2Builder.card({
-      title: "Autopurge activado",
-      description: `Los mensajes en ${channel} (\`${filter}\`) se borrarán tras \`${formatDuration(ms)}\`.`,
-      color: GREEN,
-    }));
+    await ctx.send(
+      ComponentsV2Builder.card({
+        title: "Autopurge activado",
+        description: `Los mensajes en ${channel} (\`${filter}\`) se borrarán tras \`${formatDuration(ms)}\`.`,
+        color: GREEN,
+      })
+    );
   },
 };
 
@@ -789,11 +832,15 @@ const stickyCommand = {
     if (action === "list") {
       const list = await StickyMessage.find({ guildId: ctx.guild.id, enabled: true }).lean();
       if (!list.length) return ctx.ephemeral("No hay mensajes anclados activos");
-      return ctx.send(ComponentsV2Builder.card({
-        title: "Sticky Messages activos",
-        description: list.map((s) => `• <#${s.channelId}>: ${V2Text.clip(s.content || s.templateName, 70)}`).join("\n"),
-        color: RED,
-      }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Sticky Messages activos",
+          description: list
+            .map((s) => `• <#${s.channelId}>: ${V2Text.clip(s.content || s.templateName, 70)}`)
+            .join("\n"),
+          color: RED,
+        })
+      );
     }
 
     const permErr = checkTargetChannelAccess(ctx, channel, [PermissionFlagsBits.ManageMessages]);
@@ -803,14 +850,25 @@ const stickyCommand = {
       const old = await StickyMessage.findOneAndDelete({ channelId: channel.id }).lean();
       invalidateStickyCache(channel.id);
       if (old?.lastMessageId) await channel.messages?.delete?.(old.lastMessageId).catch(() => {});
-      return ctx.send(ComponentsV2Builder.card({ title: "Sticky eliminado", description: `Se quitó el mensaje anclado de ${channel}.`, color: RED }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Sticky eliminado",
+          description: `Se quitó el mensaje anclado de ${channel}.`,
+          color: RED,
+        })
+      );
     }
 
-    const content = String(ctx.get("mensaje") ?? "").trim().slice(0, 2000);
+    const content = String(ctx.get("mensaje") ?? "")
+      .trim()
+      .slice(0, 2000);
     const templateName = ctx.get("embed") ? String(ctx.get("embed")).trim().toLowerCase() : null;
     if (!content && !templateName) return ctx.ephemeral("Debes escribir un mensaje o indicar una plantilla embed");
 
-    const prev = await StickyMessage.findOne({ channelId: channel.id }).select("lastMessageId").lean().catch(() => null);
+    const prev = await StickyMessage.findOne({ channelId: channel.id })
+      .select("lastMessageId")
+      .lean()
+      .catch(() => null);
     if (prev?.lastMessageId) {
       await channel.messages?.delete?.(prev.lastMessageId).catch(() => {});
     }
@@ -818,15 +876,15 @@ const stickyCommand = {
     const payload = { allowedMentions: { parse: [] } };
     if (content) payload.content = content;
     if (templateName) {
-      const tpl = await EmbedTemplate.findOne({ guildId: ctx.guild.id, name: templateName }).lean().catch(() => null);
+      const tpl = await EmbedTemplate.findOne({ guildId: ctx.guild.id, name: templateName })
+        .lean()
+        .catch(() => null);
       if (tpl) {
         payload.embeds = [renderEmbedTemplate(tpl, { user: ctx.user, member: ctx.member, guild: ctx.guild, channel })];
       }
     }
 
-    const sent = (payload.content || payload.embeds?.length)
-      ? await channel.send(payload).catch(() => null)
-      : null;
+    const sent = payload.content || payload.embeds?.length ? await channel.send(payload).catch(() => null) : null;
     await StickyMessage.findOneAndUpdate(
       { channelId: channel.id },
       { $set: { guildId: ctx.guild.id, content, templateName, lastMessageId: sent?.id ?? null, enabled: true } },
@@ -859,18 +917,35 @@ const tempChannelCommand = {
       name: "tipo",
       description: "Tipo de canal temporal",
       required: false,
-      choices: [{ name: "Texto", value: "text" }, { name: "Voz", value: "voice" }],
+      choices: [
+        { name: "Texto", value: "text" },
+        { name: "Voz", value: "voice" },
+      ],
     })
-    .addChannel({ name: "canal_hub", description: "Canal de voz que actuará como Hub Join-to-Create", required: false }),
+    .addChannel({
+      name: "canal_hub",
+      description: "Canal de voz que actuará como Hub Join-to-Create",
+      required: false,
+    }),
   plugins: MANAGE_CHANNELS_PLUGINS,
   async code(ctx) {
     if (!ctx.guild) return noGuildReply(ctx);
     const mode = ctx.get("modo");
 
     if (mode === "off") {
-      await GuildConfig.findOneAndUpdate({ guildId: ctx.guild.id }, { $set: { voiceHubId: null } }, { upsert: true, returnDocument: "after" });
+      await GuildConfig.findOneAndUpdate(
+        { guildId: ctx.guild.id },
+        { $set: { voiceHubId: null } },
+        { upsert: true, returnDocument: "after" }
+      );
       invalidateGuildConfigCache(ctx.guild.id);
-      return ctx.send(ComponentsV2Builder.card({ title: "Voice Hub desactivado", description: "Ya no se crearán salas automáticas.", color: RED }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Voice Hub desactivado",
+          description: "Ya no se crearán salas automáticas.",
+          color: RED,
+        })
+      );
     }
 
     if (mode === "hub") {
@@ -885,11 +960,13 @@ const tempChannelCommand = {
         { upsert: true, returnDocument: "after" }
       );
       invalidateGuildConfigCache(ctx.guild.id);
-      return ctx.send(ComponentsV2Builder.card({
-        title: "Voice Hub activado",
-        description: `Al entrar a ${hub} se creará una sala temporal (\`${tpl}\`) que se borrará al quedar vacía.`,
-        color: GREEN,
-      }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Voice Hub activado",
+          description: `Al entrar a ${hub} se creará una sala temporal (\`${tpl}\`) que se borrará al quedar vacía.`,
+          color: GREEN,
+        })
+      );
     }
 
     const ms = parseDuration(ctx.get("duracion"));
@@ -909,11 +986,13 @@ const tempChannelCommand = {
     if (res?.error === "limit") return ctx.ephemeral(`Límite alcanzado: máximo ${res.max} canales temporales activos.`);
     if (!res?.ok || !res.expiresAt) return ctx.ephemeral("No se pudo crear el canal temporal");
     const ts = Math.floor(res.expiresAt.getTime() / 1000);
-    await ctx.send(ComponentsV2Builder.card({
-      title: "Canal temporal creado",
-      description: `${res.channel} se autodestruirá <t:${ts}:R>.`,
-      color: GREEN,
-    }));
+    await ctx.send(
+      ComponentsV2Builder.card({
+        title: "Canal temporal creado",
+        description: `${res.channel} se autodestruirá <t:${ts}:R>.`,
+        color: GREEN,
+      })
+    );
   },
 };
 
@@ -927,10 +1006,18 @@ const voiceTextLinkCommand = {
       name: "accion",
       description: "Acción",
       required: true,
-      choices: [{ name: "Vincular", value: "add" }, { name: "Desvincular", value: "remove" }, { name: "Listar", value: "list" }],
+      choices: [
+        { name: "Vincular", value: "add" },
+        { name: "Desvincular", value: "remove" },
+        { name: "Listar", value: "list" },
+      ],
     })
     .addChannel({ name: "canal_voz", description: "Canal de voz", required: false })
-    .addChannel({ name: "canal_texto", description: "Canal de texto privado a desbloquear al entrar", required: false }),
+    .addChannel({
+      name: "canal_texto",
+      description: "Canal de texto privado a desbloquear al entrar",
+      required: false,
+    }),
   plugins: MANAGE_CHANNELS_PLUGINS,
   async code(ctx) {
     if (!ctx.guild) return noGuildReply(ctx);
@@ -942,11 +1029,13 @@ const voiceTextLinkCommand = {
     if (action === "list") {
       const list = await VoiceLink.find({ guildId: ctx.guild.id, targetType: "text" }).lean();
       if (!list.length) return ctx.ephemeral("No hay vínculos voz-texto configurados");
-      return ctx.send(ComponentsV2Builder.card({
-        title: "Vínculos Voz → Texto",
-        description: list.map((l) => `• <#${l.voiceChannelId}> → <#${l.targetId}>`).join("\n"),
-        color: RED,
-      }));
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Vínculos Voz → Texto",
+          description: list.map((l) => `• <#${l.voiceChannelId}> → <#${l.targetId}>`).join("\n"),
+          color: RED,
+        })
+      );
     }
 
     const voiceCh = ctx.get("canal_voz");
@@ -956,8 +1045,19 @@ const voiceTextLinkCommand = {
     }
 
     if (action === "remove") {
-      await VoiceLink.deleteOne({ guildId: ctx.guild.id, voiceChannelId: voiceCh.id, targetType: "text", targetId: textCh.id });
-      return ctx.send(ComponentsV2Builder.card({ title: "Vínculo eliminado", description: `Se desvinculó ${voiceCh} de ${textCh}.`, color: RED }));
+      await VoiceLink.deleteOne({
+        guildId: ctx.guild.id,
+        voiceChannelId: voiceCh.id,
+        targetType: "text",
+        targetId: textCh.id,
+      });
+      return ctx.send(
+        ComponentsV2Builder.card({
+          title: "Vínculo eliminado",
+          description: `Se desvinculó ${voiceCh} de ${textCh}.`,
+          color: RED,
+        })
+      );
     }
 
     await VoiceLink.findOneAndUpdate(
@@ -965,11 +1065,13 @@ const voiceTextLinkCommand = {
       { $setOnInsert: { guildId: ctx.guild.id } },
       { upsert: true, returnDocument: "after" }
     );
-    await ctx.send(ComponentsV2Builder.card({
-      title: "Voice-Text Link activado",
-      description: `Quien entre a ${voiceCh} obtendrá acceso a ${textCh} automáticamente hasta que salga.`,
-      color: GREEN,
-    }));
+    await ctx.send(
+      ComponentsV2Builder.card({
+        title: "Voice-Text Link activado",
+        description: `Quien entre a ${voiceCh} obtendrá acceso a ${textCh} automáticamente hasta que salga.`,
+        color: GREEN,
+      })
+    );
   },
 };
 
@@ -1021,7 +1123,9 @@ const voiceStatusCommand = {
           PermissionFlagsBits.ManageGuild,
         ]);
         if (!canConfigAuto) {
-          return ctx.ephemeral("Necesitas el permiso **Administrar canales** o **Administrar servidor** para cambiar el modo automático.");
+          return ctx.ephemeral(
+            "Necesitas el permiso **Administrar canales** o **Administrar servidor** para cambiar el modo automático."
+          );
         }
 
         const enabled = modoAuto === "on";
@@ -1098,9 +1202,12 @@ const voiceStatusCommand = {
         const userPerms = targetCh.permissionsFor(ctx.member);
         const canUser =
           userPerms?.has?.(PermissionFlagsBits.ViewChannel) &&
-          (userPerms?.has?.(PermissionFlagsBits.SetVoiceChannelStatus) || userPerms?.has?.(PermissionFlagsBits.ManageChannels));
+          (userPerms?.has?.(PermissionFlagsBits.SetVoiceChannelStatus) ||
+            userPerms?.has?.(PermissionFlagsBits.ManageChannels));
         if (!canUser) {
-          return ctx.ephemeral("Necesitas el permiso **Establecer estado del canal de voz** o **Administrar canales** en ese canal.");
+          return ctx.ephemeral(
+            "Necesitas el permiso **Establecer estado del canal de voz** o **Administrar canales** en ese canal."
+          );
         }
       }
 
@@ -1108,7 +1215,8 @@ const voiceStatusCommand = {
       const botPerms = me && typeof targetCh.permissionsFor === "function" ? targetCh.permissionsFor(me) : null;
       if (
         !botPerms?.has?.(PermissionFlagsBits.ViewChannel) ||
-        (!botPerms?.has?.(PermissionFlagsBits.SetVoiceChannelStatus) && !botPerms?.has?.(PermissionFlagsBits.ManageChannels))
+        (!botPerms?.has?.(PermissionFlagsBits.SetVoiceChannelStatus) &&
+          !botPerms?.has?.(PermissionFlagsBits.ManageChannels))
       ) {
         return ctx.ephemeral("No tengo el permiso **Establecer estado del canal de voz** en ese canal.");
       }

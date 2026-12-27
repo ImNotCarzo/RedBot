@@ -4,7 +4,12 @@ const { GuildConfig, JoinRole } = require("../../database");
 const { getGuildConfigCached, invalidateGuildConfigCache } = require("../../guild");
 const { fetchBotMember } = require("../../shared/utils");
 const { json } = require("../http");
-const { serializeGreetingBlock, parseGreetingEmbedPatch, parseGreetingCardPatch, sanitizeSlug } = require("./serializers");
+const {
+  serializeGreetingBlock,
+  parseGreetingEmbedPatch,
+  parseGreetingCardPatch,
+  sanitizeSlug,
+} = require("./serializers");
 const { validateDashboardRole, getTextChannel, parseJsonOrReply } = require("./helpers");
 
 async function handlePutWelcomes(req, res, guild, session) {
@@ -118,7 +123,9 @@ async function handlePutWelcomes(req, res, guild, session) {
         { $set: { ignoreBots: jr.ignoreBots } },
         { returnDocument: "after" }
       ).lean();
-      joinRoleResult = updatedJr ? { roleId: updatedJr.roleId, ignoreBots: Boolean(updatedJr.ignoreBots) } : { roleId: null, ignoreBots: false };
+      joinRoleResult = updatedJr
+        ? { roleId: updatedJr.roleId, ignoreBots: Boolean(updatedJr.ignoreBots) }
+        : { roleId: null, ignoreBots: false };
     }
   }
 
@@ -135,8 +142,12 @@ async function handlePutWelcomes(req, res, guild, session) {
   }
 
   if (!joinRoleResult) {
-    const existingJr = await JoinRole.findOne({ guildId }).lean().catch(() => null);
-    joinRoleResult = existingJr ? { roleId: existingJr.roleId, ignoreBots: Boolean(existingJr.ignoreBots) } : { roleId: null, ignoreBots: false };
+    const existingJr = await JoinRole.findOne({ guildId })
+      .lean()
+      .catch(() => null);
+    joinRoleResult = existingJr
+      ? { roleId: existingJr.roleId, ignoreBots: Boolean(existingJr.ignoreBots) }
+      : { roleId: null, ignoreBots: false };
   }
 
   return json(
@@ -170,7 +181,9 @@ async function handleTestWelcome(req, res, guild, session) {
 
   const actorId = session?.uid ? String(session.uid) : null;
   const member =
-    (actorId ? (guild.members?.cache?.get(actorId) ?? await guild.members?.fetch?.(actorId).catch(() => null)) : null) ??
+    (actorId
+      ? (guild.members?.cache?.get(actorId) ?? (await guild.members?.fetch?.(actorId).catch(() => null)))
+      : null) ??
     guild.members?.me ??
     (await fetchBotMember(guild));
   if (!member) {

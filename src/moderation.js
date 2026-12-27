@@ -22,7 +22,10 @@ function generateId(length = 6) {
 
 function parseDuration(raw) {
   if (typeof raw !== "string") return null;
-  const match = raw.trim().toLowerCase().match(/^(\d+)(s|m|h|d|w)$/);
+  const match = raw
+    .trim()
+    .toLowerCase()
+    .match(/^(\d+)(s|m|h|d|w)$/);
   if (!match) return null;
   const value = Number.parseInt(match[1], 10);
   if (!Number.isFinite(value) || value <= 0) return null;
@@ -41,11 +44,21 @@ function formatDuration(ms) {
   return `${Math.floor(h / 24)}d`;
 }
 
-async function addModCase({ guildId, userId, moderatorId, type, reason = "Sin razón", durationMs = null, caseId = null }) {
+async function addModCase({
+  guildId,
+  userId,
+  moderatorId,
+  type,
+  reason = "Sin razón",
+  durationMs = null,
+  caseId = null,
+}) {
   if (!guildId || !userId || !moderatorId || !type) return null;
   if (!isDbReady(ModCase)) return null;
   const normalizedReason = (typeof reason === "string" ? reason.trim() : "") || "Sin razón";
-  const resolvedCaseId = String(caseId || generateId()).trim().toUpperCase();
+  const resolvedCaseId = String(caseId || generateId())
+    .trim()
+    .toUpperCase();
   try {
     return await ModCase.create({
       guildId,
@@ -108,14 +121,14 @@ async function listUnifiedHistoryForUser({ guildId, userId }) {
       legacyWarn: true,
     }));
 
-  return [...cases, ...legacyWarns].sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  );
+  return [...cases, ...legacyWarns].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
 async function addWarn({ guildId, userId, moderatorId, reason, warnId }) {
   const normalizedReason = (typeof reason === "string" ? reason.trim() : "") || "Sin razón";
-  let normalizedWarnId = String(warnId || generateId()).trim().toUpperCase();
+  let normalizedWarnId = String(warnId || generateId())
+    .trim()
+    .toUpperCase();
 
   try {
     await Warn.create({
@@ -157,7 +170,9 @@ async function removeWarnById({ guildId, warnId }) {
   const normalizedWarnId = String(warnId).trim().toUpperCase();
   const removed = await Warn.findOneAndDelete({ guildId, warnId: normalizedWarnId });
   if (isDbReady(ModCase)) {
-    const deletedCase = await ModCase.findOneAndDelete({ guildId, type: "warn", caseId: normalizedWarnId }).catch(() => null);
+    const deletedCase = await ModCase.findOneAndDelete({ guildId, type: "warn", caseId: normalizedWarnId }).catch(
+      () => null
+    );
     if (!removed && deletedCase) {
       return { userId: deletedCase.userId, warnId: deletedCase.caseId };
     }
@@ -176,11 +191,15 @@ async function clearWarnsForUser({ guildId, userId }) {
 }
 
 async function findModCaseById({ guildId, caseId }) {
-  const norm = String(caseId ?? "").trim().toUpperCase();
+  const norm = String(caseId ?? "")
+    .trim()
+    .toUpperCase();
   if (!guildId || !norm) return null;
 
   if (isDbReady(ModCase)) {
-    const found = await ModCase.findOne({ guildId, caseId: norm }).lean().catch(() => null);
+    const found = await ModCase.findOne({ guildId, caseId: norm })
+      .lean()
+      .catch(() => null);
     if (found) {
       return {
         caseId: found.caseId,
@@ -195,7 +214,9 @@ async function findModCaseById({ guildId, caseId }) {
     }
   }
 
-  const warn = await Warn.findOne({ guildId, warnId: norm }).lean().catch(() => null);
+  const warn = await Warn.findOne({ guildId, warnId: norm })
+    .lean()
+    .catch(() => null);
   if (warn) {
     return {
       caseId: warn.warnId,
@@ -212,8 +233,13 @@ async function findModCaseById({ guildId, caseId }) {
 }
 
 async function updateModCaseReason({ guildId, caseId, reason }) {
-  const norm = String(caseId ?? "").trim().toUpperCase();
-  const cleanReason = String(reason ?? "").trim().slice(0, 500) || "Sin razón";
+  const norm = String(caseId ?? "")
+    .trim()
+    .toUpperCase();
+  const cleanReason =
+    String(reason ?? "")
+      .trim()
+      .slice(0, 500) || "Sin razón";
   if (!guildId || !norm) return null;
 
   let updatedCase = null;
@@ -222,7 +248,9 @@ async function updateModCaseReason({ guildId, caseId, reason }) {
       { guildId, caseId: norm },
       { $set: { reason: cleanReason } },
       { returnDocument: "after" }
-    ).lean().catch(() => null);
+    )
+      .lean()
+      .catch(() => null);
   }
 
   let updatedWarn = null;
@@ -231,7 +259,9 @@ async function updateModCaseReason({ guildId, caseId, reason }) {
       { guildId, warnId: norm },
       { $set: { reason: cleanReason } },
       { returnDocument: "after" }
-    ).lean().catch(() => null);
+    )
+      .lean()
+      .catch(() => null);
   }
 
   if (updatedCase) {
@@ -263,11 +293,7 @@ async function updateModCaseReason({ guildId, caseId, reason }) {
 
 async function upsertTempBan({ guildId, userId, unbanAt }) {
   const when = unbanAt instanceof Date ? unbanAt : new Date(unbanAt);
-  await TempBan.findOneAndUpdate(
-    { guildId, userId },
-    { unbanAt: when },
-    { upsert: true, setDefaultsOnInsert: true }
-  );
+  await TempBan.findOneAndUpdate({ guildId, userId }, { unbanAt: when }, { upsert: true, setDefaultsOnInsert: true });
   return when;
 }
 
@@ -397,7 +423,11 @@ async function applyWarnEscalation(guild, member, totalWarns) {
     title: lang === "en" ? "Auto-Mute Applied" : "Auto-mute aplicado",
     color: YELLOW,
     fields: [
-      { name: lang === "en" ? "User" : "Usuario", value: `${member.user?.tag ?? member.id} (\`${member.id}\`)`, inline: true },
+      {
+        name: lang === "en" ? "User" : "Usuario",
+        value: `${member.user?.tag ?? member.id} (\`${member.id}\`)`,
+        inline: true,
+      },
       { name: lang === "en" ? "Warnings" : "Advertencias", value: `${totalWarns}`, inline: true },
       { name: lang === "en" ? "Duration" : "Duración", value: formatDuration(muteMs), inline: true },
     ],

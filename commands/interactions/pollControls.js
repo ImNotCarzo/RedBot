@@ -11,7 +11,7 @@ function buildPollControlCard({ question, channelId, messageId, ownerId, body = 
   b._i18nLang = lang;
   b.addText(
     `${V2Text.heading(isEn ? "Poll control" : "Control de encuesta", 3)}\n` +
-    `${V2Text.subtext(V2Text.clip(question || (isEn ? "Poll" : "Encuesta"), 90))}`
+      `${V2Text.subtext(V2Text.clip(question || (isEn ? "Poll" : "Encuesta"), 90))}`
   );
   if (body) b.addSeparator("small").addText(V2Text.clip(body, 2500));
   if (!ended && channelId && messageId && ownerId) {
@@ -46,21 +46,22 @@ async function resolvePollContext(ctx, handler) {
     if (!isOwner && !isMod) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "Only the poll creator or a moderator can use these controls." : "Solo quien creó la encuesta o un moderador puede usar estos controles."
+        isEn
+          ? "Only the poll creator or a moderator can use these controls."
+          : "Solo quien creó la encuesta o un moderador puede usar estos controles."
       );
     }
 
     const ch =
-      guild.channels.cache.get(args.channelId) ??
-      (await guild.channels.fetch(args.channelId).catch(() => null));
-    const pollMsg = ch?.isTextBased?.()
-      ? await ch.messages.fetch(args.messageId).catch(() => null)
-      : null;
+      guild.channels.cache.get(args.channelId) ?? (await guild.channels.fetch(args.channelId).catch(() => null));
+    const pollMsg = ch?.isTextBased?.() ? await ch.messages.fetch(args.messageId).catch(() => null) : null;
 
     if (!pollMsg?.poll) {
       return replyInteractionEphemeral(
         interaction,
-        isEn ? "Could not fetch this poll (it may have been deleted)." : "No pude consultar esta encuesta (puede haber sido borrada)."
+        isEn
+          ? "Could not fetch this poll (it may have been deleted)."
+          : "No pude consultar esta encuesta (puede haber sido borrada)."
       );
     }
 
@@ -74,54 +75,52 @@ const pollRouter = createPersistentRouter("pollctl", {
   inFlightSilent: true,
 });
 
-pollRouter.on(
-  "voters",
-  { schema: ["channelId:snowflake", "messageId:snowflake", "ownerId:snowflake"] },
-  (ctx) =>
-    resolvePollContext(ctx, async ({ interaction, pollMsg, args, lang, isEn }) => {
-      const answers = [...pollMsg.poll.answers.values()];
-      const summaryLines = await Promise.all(
-        answers.map(async (ans) => {
-          const votersCol = await ans.voters.fetch({ limit: 25 }).catch(() => null);
-          const votersList = votersCol?.size
-            ? [...votersCol.values()].slice(0, 12).map((u) => `<@${u.id}>`).join(", ") +
-              (votersCol.size > 12 ? ` +${votersCol.size - 12}` : "")
-            : isEn ? "*No votes*" : "*Sin votos*";
-          return `• **${V2Text.clip(ans.text, 55)}** (\`${ans.voteCount ?? 0}\`): ${votersList}`;
-        })
-      );
-      const card = buildPollControlCard({
-        question: pollMsg.poll.question?.text,
-        channelId: args.channelId,
-        messageId: args.messageId,
-        ownerId: args.ownerId,
-        body: summaryLines.join("\n"),
-        ended: Boolean(pollMsg.poll.resultsFinalized),
-        lang,
-      });
-      return interaction.update(card.toPayload({ ephemeral: true })).catch(() => {});
-    })
+pollRouter.on("voters", { schema: ["channelId:snowflake", "messageId:snowflake", "ownerId:snowflake"] }, (ctx) =>
+  resolvePollContext(ctx, async ({ interaction, pollMsg, args, lang, isEn }) => {
+    const answers = [...pollMsg.poll.answers.values()];
+    const summaryLines = await Promise.all(
+      answers.map(async (ans) => {
+        const votersCol = await ans.voters.fetch({ limit: 25 }).catch(() => null);
+        const votersList = votersCol?.size
+          ? [...votersCol.values()]
+              .slice(0, 12)
+              .map((u) => `<@${u.id}>`)
+              .join(", ") + (votersCol.size > 12 ? ` +${votersCol.size - 12}` : "")
+          : isEn
+            ? "*No votes*"
+            : "*Sin votos*";
+        return `• **${V2Text.clip(ans.text, 55)}** (\`${ans.voteCount ?? 0}\`): ${votersList}`;
+      })
+    );
+    const card = buildPollControlCard({
+      question: pollMsg.poll.question?.text,
+      channelId: args.channelId,
+      messageId: args.messageId,
+      ownerId: args.ownerId,
+      body: summaryLines.join("\n"),
+      ended: Boolean(pollMsg.poll.resultsFinalized),
+      lang,
+    });
+    return interaction.update(card.toPayload({ ephemeral: true })).catch(() => {});
+  })
 );
 
-pollRouter.on(
-  "end",
-  { schema: ["channelId:snowflake", "messageId:snowflake", "ownerId:snowflake"] },
-  (ctx) =>
-    resolvePollContext(ctx, async ({ interaction, pollMsg, args, lang, isEn }) => {
-      if (!pollMsg.poll.resultsFinalized) {
-        await pollMsg.poll.end().catch(() => {});
-      }
-      const card = buildPollControlCard({
-        question: pollMsg.poll.question?.text,
-        channelId: args.channelId,
-        messageId: args.messageId,
-        ownerId: args.ownerId,
-        body: isEn ? "Poll ended manually." : "Encuesta finalizada manualmente.",
-        ended: true,
-        lang,
-      });
-      return interaction.update(card.toPayload({ ephemeral: true })).catch(() => {});
-    })
+pollRouter.on("end", { schema: ["channelId:snowflake", "messageId:snowflake", "ownerId:snowflake"] }, (ctx) =>
+  resolvePollContext(ctx, async ({ interaction, pollMsg, args, lang, isEn }) => {
+    if (!pollMsg.poll.resultsFinalized) {
+      await pollMsg.poll.end().catch(() => {});
+    }
+    const card = buildPollControlCard({
+      question: pollMsg.poll.question?.text,
+      channelId: args.channelId,
+      messageId: args.messageId,
+      ownerId: args.ownerId,
+      body: isEn ? "Poll ended manually." : "Encuesta finalizada manualmente.",
+      ended: true,
+      lang,
+    });
+    return interaction.update(card.toPayload({ ephemeral: true })).catch(() => {});
+  })
 );
 
 pollRouter.code = (bot, interaction) => pollRouter.handle(interaction, bot);
