@@ -246,8 +246,10 @@ function assertLocalizationsComplete(node, trail) {
 }
 
 function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
-  const newSource = fs.readFileSync(path.join(ROOT, "src/i18n.js"), "utf8");
-  const currentI18n = loadI18nWithInternals(newSource);
+  const currentI18n = {
+    ...require(path.join(ROOT, "src/i18n")),
+    __internals: require(path.join(ROOT, "src/i18n/internal.js")),
+  };
   const { STRINGS, EXACT_ES_TO_EN, PATTERN_ES_TO_EN } = currentI18n.__internals;
 
   const esKeys = Object.keys(STRINGS.es).sort();
@@ -398,7 +400,7 @@ function checkI18n(jsFiles, rawPayloads, helpCommands = {}) {
 
     const codeDiff = execFileSync(
       "git",
-      ["diff", "-U0", BASELINE_COMMIT, "--", "commands/", "events/", "src/", ":(exclude)src/i18n.js"],
+      ["diff", "-U0", BASELINE_COMMIT, "--", "commands/", "events/", "src/", ":(exclude)src/i18n.js", ":(exclude)src/i18n/"],
       { cwd: ROOT, encoding: "utf8", maxBuffer: 10 * 1024 * 1024 }
     );
     const diffLines = codeDiff.split(/\r?\n/);
