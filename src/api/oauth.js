@@ -97,7 +97,7 @@ function handleInviteRedirect(req, res, urlObj) {
   res.writeHead(302, {
     Location: `https://discord.com/oauth2/authorize?${params.toString()}`,
     "Cache-Control": "no-store",
-    "Set-Cookie": `redbot_oauth_state=${oauthState}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secureAttr}`,
+    "Set-Cookie": `redbot_oauth_state=${oauthState}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600; Priority=High${secureAttr}`,
   });
   res.end();
 }
@@ -220,7 +220,7 @@ function handleAuthLoginRedirect(req, res, urlObj) {
   res.writeHead(302, {
     Location: `https://discord.com/oauth2/authorize?${params.toString()}`,
     "Cache-Control": "no-store",
-    "Set-Cookie": `redbot_oauth_state=${oauthState}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600${secureAttr}`,
+    "Set-Cookie": `redbot_oauth_state=${oauthState}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600; Priority=High${secureAttr}`,
   });
   res.end();
 }
@@ -326,14 +326,14 @@ function handleAuthLogout(req, res) {
   revokeDashboardSession(session);
   const { redirectUri } = getOAuthSettings();
   const secureAttr = isSecureRequest(req, redirectUri) ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `redbot_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`);
+  res.setHeader("Set-Cookie", `redbot_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Priority=High${secureAttr}`);
   return json(res, 200, { ok: true }, { noStore: true });
 }
 
 async function handleOAuthCallback(req, res, urlObj) {
   const { clientId, clientSecret, redirectUri, successUrl } = getOAuthSettings();
   const secureAttr = isSecureRequest(req, redirectUri) ? "; Secure" : "";
-  const clearCookie = `redbot_oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`;
+  const clearCookie = `redbot_oauth_state=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Priority=High${secureAttr}`;
 
   const oauthError = urlObj.searchParams.get("error");
   if (oauthError) {
@@ -406,7 +406,7 @@ async function handleOAuthCallback(req, res, urlObj) {
       const token = createDashboardSession({ user, guilds });
       const returnUrl = resolveSafeReturnUrl(stateEntry.returnTo);
       const location = `${returnUrl.split("#")[0]}#session=${encodeURIComponent(token)}`;
-      const sessionCookie = `redbot_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400${secureAttr}`;
+      const sessionCookie = `redbot_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400; Priority=High${secureAttr}`;
       res.writeHead(302, {
         Location: location,
         "Cache-Control": "no-store",

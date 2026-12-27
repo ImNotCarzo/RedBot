@@ -6,7 +6,16 @@ const {
   setApiContext,
   clearAllStores,
 } = require("./context");
-const { checkRate, json, setCors, isAuthorized } = require("./http");
+const {
+  checkRate,
+  json,
+  setCors,
+  isAuthorized,
+  isOriginAllowed,
+  verifyMutationOrigin,
+  resolveRequestId,
+  FORBIDDEN_ORIGIN_ERROR,
+} = require("./http");
 const { getRequestSession, pruneExpiredStores } = require("./session");
 const {
   handleInviteRedirect,
@@ -21,9 +30,15 @@ const { handleDashboardRoute } = require("./dashboard");
 const { handleDownloadResolve, handleDownloadFile } = require("./download");
 
 async function handleRequest(req, res) {
-  setCors(res);
+  const requestId = resolveRequestId(req);
+  res.setHeader("X-Request-Id", requestId);
+
+  setCors(req, res);
 
   if (req.method === "OPTIONS") {
+    if (!isOriginAllowed(req)) {
+      return json(res, 403, { error: FORBIDDEN_ORIGIN_ERROR });
+    }
     res.writeHead(204);
     return res.end();
   }
@@ -58,6 +73,10 @@ async function handleRequest(req, res) {
   }
   if (!isTicketRoute && !isDashboardGuildRoute && !isDownloadResolve && !isDownloadFile && !isLogoutRoute && req.method !== "GET") {
     return json(res, 405, { error: "Method not allowed" });
+  }
+
+  if (!verifyMutationOrigin(req)) {
+    return json(res, 403, { error: FORBIDDEN_ORIGIN_ERROR });
   }
 
   // X-Forwarded-For solo se respeta con TRUST_PROXY=true (detras de un proxy que lo sobrescriba)

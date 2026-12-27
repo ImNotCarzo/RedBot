@@ -139,6 +139,8 @@ function normalizeCookies(rawSetCookie) {
     cookie
       .replace(/(redbot_oauth_state=)[^;]+/, "$1<STATE>")
       .replace(/(redbot_session=)[^;]+/, "$1<SESSION>")
+      // Priority=High es un atributo aditivo de endurecimiento (Fase 2); no existe en el baseline 2d06da3.
+      .replace(/; Priority=High/gi, "")
   );
 }
 
@@ -1367,6 +1369,162 @@ async function verifyDashboardV050Parity(currentApi, envCtrl) {
   }
 }
 
+async function verifySecurityHardening(currentApi, envCtrl) {
+  const { mockClient, silentLogger, resetStores, setTestEnv } = envCtrl;
+  resetStores();
+  setTestEnv({});
+
+  const configBase = {
+    API_HOST: "127.0.0.1",
+    TRUST_PROXY: true,
+    API_KEY: TEST_API_KEY,
+    CLIENT_ID: TEST_CLIENT_ID,
+    CLIENT_SECRET: TEST_CLIENT_SECRET,
+    SESSION_SECRET: TEST_SESSION_SECRET,
+    OAUTH_REDIRECT_URI: "http://127.0.0.1/api/oauth/callback",
+    DASHBOARD_URL: "https://redbot.me/tickets",
+    API_CORS_ORIGIN: "https://redbot.me,https://www.redbot.me",
+  };
+
+  const issueSession = async (port) => {
+    const rLogin = await httpRequest(port, {
+      path: "/api/auth/login?return_to=http://127.0.0.1:4321/tickets",
+      headers: { Origin: "https://redbot.me" },
+    });
+    const dashState = extractCookieValue(rLogin.headers["set-cookie"], "redbot_oauth_state");
+    assertCondition(Boolean(dashState), "Seguridad: falta cookie redbot_oauth_state en login");
+    const rCb = await httpRequest(port, {
+      path: `/api/oauth/callback?code=dashcode&state=${encodeURIComponent(dashState)}`,
+      headers: { Cookie: `redbot_oauth_state=${dashState}` },
+    });
+    const token = extractCookieValue(rCb.headers["set-cookie"], "redbot_session");
+    assertCondition(Boolean(token), "Seguridad: falta cookie redbot_session en callback");
+    return token;
+  };
+
+  const port = await getFreePort();
+  await currentApi.startApi(mockClient, { ...configBase, API_PORT: port }, silentLogger);
+
+  try {
+    const rPreOk = await httpRequest(port, {
+      method: "OPTIONS",
+      path: "/api/stats",
+      headers: { Origin: "https://redbot.me", "Access-Control-Request-Headers": "x-request-id" },
+    });
+    assertCondition(rPreOk.status === 204, `Seguridad: OPTIONS permitido esperado 204, obtuvo ${rPreOk.status}`);
+    assertCondition(
+      rPreOk.headers["access-control-allow-origin"] === "https://redbot.me",
+      "Seguridad: CORS debe hacer echo del Origin permitido"
+    );
+    assertCondition(
+      String(rPreOk.headers["access-control-allow-headers"] || "").includes("X-Request-Id"),
+      "Seguridad: allow-headers debe incluir X-Request-Id"
+    );
+    assertCondition(
+      String(rPreOk.headers["access-control-expose-headers"] || "").includes("X-Request-Id"),
+      "Seguridad: expose-headers debe incluir X-Request-Id"
+    );
+    assertCondition(String(rPreOk.headers.vary || "").includes("Origin"), "Seguridad: Vary debe incluir Origin");
+
+    const rPreBad = await httpRequest(port, {
+      method: "OPTIONS",
+      path: "/api/stats",
+      headers: { Origin: "https://evil.example" },
+    });
+    assertCondition(
+      rPreBad.status === 403 &&
+        rPreBad.json?.error === "Forbidden origin" &&
+        rPreBad.headers["access-control-allow-origin"] === undefined,
+      `Seguridad: OPTIONS con Origin ajeno esperado 403 sin ACAO, obtuvo ${rPreBad.status}`
+    );
+
+    const rReqId = await httpRequest(port, { path: "/api/stats", headers: { "X-Request-Id": "req-abc-12345" } });
+    assertCondition(
+      rReqId.status === 200 && rReqId.headers["x-request-id"] === "req-abc-12345",
+      "Seguridad: X-Request-Id valido debe reflejarse"
+    );
+    const rReqIdBad = await httpRequest(port, { path: "/api/stats", headers: { "X-Request-Id": "bad id!" } });
+    assertCondition(
+      /^[A-Za-z0-9._-]{8,64}$/.test(String(rReqIdBad.headers["x-request-id"] || "")) &&
+        rReqIdBad.headers["x-request-id"] !== "bad id!",
+      "Seguridad: X-Request-Id invalido debe reemplazarse"
+    );
+
+    const rLoginCookie = await httpRequest(port, { path: "/api/auth/login?return_to=http://127.0.0.1:4321/tickets" });
+    assertCondition(
+      String(rLoginCookie.headers["set-cookie"] || "").includes("Priority=High"),
+      "Seguridad: cookie OAuth debe incluir Priority=High"
+    );
+
+    const tokenAllowed = await issueSession(port);
+    const cookieAllowed = { Cookie: `redbot_session=${encodeURIComponent(tokenAllowed)}` };
+    const rLogoutAllowed = await httpRequest(port, {
+      method: "POST",
+      path: "/api/auth/logout",
+      headers: { ...cookieAllowed, Origin: "https://redbot.me" },
+    });
+    assertCondition(
+      rLogoutAllowed.status === 200 &&
+        rLogoutAllowed.json?.ok === true &&
+        String(rLogoutAllowed.headers["set-cookie"] || "").includes("Priority=High"),
+      `Seguridad: logout con Origin permitido esperado 200 con Priority=High, obtuvo ${rLogoutAllowed.status}`
+    );
+    const rAfterAllowedLogout = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: cookieAllowed });
+    assertCondition(rAfterAllowedLogout.status === 401, "Seguridad: la sesion debe quedar revocada tras logout permitido");
+
+    const tokenEvil = await issueSession(port);
+    const cookieEvil = { Cookie: `redbot_session=${encodeURIComponent(tokenEvil)}` };
+    const rLogoutEvil = await httpRequest(port, {
+      method: "POST",
+      path: "/api/auth/logout",
+      headers: { ...cookieEvil, Origin: "https://evil.example" },
+    });
+    assertCondition(
+      rLogoutEvil.status === 403 && rLogoutEvil.json?.error === "Forbidden origin",
+      `Seguridad: logout con Origin ajeno esperado 403, obtuvo ${rLogoutEvil.status}`
+    );
+    const rStillValid = await httpRequest(port, { path: `/api/tickets/${GUILD_ALLOWED}`, headers: cookieEvil });
+    assertCondition(
+      rStillValid.status === 200,
+      `Seguridad: la sesion no debe revocarse con Origin ajeno (${rStillValid.status})`
+    );
+
+    const rLogoutBadRef = await httpRequest(port, {
+      method: "POST",
+      path: "/api/auth/logout",
+      headers: { ...cookieEvil, Referer: "https://evil.example/tickets" },
+    });
+    assertCondition(
+      rLogoutBadRef.status === 403 && rLogoutBadRef.json?.error === "Forbidden origin",
+      `Seguridad: Referer ajeno debe bloquearse (${rLogoutBadRef.status})`
+    );
+    const rLogoutGoodRef = await httpRequest(port, {
+      method: "POST",
+      path: "/api/auth/logout",
+      headers: { ...cookieEvil, Referer: "https://www.redbot.me/tickets" },
+    });
+    assertCondition(
+      rLogoutGoodRef.status === 200 && rLogoutGoodRef.json?.ok === true,
+      `Seguridad: Referer permitido debe aceptarse (${rLogoutGoodRef.status})`
+    );
+
+    const rBearerPut = await httpRequest(port, {
+      method: "PUT",
+      path: `/api/tickets/${GUILD_ALLOWED}/config`,
+      headers: { Authorization: `Bearer ${TEST_API_KEY}` },
+      body: { enabled: true },
+    });
+    assertCondition(
+      rBearerPut.status === 200,
+      `Seguridad: PUT con Bearer sin Origin esperado 200, obtuvo ${rBearerPut.status}`
+    );
+  } finally {
+    await currentApi.stopApi();
+  }
+
+  return { tested: true };
+}
+
 async function runApiTests({ verbose = false } = {}) {
   const envCtrl = installApiMocks();
   try {
@@ -1394,13 +1552,15 @@ async function runApiTests({ verbose = false } = {}) {
     const b3LogoutCheck = await verifyB3LogoutPostOnly(currentApi, baselineApi, envCtrl);
     const b3PermCheck = await verifyB3CanManageGuildLive(currentApi, baselineApi, envCtrl);
     await verifyDashboardV050Parity(currentApi, envCtrl);
+    const securityCheck = await verifySecurityHardening(currentApi, envCtrl);
 
     const modeLabel = singletonInfo.isSplit ? "modular (src/api/)" : "monolito (src/api.js)";
     const vsLabel = baselineRun ? `${baselineOriginLabel}: 0 diffs` : "sin historial git";
     const summary =
       `${snapshotKeys.length} escenarios HTTP (${modeLabel}, ${vsLabel}), ` +
       `B3 #2 (logout solo POST, GET->405), B3 #1 (permisos en vivo: degradado/10007->403, 5xx/timeout->503, owner/Admin->200, bot ausente->403), ` +
-      `rate limit compartido, orden 204/405/429/401/404, stopApi sin fugas OK`;
+      `rate limit compartido, orden 204/405/429/401/404, stopApi sin fugas, ` +
+      `seguridad (CORS allowlist ${securityCheck.tested ? "OK" : "N/A"}, CSRF Origin/Referer, X-Request-Id, Priority=High) OK`;
 
     if (verbose) {
       console.log(`=== Test HTTP API (${modeLabel}, ${vsLabel}) ===`);

@@ -31,10 +31,125 @@ function json(res, status, data, { noStore = false } = {}) {
   res.end(body);
 }
 
-function setCors(res) {
-  res.setHeader("Access-Control-Allow-Origin", state.apiConfig?.API_CORS_ORIGIN || "*");
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const REQUEST_ID_RE = /^[A-Za-z0-9._-]{8,64}$/;
+const CORS_WILDCARD = "*";
+const FORBIDDEN_ORIGIN_ERROR = "Forbidden origin";
+
+function normalizeOrigin(value) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed === CORS_WILDCARD) return CORS_WILDCARD;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.origin.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function parseCorsAllowlist(raw) {
+  if (Array.isArray(raw)) raw = raw.join(",");
+  if (typeof raw !== "string") return [];
+  const out = [];
+  for (const part of raw.split(",")) {
+    const origin = normalizeOrigin(part);
+    if (origin && !out.includes(origin)) out.push(origin);
+  }
+  return out;
+}
+
+function getCorsAllowlist(config) {
+  const raw = config?.API_CORS_ORIGIN;
+  const effective = raw !== undefined && raw !== null && String(raw).trim() !== "" ? String(raw) : "*";
+  return parseCorsAllowlist(effective);
+}
+
+function readHeader(req, name) {
+  const raw = req?.headers?.[name];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value === undefined || value === null) return "";
+  return String(value).trim();
+}
+
+function isOriginAllowed(req, config = state.apiConfig) {
+  const allowlist = getCorsAllowlist(config);
+  const originHeader = readHeader(req, "origin");
+  if (!originHeader) return true;
+  if (allowlist.includes("*")) return true;
+  const origin = normalizeOrigin(originHeader);
+  if (!origin) return false;
+  return allowlist.includes(origin);
+}
+
+function sameOriginAsHost(req, origin) {
+  if (!origin) return false;
+  const forwardedHost = readHeader(req, "x-forwarded-host");
+  const host = state.apiConfig?.TRUST_PROXY && forwardedHost ? forwardedHost : readHeader(req, "host");
+  if (!host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host.split(",")[0].trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function verifyMutationOrigin(req, config = state.apiConfig) {
+  const method = String(req?.method || "GET").toUpperCase();
+  if (!MUTATING_METHODS.has(method)) return true;
+  if (!parseCookies(req).redbot_session) return true;
+  const allowlist = getCorsAllowlist(config);
+  const allowAll = allowlist.includes("*");
+  const originHeader = readHeader(req, "origin");
+  const refererHeader = readHeader(req, "referer");
+  if (!originHeader && !refererHeader) return true;
+  if (originHeader) {
+    const origin = normalizeOrigin(originHeader);
+    if (!origin) return false;
+    return allowAll || allowlist.includes(origin) || sameOriginAsHost(req, origin);
+  }
+  let refererOrigin = "";
+  try {
+    refererOrigin = normalizeOrigin(new URL(refererHeader).origin);
+  } catch {
+    refererOrigin = "";
+  }
+  if (!refererOrigin) return false;
+  return allowAll || allowlist.includes(refererOrigin) || sameOriginAsHost(req, refererOrigin);
+}
+
+function resolveRequestId(req) {
+  const incoming = readHeader(req, "x-request-id");
+  if (REQUEST_ID_RE.test(incoming)) return incoming;
+  return crypto.randomUUID();
+}
+
+function setCors(req, res, config = state.apiConfig) {
+  if (req && typeof req.setHeader === "function" && !res) {
+    res = req;
+    req = null;
+  }
+  const allowlist = getCorsAllowlist(config);
+  const originHeader = readHeader(req, "origin");
+  const requestOrigin = originHeader ? normalizeOrigin(originHeader) : "";
+  const wildcard = allowlist.includes("*");
+  let allowOrigin = "";
+  if (wildcard) {
+    allowOrigin = requestOrigin || "*";
+  } else if (requestOrigin && allowlist.includes(requestOrigin)) {
+    allowOrigin = requestOrigin;
+  } else if (!requestOrigin && allowlist.length > 0) {
+    allowOrigin = allowlist[0];
+  }
+  if (allowOrigin) res.setHeader("Access-Control-Allow-Origin", allowOrigin);
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    requestOrigin ? "Authorization, Content-Type, X-Request-Id" : "Authorization, Content-Type"
+  );
+  res.setHeader("Access-Control-Expose-Headers", "X-Request-Id");
   res.setHeader("Access-Control-Max-Age", "86400");
   res.setHeader("Vary", "Origin");
 }
@@ -158,4 +273,10 @@ module.exports = {
   parseCookies,
   safeEqualString,
   readJsonBody,
+  normalizeOrigin,
+  parseCorsAllowlist,
+  isOriginAllowed,
+  verifyMutationOrigin,
+  resolveRequestId,
+  FORBIDDEN_ORIGIN_ERROR,
 };

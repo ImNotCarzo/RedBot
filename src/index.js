@@ -23,6 +23,9 @@ const log = new Logger("MAIN");
   try {
     const config = validateEnv();
     log.info("Variables de entorno validadas");
+    for (const warning of config.warnings || []) {
+      log.warn(warning);
+    }
 
     await connectDatabase(config.MONGO, log);
 
