@@ -65,7 +65,7 @@ Copy `.env.example` to `.env` and fill in the values. Important variables:
 ### CORS and CSRF policy
 
 - `API_CORS_ORIGIN` is parsed into a normalized allowlist (`*` allows any origin only outside production). `OPTIONS` preflight requests return `204` when the origin is allowed and `403` otherwise.
-- Mutations authenticated with the `redbot_session` cookie require an `Origin` (or `Referer`) belonging to the allowlist or matching the request host; otherwise the API responds `403 Forbidden origin`. Bearer-token server-to-server calls are not affected.
+- Mutations authenticated with the `redbot_session` cookie require an `Origin` (or `Referer`) belonging to the allowlist or matching the request host; otherwise the API responds `403 Forbidden origin`. In `NODE_ENV=production`, cookie-authenticated mutations missing both `Origin` and `Referer` are also rejected with `403 Forbidden origin`. Bearer-token server-to-server calls are not affected.
 - Cookies set by OAuth use `HttpOnly`, `SameSite=Lax`, `Secure` and `Priority=High`.
 - The Cloudflare Worker in `RedBot-web` forwards `Origin`, `Referer` and `X-Request-Id` to the API; deploy both sides together.
 

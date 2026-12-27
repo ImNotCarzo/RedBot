@@ -7,6 +7,7 @@ const {
   isOriginAllowed,
   verifyMutationOrigin,
   resolveRequestId,
+  setCors,
 } = require("../src/api/http");
 const { isSecureRequest } = require("../src/api/oauth");
 const { state } = require("../src/api/context");
@@ -48,12 +49,19 @@ test("isOriginAllowed permite allowlist, wildcard y ausencia de Origin", () => {
   assert.equal(isOriginAllowed({ headers: { origin: "https://redbot.me" } }, {}), true);
 });
 
-test("verifyMutationOrigin permite GET y peticiones sin cookie o sin Origin/Referer", () => {
+test("verifyMutationOrigin permite GET y peticiones sin cookie; exige Origin/Referer con cookie en produccion", () => {
   const foreign = { origin: "https://evil.example" };
   const cookie = "redbot_session=abc";
+  const prodConfig = { ...CONFIG, NODE_ENV: "production" };
   assert.equal(verifyMutationOrigin({ method: "GET", headers: { ...foreign, cookie } }, CONFIG), true);
   assert.equal(verifyMutationOrigin({ method: "POST", headers: { ...foreign } }, CONFIG), true);
   assert.equal(verifyMutationOrigin({ method: "POST", headers: { cookie } }, CONFIG), true);
+  assert.equal(
+    verifyMutationOrigin({ method: "POST", headers: { cookie } }, { ...CONFIG, NODE_ENV: "development" }),
+    true
+  );
+  assert.equal(verifyMutationOrigin({ method: "POST", headers: { cookie } }, prodConfig), false);
+  assert.equal(verifyMutationOrigin({ method: "PUT", headers: { authorization: "Bearer x" } }, prodConfig), true);
   assert.equal(
     verifyMutationOrigin(
       { method: "PUT", headers: { authorization: "Bearer x", origin: "https://evil.example" } },
@@ -120,6 +128,30 @@ test("resolveRequestId respeta ids validos y genera UUID si faltan o son invalid
   assert.match(generated, /^[A-Za-z0-9._-]{8,64}$/);
   assert.notEqual(resolveRequestId({ headers: { "x-request-id": "bad id!" } }), "bad id!");
   assert.notEqual(resolveRequestId({ headers: { "x-request-id": "short" } }), "short");
+});
+
+test("setCors devuelve literal '*' en wildcard y solo hace echo de origenes permitidos en allowlist", () => {
+  const makeRes = () => {
+    const headers = {};
+    return {
+      headers,
+      setHeader(k, v) {
+        headers[k.toLowerCase()] = v;
+      },
+    };
+  };
+
+  const resWild = makeRes();
+  setCors({ headers: { origin: "https://evil.example" } }, resWild, { API_CORS_ORIGIN: "*" });
+  assert.equal(resWild.headers["access-control-allow-origin"], "*");
+
+  const resAllowed = makeRes();
+  setCors({ headers: { origin: "https://www.redbot.me" } }, resAllowed, CONFIG);
+  assert.equal(resAllowed.headers["access-control-allow-origin"], "https://www.redbot.me");
+
+  const resDenied = makeRes();
+  setCors({ headers: { origin: "https://evil.example" } }, resDenied, CONFIG);
+  assert.equal(resDenied.headers["access-control-allow-origin"], undefined);
 });
 
 test("isSecureRequest combina socket, TRUST_PROXY y redirect https", () => {

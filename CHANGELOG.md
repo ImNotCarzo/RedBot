@@ -12,7 +12,7 @@ All notable changes to RedBot are documented in this file.
 - Request correlation: valid incoming `X-Request-Id` values are reused, otherwise a UUID is generated and returned in the response.
 - Additive `/api/health` fields: `ok`, `requestId` and `checks` (`database`, `gateway`, `schedulers`) built from `getSchedulerStats()`.
 - Idempotent scheduler guards and `getSchedulerStats()` exports across channelsExtra, feeds, automation, reminders, moderation, reactionRoles, community and ready presence rotation.
-- Cancellable bulk role operations: `activeRoleOps` is a `Map` keyed by `guildId:roleId` holding an `AbortController`, progress edits every 10 processed members or 1 second, and a `bulkrole_cancel:<guildId>:<roleId>` button handled by `commands/interactions/bulkRoleCancel.js`.
+- Cancellable bulk role operations: `activeRoleOps` is a `Map` keyed by `guildId:roleId` holding an `AbortController`, progress edits every 10 processed members, and a `bulkrole_cancel:<guildId>:<roleId>` button handled by `commands/interactions/bulkRoleCancel.js`.
 - `AbortSignal` and `shuttingDown` support in `broadcastDm` with throttled progress callbacks.
 - Shared `src/shared/permissions.js` module (`roleHierarchyCheck`, `isTicketStaff` and helpers) reused by role, tickets, mod and channel commands.
 - ESLint 10 (`eslint.config.js`), Prettier 3 (`.prettierrc.json`, `.prettierignore`) and c8 coverage tooling; `scripts/dev.js` uses `node --watch --watch-preserve-output` with SIGINT/SIGTERM forwarding.
@@ -29,7 +29,7 @@ All notable changes to RedBot are documented in this file.
 
 - Environment validation in `src/config.js`: validates `NODE_ENV`, `LOG_LEVEL`, `LOG_FORMAT` and `API_CORS_ORIGIN`; rejects wildcard CORS in production; requires `SESSION_SECRET` in production unless `ALLOW_EPHEMERAL_SESSION=true`; warns on missing `API_KEY` or `TRUST_PROXY=false` with an HTTPS OAuth redirect URI.
 - CORS allowlist enforcement (`parseCorsAllowlist`, `normalizeOrigin`, `setCors`, `isOriginAllowed`) with explicit `OPTIONS` handling (`204` allowed, `403` rejected).
-- CSRF origin verification (`verifyMutationOrigin`) for cookie-authenticated mutations: requests using the `redbot_session` cookie must present an `Origin` or `Referer` allowed by the allowlist (Bearer server-to-server calls are unaffected).
+- CSRF origin verification (`verifyMutationOrigin`) for cookie-authenticated mutations: requests using the `redbot_session` cookie with a disallowed `Origin`/`Referer` are rejected with `403 Forbidden origin`; in `NODE_ENV=production`, missing both `Origin` and `Referer` on cookie mutations is also rejected (Bearer server-to-server calls are unaffected).
 - OAuth cookies now set `Priority=High`; `OAUTH_REQUIRE_STATE` defaults to `true` in production and `false` in development.
 - Coordinated `RedBot-web` update (`src/worker.js`): the Cloudflare Worker forwards `Origin`, `Referer` and `X-Request-Id` to the API.
 
@@ -42,4 +42,4 @@ All notable changes to RedBot are documented in this file.
 
 - Requires Node.js `>=20.19.0` and `gralonium@^0.7.0`.
 - Review these production environment variables before restarting: `SESSION_SECRET` (set a persistent random secret), `API_CORS_ORIGIN` (explicit allowlist, e.g. `https://redbot.me,https://www.redbot.me`; `*` is rejected in production), `TRUST_PROXY=true` when running behind a reverse proxy, and `OAUTH_REQUIRE_STATE=true`.
-- Deploy `RedBot-web` (Cloudflare Worker) together with the RedBot API update so forwarded headers reach the API.
+- Deploy `RedBot-web` (Cloudflare Worker) together with the RedBot API update so forwarded headers reach the API, then restart with `pm2 restart redbot` (lowercase process name).

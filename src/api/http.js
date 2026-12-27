@@ -104,7 +104,13 @@ function verifyMutationOrigin(req, config = state.apiConfig) {
   const allowAll = allowlist.includes("*");
   const originHeader = readHeader(req, "origin");
   const refererHeader = readHeader(req, "referer");
-  if (!originHeader && !refererHeader) return true;
+  const isProduction =
+    String(config?.NODE_ENV || "")
+      .trim()
+      .toLowerCase() === "production";
+  if (!originHeader && !refererHeader) {
+    return !isProduction;
+  }
   if (originHeader) {
     const origin = normalizeOrigin(originHeader);
     if (!origin) return false;
@@ -137,7 +143,7 @@ function setCors(req, res, config = state.apiConfig) {
   const wildcard = allowlist.includes("*");
   let allowOrigin = "";
   if (wildcard) {
-    allowOrigin = requestOrigin || "*";
+    allowOrigin = "*";
   } else if (requestOrigin && allowlist.includes(requestOrigin)) {
     allowOrigin = requestOrigin;
   } else if (!requestOrigin && allowlist.length > 0) {

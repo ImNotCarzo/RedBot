@@ -1713,6 +1713,44 @@ async function verifySecurityHardening(currentApi, envCtrl) {
     await currentApi.stopApi();
   }
 
+  // En NODE_ENV=production, las mutaciones con cookie sin Origin ni Referer deben rechazarse (403)
+  const portProd = await getFreePort();
+  await currentApi.startApi(mockClient, { ...configBase, NODE_ENV: "production", API_PORT: portProd }, silentLogger);
+  try {
+    const tokenProd = await issueSession(portProd);
+    const cookieProd = { Cookie: `redbot_session=${encodeURIComponent(tokenProd)}` };
+    const rNoOriginProd = await httpRequest(portProd, {
+      method: "POST",
+      path: "/api/auth/logout",
+      headers: cookieProd,
+    });
+    assertCondition(
+      rNoOriginProd.status === 403 && rNoOriginProd.json?.error === "Forbidden origin",
+      `Seguridad prod: mutación con cookie sin Origin/Referer esperado 403, obtuvo ${rNoOriginProd.status}`
+    );
+    const rWithOriginProd = await httpRequest(portProd, {
+      method: "POST",
+      path: "/api/auth/logout",
+      headers: { ...cookieProd, Origin: "https://redbot.me" },
+    });
+    assertCondition(
+      rWithOriginProd.status === 200 && rWithOriginProd.json?.ok === true,
+      `Seguridad prod: mutación con cookie y Origin permitido esperado 200, obtuvo ${rWithOriginProd.status}`
+    );
+    const rBearerProd = await httpRequest(portProd, {
+      method: "PUT",
+      path: `/api/tickets/${GUILD_ALLOWED}/config`,
+      headers: { Authorization: `Bearer ${TEST_API_KEY}` },
+      body: { enabled: true },
+    });
+    assertCondition(
+      rBearerProd.status === 200,
+      `Seguridad prod: PUT con Bearer sin Origin esperado 200, obtuvo ${rBearerProd.status}`
+    );
+  } finally {
+    await currentApi.stopApi();
+  }
+
   return { tested: true };
 }
 
